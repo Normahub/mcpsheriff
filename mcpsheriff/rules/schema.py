@@ -2,28 +2,37 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import unquote
 
 from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from mcpsheriff.models import RULE_BY_NAME, CheckResult, RunContext
 
-MUTATING_TOOL_PREFIXES = (
-    "delete_",
-    "remove_",
-    "drop_",
-    "destroy_",
-    "write_",
-    "create_",
-    "update_",
-    "exec_",
-    "run_",
-    "kill_",
-    "delete-",
-    "remove-",
-    "write-",
-    "exec-",
+MAX_SCHEMA_DEPTH = 64
+
+MUTATING_ACTION_TOKENS = frozenset(
+    {
+        "delete",
+        "remove",
+        "drop",
+        "destroy",
+        "write",
+        "create",
+        "update",
+        "exec",
+        "execute",
+        "run",
+        "kill",
+        "put",
+        "patch",
+        "modify",
+        "erase",
+        "wipe",
+        "truncate",
+    }
 )
 
 
@@ -42,14 +51,35 @@ def _res(
 
 
 def _decode_pointer_segment(segment: str) -> str:
-    return segment.replace("~1", "/").replace("~0", "~")
+    return unquote(segment).replace("~1", "/").replace("~0", "~")
 
 
-def _resolve_local_ref(root: dict[str, Any], ref: str) -> bool:
+def _collect_anchors(node: Any, anchors: set[str], depth: int = 0) -> None:
+    if depth > MAX_SCHEMA_DEPTH:
+        return
+    if isinstance(node, dict):
+        anchor = node.get("$anchor")
+        if isinstance(anchor, str) and anchor:
+            anchors.add(anchor)
+        for key, val in node.items():
+            if key in ("examples", "default"):
+                continue
+            _collect_anchors(val, anchors, depth + 1)
+    elif isinstance(node, list):
+        for item in node:
+            _collect_anchors(item, anchors, depth + 1)
+
+
+def _resolve_local_ref_target(
+    root: dict[str, Any], ref: str, anchors: set[str]
+) -> tuple[bool, Any]:
     if ref == "#":
-        return True
+        return True, root
+    if ref.startswith("#") and not ref.startswith("#/"):
+        anchor_name = unquote(ref[1:])
+        return (anchor_name in anchors), None
     if not ref.startswith("#/"):
-        return False
+        return False, None
     current: Any = root
     for raw_part in ref[2:].split("/"):
         part = _decode_pointer_segment(raw_part)
@@ -58,20 +88,46 @@ def _resolve_local_ref(root: dict[str, Any], ref: str) -> bool:
         elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
             current = current[int(part)]
         else:
-            return False
-    return True
+            return False, None
+    return True, current
 
 
-def _collect_local_refs(node: Any, out: list[str]) -> None:
+def _collect_local_refs(
+    node: Any,
+    out: list[tuple[str, str]],
+    *,
+    pointer: str = "#",
+    depth: int = 0,
+    max_depth_issues: list[str] | None = None,
+) -> None:
+    if depth > MAX_SCHEMA_DEPTH:
+        if max_depth_issues is not None:
+            max_depth_issues.append(f"nesting exceeds depth {MAX_SCHEMA_DEPTH} at {pointer}")
+        return
     if isinstance(node, dict):
         ref = node.get("$ref")
         if isinstance(ref, str) and ref.startswith("#"):
-            out.append(ref)
-        for val in node.values():
-            _collect_local_refs(val, out)
+            out.append((pointer, ref))
+        for key, val in node.items():
+            if key in ("examples", "default"):
+                continue
+            escaped_key = key.replace("~", "~0").replace("/", "~1")
+            _collect_local_refs(
+                val,
+                out,
+                pointer=f"{pointer}/{escaped_key}",
+                depth=depth + 1,
+                max_depth_issues=max_depth_issues,
+            )
     elif isinstance(node, list):
-        for item in node:
-            _collect_local_refs(item, out)
+        for idx, item in enumerate(node):
+            _collect_local_refs(
+                item,
+                out,
+                pointer=f"{pointer}/{idx}",
+                depth=depth + 1,
+                max_depth_issues=max_depth_issues,
+            )
 
 
 def _validate_single_schema(tool_name: str, field: str, schema: Any) -> list[str]:
@@ -86,6 +142,9 @@ def _validate_single_schema(tool_name: str, field: str, schema: Any) -> list[str
     except SchemaError as exc:
         issues.append(f"{tool_name}.{field} invalid JSON Schema: {exc.message}")
         return issues
+    except RecursionError:
+        issues.append(f"{tool_name}.{field} JSON Schema exceeded maximum recursion depth")
+        return issues
 
     schema_type = schema.get("type")
     if schema_type != "object":
@@ -93,19 +152,21 @@ def _validate_single_schema(tool_name: str, field: str, schema: Any) -> list[str
             pass
         elif "type" in schema:
             issues.append(f"{tool_name}.{field} root type must be 'object', got {schema_type!r}")
-        elif not any(
-            k in schema for k in ("properties", "additionalProperties", "$schema", "allOf")
-        ):
-            # Bare {} is allowed in some SDKs; enforce object check only when type is set.
-            pass
 
-    local_refs: list[str] = []
-    _collect_local_refs(schema, local_refs)
-    issues.extend(
-        f"{tool_name}.{field} unresolved local $ref {ref!r}"
-        for ref in local_refs
-        if not _resolve_local_ref(schema, ref)
-    )
+    anchors: set[str] = set()
+    _collect_anchors(schema, anchors)
+    local_refs: list[tuple[str, str]] = []
+    depth_issues: list[str] = []
+    _collect_local_refs(schema, local_refs, max_depth_issues=depth_issues)
+    issues.extend(f"{tool_name}.{field} {msg}" for msg in depth_issues[:3])
+
+    for src_pointer, ref in local_refs:
+        resolved, target = _resolve_local_ref_target(schema, ref, anchors)
+        if not resolved:
+            issues.append(f"{tool_name}.{field} unresolved local $ref {ref!r}")
+            continue
+        if ref == src_pointer or (isinstance(target, dict) and target.get("$ref") == src_pointer):
+            issues.append(f"{tool_name}.{field} direct circular $ref cycle at {ref!r}")
 
     return issues
 
@@ -137,7 +198,12 @@ async def check_tools_schema(ctx: RunContext) -> CheckResult:
     )
 
 
-def _walk_provider_compat(tool_name: str, node: Any, path: str, issues: list[str]) -> None:
+def _walk_provider_compat(
+    tool_name: str, node: Any, path: str, issues: list[str], depth: int = 0
+) -> None:
+    if depth > MAX_SCHEMA_DEPTH:
+        issues.append(f"{tool_name}{path}: schema nesting exceeds depth {MAX_SCHEMA_DEPTH}")
+        return
     if isinstance(node, dict):
         node_type = node.get("type")
         is_array = node_type == "array" or (isinstance(node_type, list) and "array" in node_type)
@@ -147,11 +213,13 @@ def _walk_provider_compat(tool_name: str, node: Any, path: str, issues: list[str
                 "(rejected by OpenAI/Anthropic/Gemini)"
             )
         for key, val in node.items():
+            if key in ("examples", "default"):
+                continue
             if isinstance(val, (dict, list)):
-                _walk_provider_compat(tool_name, val, f"{path}.{key}", issues)
+                _walk_provider_compat(tool_name, val, f"{path}.{key}", issues, depth + 1)
     elif isinstance(node, list):
         for idx, item in enumerate(node):
-            _walk_provider_compat(tool_name, item, f"{path}[{idx}]", issues)
+            _walk_provider_compat(tool_name, item, f"{path}[{idx}]", issues, depth + 1)
 
 
 async def check_provider_compat(ctx: RunContext) -> CheckResult:
@@ -188,6 +256,11 @@ async def check_provider_compat(ctx: RunContext) -> CheckResult:
     )
 
 
+def _tool_name_tokens(name: str) -> set[str]:
+    parts = re.findall(r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|\d+", name)
+    return {part.lower() for part in parts if part}
+
+
 async def check_annotations_consistency(ctx: RunContext) -> CheckResult:
     if "tools" not in ctx.capabilities or not ctx.tools:
         return _res("tools.annotations", "skip", "No tools registered to check ToolAnnotations.")
@@ -211,7 +284,7 @@ async def check_annotations_consistency(ctx: RunContext) -> CheckResult:
 
         if ann.get("readOnlyHint") is True and ann.get("destructiveHint") is True:
             issues.append(f"{name}: contradictory readOnlyHint=true and destructiveHint=true")
-        elif ann.get("readOnlyHint") is True and name.lower().startswith(MUTATING_TOOL_PREFIXES):
+        elif ann.get("readOnlyHint") is True and (_tool_name_tokens(name) & MUTATING_ACTION_TOKENS):
             issues.append(f"{name}: mutating tool name marked readOnlyHint=true")
 
     if issues:

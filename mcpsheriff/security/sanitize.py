@@ -82,17 +82,38 @@ def escape_markdown(text: str) -> str:
     return sanitized
 
 
+def markdown_code_span(text: str) -> str:
+    """Renders text inside a Markdown inline code span without breakout via backticks."""
+    cleaned = strip_terminal_escapes(text).replace("\r\n", " ").replace("\n", " ").replace("|", "/")
+    runs = re.findall(r"`+", cleaned)
+    fence = "`" * (max((len(r) for r in runs), default=0) + 1)
+    needs_pad = cleaned.startswith("`") or cleaned.endswith("`")
+    inner = f" {cleaned} " if needs_pad else cleaned
+    return f"{fence}{inner}{fence}"
+
+
+def _extract_token_candidates(explicit_secrets: Iterable[object]) -> tuple[str, ...]:
+    tokens: set[str] = set()
+    for raw in explicit_secrets:
+        if not isinstance(raw, str):
+            continue
+        cleaned = raw.strip()
+        if len(cleaned) >= 6:
+            tokens.add(cleaned)
+        # Extract bare credential portion after Bearer / Basic prefixes too.
+        match = re.match(r"^(?:Bearer|Basic|Token)\s+(.+)$", cleaned, re.IGNORECASE)
+        if match:
+            inner = match.group(1).strip()
+            if len(inner) >= 8:
+                tokens.add(inner)
+    return tuple(sorted(tokens, key=len, reverse=True))
+
+
 class SecretRedactor:
     """Masks user-supplied credentials and known secret formats in all outputs."""
 
     def __init__(self, explicit_secrets: Iterable[str] = ()) -> None:
-        self._explicit: tuple[str, ...] = tuple(
-            sorted(
-                {s.strip() for s in explicit_secrets if isinstance(s, str) and len(s.strip()) >= 6},
-                key=len,
-                reverse=True,
-            )
-        )
+        self._explicit: tuple[str, ...] = _extract_token_candidates(explicit_secrets)
 
     def redact(self, text: str) -> str:
         result = text
@@ -111,6 +132,10 @@ class SecretRedactor:
 
     def detect_secret_leaks(self, text: str) -> list[str]:
         findings: list[str] = []
+        for secret in self._explicit:
+            if len(secret) >= 8 and secret in text:
+                findings.append("explicit_secret")
+                break
         for name, pattern in _SECRET_PATTERNS:
             if name == "bearer_header":
                 continue

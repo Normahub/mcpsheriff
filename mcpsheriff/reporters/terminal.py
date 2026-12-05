@@ -11,11 +11,11 @@ def _clean(text: str, redactor: SecretRedactor) -> str:
 
 
 def render_table(report: RunReport, redactor: SecretRedactor) -> str:
+    safe_target = _clean(report.target, redactor)
+    safe_transport = _clean(report.transport, redactor)
+    safe_proto = _clean(report.protocol_version or "n/a", redactor)
     lines: list[str] = [
-        (
-            f"mcpsheriff -> {_clean(report.target, redactor)} "
-            f"({report.transport}, MCP {report.protocol_version or 'n/a'})"
-        ),
+        f"mcpsheriff -> {safe_target} ({safe_transport}, MCP {safe_proto})",
         "",
         f"{'STATUS':<8} {'RULE':<14} {'CHECK':<24} {'SEV':<9} MESSAGE",
         "-" * 88,

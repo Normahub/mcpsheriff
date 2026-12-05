@@ -11,7 +11,7 @@ from mcpsheriff.models import RULE_BY_NAME, CheckResult, RunContext
 from mcpsheriff.transport.base import ProtocolError, RpcError
 
 # MCP SEP-986 (2025-11-25): 1..128 characters from A-Z, a-z, 0-9, _, ., -, /
-TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-/]{1,128}$")
+TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-/]{1,128}\Z")
 MAX_PAGES = 20
 
 
@@ -99,9 +99,35 @@ async def run_handshake(ctx: RunContext) -> CheckResult:
             elapsed,
         )
 
+    if "version" in server_info and (
+        not isinstance(server_info["version"], str) or not server_info["version"].strip()
+    ):
+        elapsed = (time.perf_counter() - t0) * 1000
+        return _result(
+            "handshake",
+            "fail",
+            "initialize result 'serverInfo.version' must be a non-empty string when present.",
+            elapsed,
+        )
+
+    if (
+        "instructions" in resp
+        and resp["instructions"] is not None
+        and not isinstance(resp["instructions"], str)
+    ):
+        elapsed = (time.perf_counter() - t0) * 1000
+        return _result(
+            "handshake",
+            "fail",
+            "initialize result 'instructions' must be a string when present.",
+            elapsed,
+        )
+
     ctx.protocol_version = pv.strip()
     ctx.capabilities = dict(resp["capabilities"])
     ctx.server_info = dict(server_info)
+    raw_instructions = resp.get("instructions")
+    ctx.instructions = raw_instructions if isinstance(raw_instructions, str) else ""
     ctx.session.set_protocol_version(ctx.protocol_version)
 
     try:
@@ -119,12 +145,13 @@ async def run_handshake(ctx: RunContext) -> CheckResult:
         )
 
     elapsed = (time.perf_counter() - t0) * 1000
-    server_name = server_info.get("name", "unknown")
-    server_ver = server_info.get("version", "?")
+    server_name = ctx.redactor.safe_terminal_text(str(server_info.get("name", "unknown")))
+    server_ver = ctx.redactor.safe_terminal_text(str(server_info.get("version", "?")))
     return _result(
         "handshake",
         "pass",
-        f"Negotiated MCP {ctx.protocol_version} with {server_name} {server_ver}.",
+        f"Negotiated MCP {ctx.redactor.safe_terminal_text(ctx.protocol_version)} "
+        f"with {server_name} {server_ver}.",
         elapsed,
         details={"capabilities": sorted(ctx.capabilities.keys())},
     )
@@ -184,6 +211,7 @@ async def check_tools_list(ctx: RunContext) -> CheckResult:
         if not isinstance(entry, dict):
             errors.append(f"tools[{idx}] must be an object")
             continue
+        parsed.append(entry)
         name = entry.get("name")
         if not isinstance(name, str) or not TOOL_NAME_RE.match(name):
             errors.append(
@@ -202,8 +230,6 @@ async def check_tools_list(ctx: RunContext) -> CheckResult:
         desc = entry.get("description")
         if not isinstance(desc, str) or not desc.strip():
             missing_descriptions.append(name)
-
-        parsed.append(entry)
 
     ctx.tools = parsed
     elapsed = (time.perf_counter() - t0) * 1000
@@ -351,10 +377,17 @@ async def check_resources_list(ctx: RunContext) -> CheckResult:
     try:
         raw_templates = await _paginate_list(ctx, "resources/templates/list", "resourceTemplates")
         templates = [item for item in raw_templates if isinstance(item, dict)]
-    except RpcError:
-        templates = []
-    except ProtocolError:
-        templates = []
+    except RpcError as exc:
+        if exc.code != -32601:
+            errors.append(
+                ctx.redactor.safe_terminal_text(
+                    f"resources/templates/list failed with JSON-RPC {exc.code}: {exc.rpc_message}"
+                )
+            )
+    except ProtocolError as exc:
+        errors.append(
+            ctx.redactor.safe_terminal_text(f"resources/templates/list failed: {exc}")
+        )
     ctx.resource_templates = templates
 
     elapsed = (time.perf_counter() - t0) * 1000

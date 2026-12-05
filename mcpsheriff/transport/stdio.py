@@ -45,6 +45,7 @@ class StdioSession(AsyncMcpSession):
         self.observed_frames: list[str] = []
 
         self._proc: asyncio.subprocess.Process | None = None
+        self._pgid: int | None = None
         self._stdout_task: asyncio.Task[None] | None = None
         self._stderr_task: asyncio.Task[None] | None = None
         self._bg_tasks: set[asyncio.Task[None]] = set()
@@ -89,6 +90,10 @@ class StdioSession(AsyncMcpSession):
                 self._safe_text(f"Failed to start MCP server {self._command[0]!r}: {exc}")
             ) from exc
 
+        if os.name == "posix" and self._proc is not None:
+            with contextlib.suppress(ProcessLookupError, OSError):
+                self._pgid = os.getpgid(self._proc.pid)
+
         self._stdout_task = asyncio.create_task(self._read_stdout())
         self._stderr_task = asyncio.create_task(self._read_stderr())
 
@@ -96,9 +101,14 @@ class StdioSession(AsyncMcpSession):
         if self._proc is None or self._proc.stdin is None or self._closed:
             raise ProtocolError("Stdio process stdin is not open")
         data = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
-        async with self._write_lock:
-            self._proc.stdin.write(data)
-            await self._proc.stdin.drain()
+        try:
+            async with self._write_lock:
+                self._proc.stdin.write(data)
+                await self._proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            raise ProtocolError(
+                self._safe_text(f"Failed writing JSON-RPC frame to stdio stdin: {exc}")
+            ) from exc
 
     async def _handle_server_request(self, msg_id: Any, method: str) -> None:
         with contextlib.suppress(ProtocolError, OSError):
@@ -142,7 +152,7 @@ class StdioSession(AsyncMcpSession):
                 if not line:
                     continue
                 if len(self.observed_frames) < MAX_CAPTURED_LINES:
-                    self.observed_frames.append(line[:2000])
+                    self.observed_frames.append(line)
 
                 try:
                     msg = json.loads(line)
@@ -154,37 +164,60 @@ class StdioSession(AsyncMcpSession):
                     self._record_noise(line)
                     continue
 
+                # Server-initiated JSON-RPC notification (no id)
+                if "method" in msg and ("id" not in msg or msg["id"] is None):
+                    continue
+
                 # Server-initiated JSON-RPC request
                 if "method" in msg and "id" in msg and msg["id"] is not None:
                     req_id = msg["id"]
                     method = str(msg["method"])
-                    task = asyncio.create_task(self._handle_server_request(req_id, method))
-                    self._bg_tasks.add(task)
-                    task.add_done_callback(self._bg_tasks.discard)
+                    if len(self._bg_tasks) < 64:
+                        task = asyncio.create_task(self._handle_server_request(req_id, method))
+                        self._bg_tasks.add(task)
+                        task.add_done_callback(self._bg_tasks.discard)
+                    continue
+
+                msg_id = msg.get("id")
+                if not isinstance(msg_id, int) or isinstance(msg_id, bool):
+                    self._record_noise(f"[invalid JSON-RPC response id={msg_id!r}] {line[:200]}")
+                    continue
+
+                if "result" not in msg and "error" not in msg:
+                    self._record_noise(
+                        f"[malformed JSON-RPC response id={msg_id}: missing result and error]"
+                    )
+                    fut = self._pending.pop(msg_id, None)
+                    if fut is not None and not fut.done():
+                        fut.set_exception(
+                            ProtocolError(
+                                f"Malformed JSON-RPC response id={msg_id}: missing result and error"
+                            )
+                        )
                     continue
 
                 # JSON-RPC response matched to a pending request
-                if "id" in msg and isinstance(msg["id"], int):
-                    fut = self._pending.pop(msg["id"], None)
-                    if fut is None or fut.done():
-                        continue
-                    if "error" in msg and msg["error"] is not None:
-                        err = msg["error"]
-                        if isinstance(err, dict):
-                            raw_code = err.get("code", -32603)
-                            code = (
-                                raw_code
-                                if isinstance(raw_code, int) and not isinstance(raw_code, bool)
-                                else -32603
-                            )
-                            err_msg = str(err.get("message", "Unknown JSON-RPC error"))
-                            fut.set_exception(RpcError(code, err_msg, err.get("data")))
-                        else:
-                            fut.set_exception(
-                                ProtocolError(f"Malformed JSON-RPC error object: {err!r}")
-                            )
+                fut = self._pending.pop(msg_id, None)
+                if fut is None or fut.done():
+                    self._record_noise(f"[unexpected/unmatched JSON-RPC response id={msg_id}]")
+                    continue
+                if "error" in msg and msg["error"] is not None:
+                    err = msg["error"]
+                    if isinstance(err, dict):
+                        raw_code = err.get("code", -32603)
+                        code = (
+                            raw_code
+                            if isinstance(raw_code, int) and not isinstance(raw_code, bool)
+                            else -32603
+                        )
+                        err_msg = str(err.get("message", "Unknown JSON-RPC error"))
+                        fut.set_exception(RpcError(code, err_msg, err.get("data")))
                     else:
-                        fut.set_result(msg.get("result"))
+                        fut.set_exception(
+                            ProtocolError(f"Malformed JSON-RPC error object: {err!r}")
+                        )
+                else:
+                    fut.set_result(msg.get("result"))
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -196,12 +229,28 @@ class StdioSession(AsyncMcpSession):
         stderr = self._proc.stderr
         try:
             while True:
-                raw_bytes = await stderr.readline()
+                try:
+                    raw_bytes = await stderr.readline()
+                except ValueError:
+                    # Overlong stderr line (> 4 MiB): drain bounded chunks until LF/EOF.
+                    drained = 0
+                    while drained < MAX_LINE_BYTES * 2:
+                        chunk = await stderr.read(65536)
+                        if not chunk:
+                            break
+                        drained += len(chunk)
+                        if b"\n" in chunk:
+                            break
+                    if len(self.stderr_lines) < MAX_CAPTURED_LINES:
+                        self.stderr_lines.append("[truncated oversized stderr line > 4 MiB]")
+                    continue
+
                 if not raw_bytes:
                     break
-                line = self._safe_text(raw_bytes.decode("utf-8", errors="replace").rstrip("\r\n"))
-                if line and len(self.stderr_lines) < MAX_CAPTURED_LINES:
-                    self.stderr_lines.append(line[:500])
+                if len(self.stderr_lines) < MAX_CAPTURED_LINES:
+                    text = raw_bytes.decode("utf-8", errors="replace").rstrip("\r\n")
+                    if text:
+                        self.stderr_lines.append(self._safe_text(text)[:500])
         except asyncio.CancelledError:
             raise
         except OSError:
@@ -216,6 +265,10 @@ class StdioSession(AsyncMcpSession):
     ) -> Any:
         if self._proc is None:
             raise ProtocolError("Stdio session not started")
+        if self._proc.returncode is not None or (
+            self._stdout_task is not None and self._stdout_task.done()
+        ):
+            raise ProtocolError("Stdio stdout stream is closed")
         req_id = self._next_id
         self._next_id += 1
         loop = asyncio.get_running_loop()
@@ -249,10 +302,15 @@ class StdioSession(AsyncMcpSession):
         payload: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
         if params is not None:
             payload["params"] = params
-        await asyncio.wait_for(
-            self._send_raw(payload),
-            timeout=timeout if timeout is not None else self._timeout,
-        )
+        try:
+            await asyncio.wait_for(
+                self._send_raw(payload),
+                timeout=timeout if timeout is not None else self._timeout,
+            )
+        except (TimeoutError, OSError) as exc:
+            raise ProtocolError(
+                self._safe_text(f"Stdio notify {method} failed: {exc}")
+            ) from exc
         return None
 
     async def close(self) -> None:
@@ -261,9 +319,13 @@ class StdioSession(AsyncMcpSession):
         self._closed = True
         self._fail_all_pending("Stdio session closed")
 
-        for task in list(self._bg_tasks):
-            task.cancel()
+        bg_tasks = list(self._bg_tasks)
         self._bg_tasks.clear()
+        for task in bg_tasks:
+            task.cancel()
+        if bg_tasks:
+            with contextlib.suppress(Exception):
+                await asyncio.gather(*bg_tasks, return_exceptions=True)
 
         if self._proc is not None:
             if self._proc.stdin is not None:
@@ -278,6 +340,9 @@ class StdioSession(AsyncMcpSession):
                     self._terminate_process_group(signal.SIGKILL)
                     with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(self._proc.wait(), timeout=0.6)
+            else:
+                # Direct child already exited, yet grandchildren may still linger in PGID.
+                self._terminate_process_group(signal.SIGTERM)
 
         for reader_task in (self._stdout_task, self._stderr_task):
             if reader_task is not None and not reader_task.done():
@@ -286,15 +351,18 @@ class StdioSession(AsyncMcpSession):
                     await reader_task
 
     def _terminate_process_group(self, sig: int) -> None:
-        if self._proc is None or self._proc.returncode is not None:
+        if self._proc is None:
             return
-        if os.name == "posix":
+        if os.name == "posix" and self._pgid is not None:
             try:
-                pgid = os.getpgid(self._proc.pid)
-                os.killpg(pgid, sig)
-                return
+                own_pgid = os.getpgid(0)
+                if self._pgid != own_pgid:
+                    os.killpg(self._pgid, sig)
+                    return
             except (ProcessLookupError, PermissionError, OSError):
                 pass
+        if self._proc.returncode is not None:
+            return
         try:
             if sig == signal.SIGKILL:
                 self._proc.kill()

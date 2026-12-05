@@ -74,13 +74,15 @@ runs:
         INPUT_ACTIVE_SECURITY: ${{ inputs.active-security }}
       run: |
         set -euo pipefail
+        summary_file=$(mktemp "${RUNNER_TEMP:-/tmp}/mcpsheriff-summary.XXXXXX.md")
+        trap 'rm -f "$summary_file"' EXIT
         args=(
           run
           --fail-on "$INPUT_FAIL_ON"
           --profile "$INPUT_PROFILE"
           --json "$INPUT_JSON_FILE"
           --sarif "$INPUT_SARIF_FILE"
-          --markdown /tmp/mcpsheriff-summary.md
+          --markdown "$summary_file"
         )
         if [[ -n "$INPUT_SNAPSHOT" ]]; then
           args+=(--snapshot "$INPUT_SNAPSHOT")
@@ -95,8 +97,10 @@ runs:
         if [[ -n "$INPUT_HTTP_URL" ]]; then
           mcpsheriff "${args[@]}" --http "$INPUT_HTTP_URL"
         elif [[ -n "$INPUT_COMMAND" ]]; then
-          # Split command tokens safely into argv array
-          read -r -a cmd_parts <<< "$INPUT_COMMAND"
+          # Parse shell-quoted arguments cleanly via shlex into NUL-delimited argv.
+          mapfile -d '' -t cmd_parts < <(
+            python -c 'import os, shlex, sys; sys.stdout.buffer.write(b"\0".join(s.encode("utf-8") for s in shlex.split(os.environ["INPUT_COMMAND"])))'
+          )
           mcpsheriff "${args[@]}" -- "${cmd_parts[@]}"
         else
           echo "Provide either command or http-url input." >&2
@@ -104,7 +108,7 @@ runs:
         fi
         rc=$?
         set -e
-        if [[ -f /tmp/mcpsheriff-summary.md && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-          cat /tmp/mcpsheriff-summary.md >> "$GITHUB_STEP_SUMMARY"
+        if [[ -s "$summary_file" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
         fi
         exit "$rc"

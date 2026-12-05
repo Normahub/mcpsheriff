@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import codecs
 import contextlib
 import json
 from collections.abc import Mapping
@@ -17,14 +19,21 @@ MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
 
 def validate_http_url(url: str) -> str:
-    parsed = urlsplit(url.strip())
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    cleaned = url.strip()
+    if any(ch.isspace() for ch in cleaned):
+        raise ValueError(f"Unsupported URL {url!r}: whitespace is not allowed.")
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
         raise ValueError(
             f"Unsupported URL {url!r}: only http:// and https:// endpoints with host are allowed."
         )
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         raise ValueError("Refusing URL with embedded userinfo credentials.")
-    return url.strip()
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Invalid port in URL {url!r}: {exc}") from exc
+    return cleaned
 
 
 class HttpSession(AsyncMcpSession):
@@ -51,6 +60,7 @@ class HttpSession(AsyncMcpSession):
         self.stdout_noise: list[str] = []
         self.stderr_lines: list[str] = []
         self.observed_frames: list[str] = []
+        self.server_requests: list[dict[str, Any]] = []
         self._next_id = 1
         self._client: httpx.AsyncClient | None = None
 
@@ -86,7 +96,7 @@ class HttpSession(AsyncMcpSession):
 
     def _capture_session_header(self, response: httpx.Response) -> None:
         sid = response.headers.get("mcp-session-id")
-        if sid and not self.session_id:
+        if sid and sid.strip():
             self.session_id = sid.strip()
 
     async def _read_bounded_body(self, response: httpx.Response) -> bytes:
@@ -105,14 +115,30 @@ class HttpSession(AsyncMcpSession):
         """Returns (matched, result) or raises RpcError/ProtocolError."""
         if isinstance(obj, list):
             for item in obj:
-                if isinstance(item, dict) and item.get("id") == expected_id:
+                if (
+                    isinstance(item, dict)
+                    and item.get("jsonrpc") == "2.0"
+                    and "method" not in item
+                    and isinstance(item.get("id"), int)
+                    and not isinstance(item.get("id"), bool)
+                    and item.get("id") == expected_id
+                ):
                     return self._unwrap_rpc_payload(item, expected_id)
             return False, None
 
         if not isinstance(obj, dict):
             raise ProtocolError(f"Expected JSON-RPC object, got {type(obj).__name__}")
 
-        if obj.get("id") != expected_id:
+        if obj.get("jsonrpc") != "2.0":
+            raise ProtocolError("Response payload missing strict 'jsonrpc': '2.0'")
+
+        if "method" in obj:
+            if len(self.server_requests) < 200:
+                self.server_requests.append(dict(obj))
+            return False, None
+
+        msg_id = obj.get("id")
+        if not isinstance(msg_id, int) or isinstance(msg_id, bool) or msg_id != expected_id:
             return False, None
 
         if "error" in obj and obj["error"] is not None:
@@ -125,23 +151,32 @@ class HttpSession(AsyncMcpSession):
             )
             raise RpcError(code, str(err.get("message", "Unknown JSON-RPC error")), err.get("data"))
 
+        if "result" not in obj:
+            raise ProtocolError(
+                f"Malformed JSON-RPC response id={msg_id}: missing result and error"
+            )
+
         return True, obj.get("result")
 
     async def _parse_sse_stream(self, response: httpx.Response, expected_id: int) -> Any:
-        buffer = ""
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        tail = ""
+        event_type = "message"
         event_data_lines: list[str] = []
         total_bytes = 0
 
         def try_dispatch_event() -> tuple[bool, Any]:
-            nonlocal event_data_lines
+            nonlocal event_data_lines, event_type
+            cur_event = event_type
+            event_type = "message"
             if not event_data_lines:
                 return False, None
             payload_str = "\n".join(event_data_lines)
             event_data_lines = []
-            if not payload_str.strip():
+            if cur_event not in ("message", "") or not payload_str.strip():
                 return False, None
             if len(self.observed_frames) < 200:
-                self.observed_frames.append(payload_str[:2000])
+                self.observed_frames.append(payload_str)
             try:
                 parsed = json.loads(payload_str)
             except json.JSONDecodeError as exc:
@@ -150,36 +185,46 @@ class HttpSession(AsyncMcpSession):
                 ) from exc
             return self._unwrap_rpc_payload(parsed, expected_id)
 
+        def process_line(raw_line: str) -> tuple[bool, Any]:
+            nonlocal event_type
+            line = raw_line.rstrip("\r")
+            if line == "":
+                return try_dispatch_event()
+            if line.startswith(":"):
+                return False, None
+            field_name, sep, raw_val = line.partition(":")
+            if not sep:
+                return False, None
+            value = raw_val[1:] if raw_val.startswith(" ") else raw_val
+            if field_name == "event":
+                event_type = value.strip() or "message"
+            elif field_name == "data":
+                event_data_lines.append(value)
+            return False, None
+
         async for chunk in response.aiter_bytes():
             total_bytes += len(chunk)
             if total_bytes > MAX_RESPONSE_BYTES:
                 raise ProtocolError(
                     f"SSE stream exceeded {MAX_RESPONSE_BYTES} bytes limit from {self.url}"
                 )
-            buffer += chunk.decode("utf-8", errors="replace")
-            while "\n" in buffer:
-                line, buffer = buffer.split("\n", 1)
-                line = line.rstrip("\r")
-                if line == "":
-                    matched, result = try_dispatch_event()
-                    if matched:
-                        return result
-                    continue
-                if line.startswith(":"):
-                    continue
-                field_name, sep, raw_val = line.partition(":")
-                if not sep:
-                    continue
-                value = raw_val[1:] if raw_val.startswith(" ") else raw_val
-                if field_name == "data":
-                    event_data_lines.append(value)
+            text = tail + decoder.decode(chunk, final=False)
+            nl_idx = text.rfind("\n")
+            if nl_idx == -1:
+                tail = text
+                continue
+            complete = text[:nl_idx]
+            tail = text[nl_idx + 1 :]
+            for line in complete.split("\n"):
+                matched, result = process_line(line)
+                if matched:
+                    return result
 
-        if buffer.strip():
-            line = buffer.rstrip("\r")
-            field_name, sep, raw_val = line.partition(":")
-            if sep and field_name == "data":
-                value = raw_val[1:] if raw_val.startswith(" ") else raw_val
-                event_data_lines.append(value)
+        tail += decoder.decode(b"", final=True)
+        if tail.strip():
+            matched, result = process_line(tail)
+            if matched:
+                return result
         matched, result = try_dispatch_event()
         if matched:
             return result
@@ -201,7 +246,8 @@ class HttpSession(AsyncMcpSession):
         if params is not None:
             payload["params"] = params
 
-        req_timeout = httpx.Timeout(timeout if timeout is not None else self._timeout)
+        effective_timeout = timeout if timeout is not None else self._timeout
+        req_timeout = httpx.Timeout(effective_timeout)
         headers = self._build_headers(include_content_type=True)
 
         try:
@@ -232,12 +278,21 @@ class HttpSession(AsyncMcpSession):
 
                 content_type = response.headers.get("content-type", "").lower()
                 if "text/event-stream" in content_type:
-                    return await self._parse_sse_stream(response, req_id)
+                    return await asyncio.wait_for(
+                        self._parse_sse_stream(response, req_id),
+                        timeout=effective_timeout,
+                    )
+
+                mime = content_type.split(";", 1)[0].strip()
+                if mime and mime != "application/json" and not mime.endswith("+json"):
+                    raise ProtocolError(
+                        f"Unexpected HTTP Content-Type {mime!r} on {method} response"
+                    )
 
                 body = await self._read_bounded_body(response)
                 text = body.decode("utf-8", errors="replace")
                 if len(self.observed_frames) < 200:
-                    self.observed_frames.append(text[:2000])
+                    self.observed_frames.append(text)
                 try:
                     parsed = json.loads(text)
                 except json.JSONDecodeError as exc:
@@ -250,9 +305,9 @@ class HttpSession(AsyncMcpSession):
                         f"JSON-RPC response id mismatch on {method} (expected {req_id})"
                     )
                 return result
-        except httpx.TimeoutException as exc:
+        except (TimeoutError, httpx.TimeoutException) as exc:
             raise ProtocolError(
-                f"HTTP request timed out after {timeout or self._timeout:.1f}s on {method}"
+                f"HTTP request timed out after {effective_timeout:.1f}s on {method}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ProtocolError(
@@ -272,25 +327,30 @@ class HttpSession(AsyncMcpSession):
         if params is not None:
             payload["params"] = params
 
-        req_timeout = httpx.Timeout(timeout if timeout is not None else self._timeout)
+        effective_timeout = timeout if timeout is not None else self._timeout
+        req_timeout = httpx.Timeout(effective_timeout)
         headers = self._build_headers(include_content_type=True)
 
         try:
-            response = await client.post(
+            async with client.stream(
+                "POST",
                 self.url,
                 headers=headers,
                 content=json.dumps(payload, separators=(",", ":")),
                 timeout=req_timeout,
-            )
-            self._capture_session_header(response)
-            if 300 <= response.status_code < 400:
-                raise ProtocolError(
-                    f"Refusing HTTP {response.status_code} redirect on notify {method}"
-                )
-            if response.status_code >= 400:
-                snippet = self._safe_text(response.text[:300])
-                raise ProtocolError(f"HTTP {response.status_code} on notify {method}: {snippet}")
-            return response.status_code
+            ) as response:
+                self._capture_session_header(response)
+                if 300 <= response.status_code < 400:
+                    raise ProtocolError(
+                        f"Refusing HTTP {response.status_code} redirect on notify {method}"
+                    )
+                body = await self._read_bounded_body(response)
+                if response.status_code >= 400:
+                    snippet = self._safe_text(body.decode("utf-8", errors="replace")[:300])
+                    raise ProtocolError(
+                        f"HTTP {response.status_code} on notify {method}: {snippet}"
+                    )
+                return response.status_code
         except httpx.TimeoutException as exc:
             raise ProtocolError(f"HTTP notify timed out on {method}") from exc
         except httpx.HTTPError as exc:
@@ -306,7 +366,7 @@ class HttpSession(AsyncMcpSession):
     ) -> RawHttpResponse:
         client = await self._require_client()
 
-        req_timeout = httpx.Timeout(timeout if timeout is not None else 10.0)
+        req_timeout = httpx.Timeout(timeout if timeout is not None else self._timeout)
         hdrs = {str(k): str(v) for k, v in (headers or {}).items()}
         try:
             async with client.stream(
@@ -323,7 +383,7 @@ class HttpSession(AsyncMcpSession):
                     headers=lowered_headers,
                     body=raw_body,
                 )
-        except httpx.HTTPError as exc:
+        except (httpx.TimeoutException, httpx.HTTPError) as exc:
             raise ProtocolError(self._safe_text(f"HTTP probe {method} failed: {exc}")) from exc
 
     async def close(self) -> None:

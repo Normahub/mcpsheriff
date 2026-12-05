@@ -74,13 +74,26 @@ def build_snapshot(ctx: RunContext) -> dict[str, Any]:
 def _normalize_loaded_snapshot(
     raw: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """Supports both v2 dict-keyed snapshots and legacy v1 snapshots."""
+    """Supports both v2 dict-keyed snapshots and legacy v1 list/dict snapshots."""
     tools = raw.get("tools")
     resources = raw.get("resources")
     prompts = raw.get("prompts")
 
-    tools_map = dict(tools) if isinstance(tools, dict) else {}
-    prompts_map = dict(prompts) if isinstance(prompts, dict) else {}
+    tools_map: dict[str, Any] = {}
+    if isinstance(tools, dict):
+        tools_map = {str(k): v for k, v in tools.items() if isinstance(v, dict)}
+    elif isinstance(tools, list):
+        for item in tools:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                tools_map[item["name"]] = item
+
+    prompts_map: dict[str, Any] = {}
+    if isinstance(prompts, dict):
+        prompts_map = {str(k): v for k, v in prompts.items() if isinstance(v, dict)}
+    elif isinstance(prompts, list):
+        for item in prompts:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                prompts_map[item["name"]] = item
 
     resources_map: dict[str, Any] = {}
     if isinstance(resources, dict):
@@ -88,6 +101,10 @@ def _normalize_loaded_snapshot(
             if isinstance(val, dict):
                 uri = str(val.get("uri") or key)
                 resources_map[uri] = val
+    elif isinstance(resources, list):
+        for item in resources:
+            if isinstance(item, dict) and isinstance(item.get("uri"), str):
+                resources_map[item["uri"]] = item
 
     return tools_map, resources_map, prompts_map
 
@@ -109,10 +126,19 @@ def check_snapshot(
                 message="Refusing --update-snapshot during a partial --only / --ignore run.",
             )
         payload = build_snapshot(ctx)
-        snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-        snapshot_path.write_text(
-            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
+        try:
+            snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+            snapshot_path.write_text(
+                json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        except OSError as exc:
+            return CheckResult(
+                name=SPEC.name,
+                rule_id=SPEC.rule_id,
+                status="error",
+                severity="high",
+                message=f"Failed to write snapshot {snapshot_path}: {exc}",
+            )
         return CheckResult(
             name=SPEC.name,
             rule_id=SPEC.rule_id,
@@ -136,13 +162,22 @@ def check_snapshot(
 
     try:
         raw = json.loads(snapshot_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return CheckResult(
             name=SPEC.name,
             rule_id=SPEC.rule_id,
             status="error",
             severity="high",
             message=f"Failed to read snapshot {snapshot_path}: {exc}",
+        )
+
+    if not isinstance(raw, dict):
+        return CheckResult(
+            name=SPEC.name,
+            rule_id=SPEC.rule_id,
+            status="error",
+            severity="high",
+            message=f"Snapshot {snapshot_path} must be a JSON object, got {type(raw).__name__}.",
         )
 
     old_tools, old_resources, old_prompts = _normalize_loaded_snapshot(raw)
@@ -168,15 +203,37 @@ def check_snapshot(
         if old_hash != new_hash:
             security_drift.append(f"tool {name!r} description changed (potential rug-pull)")
 
-        old_ro = (old_t.get("annotations") or {}).get("readOnlyHint")
-        new_ro = (new_t.get("annotations") or {}).get("readOnlyHint")
-        if old_ro is True and new_ro is not True:
-            security_drift.append(f"tool {name!r} readOnlyHint downgraded from true to {new_ro!r}")
+        old_ann = old_t.get("annotations") if isinstance(old_t.get("annotations"), dict) else {}
+        new_ann = new_t.get("annotations") if isinstance(new_t.get("annotations"), dict) else {}
+        if old_ann.get("readOnlyHint") is True and new_ann.get("readOnlyHint") is not True:
+            new_ro = new_ann.get("readOnlyHint")
+            security_drift.append(
+                f"tool {name!r} readOnlyHint downgraded from true to {new_ro!r}"
+            )
+        if old_ann.get("destructiveHint") is not True and new_ann.get("destructiveHint") is True:
+            security_drift.append(f"tool {name!r} destructiveHint escalated to true")
+        if old_ann.get("openWorldHint") is not True and new_ann.get("openWorldHint") is True:
+            security_drift.append(f"tool {name!r} openWorldHint escalated to true")
+        if old_ann.get("idempotentHint") is True and new_ann.get("idempotentHint") is not True:
+            new_idem = new_ann.get("idempotentHint")
+            breaking_drift.append(
+                f"tool {name!r} idempotentHint changed from true to {new_idem!r}"
+            )
 
-        old_props = _schema_props(old_t.get("inputSchema"))
-        new_props = _schema_props(new_t.get("inputSchema"))
-        old_req = _schema_required(old_t.get("inputSchema"))
-        new_req = _schema_required(new_t.get("inputSchema"))
+        old_in = old_t.get("inputSchema") if isinstance(old_t.get("inputSchema"), dict) else {}
+        new_in = new_t.get("inputSchema") if isinstance(new_t.get("inputSchema"), dict) else {}
+        if (
+            old_in.get("additionalProperties") is False
+            and new_in.get("additionalProperties") is not False
+        ):
+            security_drift.append(
+                f"tool {name!r} inputSchema additionalProperties widened from false"
+            )
+
+        old_props = _schema_props(old_in)
+        new_props = _schema_props(new_in)
+        old_req = _schema_required(old_in)
+        new_req = _schema_required(new_in)
 
         breaking_drift.extend(
             f"tool {name!r} removed input property {arg!r}"
@@ -191,24 +248,42 @@ def check_snapshot(
         )
 
         for common_arg in sorted(set(old_props) & set(new_props)):
-            old_type = (
-                old_props[common_arg].get("type")
-                if isinstance(old_props[common_arg], dict)
-                else None
-            )
-            new_type = (
-                new_props[common_arg].get("type")
-                if isinstance(new_props[common_arg], dict)
-                else None
-            )
-            if old_type != new_type:
+            old_schema = old_props[common_arg] if isinstance(old_props[common_arg], dict) else {}
+            new_schema = new_props[common_arg] if isinstance(new_props[common_arg], dict) else {}
+            if old_schema.get("type") != new_schema.get("type"):
                 breaking_drift.append(
                     f"tool {name!r} property {common_arg!r} changed type "
-                    f"{old_type!r} -> {new_type!r}"
+                    f"{old_schema.get('type')!r} -> {new_schema.get('type')!r}"
                 )
+            if (old_schema.get("description") or "") != (new_schema.get("description") or ""):
+                security_drift.append(
+                    f"tool {name!r} property {common_arg!r} description changed "
+                    "(potential rug-pull)"
+                )
+            breaking_drift.extend(
+                f"tool {name!r} property {common_arg!r} {schema_key} changed"
+                for schema_key in ("enum", "items", "$ref")
+                if old_schema.get(schema_key) != new_schema.get(schema_key)
+            )
 
         if old_t.get("outputSchema") != new_t.get("outputSchema"):
             breaking_drift.append(f"tool {name!r} outputSchema changed")
+
+    for uri in sorted(set(old_resources) & set(new_resources)):
+        old_r = old_resources[uri]
+        new_r = new_resources[uri]
+        old_r_hash = old_r.get("description_sha256") or _sha256_text(old_r.get("description", ""))
+        new_r_hash = new_r.get("description_sha256")
+        if old_r_hash != new_r_hash:
+            security_drift.append(f"resource {uri!r} description changed (potential rug-pull)")
+
+    for name in sorted(set(old_prompts) & set(new_prompts)):
+        old_p = old_prompts[name]
+        new_p = new_prompts[name]
+        old_p_hash = old_p.get("description_sha256") or _sha256_text(old_p.get("description", ""))
+        new_p_hash = new_p.get("description_sha256")
+        if old_p_hash != new_p_hash:
+            security_drift.append(f"prompt {name!r} description changed (potential rug-pull)")
 
     breaking_drift.extend(
         f"removed resource {uri!r}" for uri in sorted(set(old_resources) - set(new_resources))

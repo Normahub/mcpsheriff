@@ -59,7 +59,8 @@ def render_sarif(report: RunReport, redactor: SecretRedactor) -> dict[str, Any]:
                             "artifactLocation": {
                                 "uri": "mcp-server",
                                 "uriBaseId": "%SRCROOT%",
-                            }
+                            },
+                            "region": {"startLine": 1},
                         }
                     }
                 ],
@@ -83,6 +84,9 @@ def render_sarif(report: RunReport, redactor: SecretRedactor) -> dict[str, Any]:
                         "informationUri": "https://github.com/normahubcc/mcpsheriff",
                         "rules": rules,
                     }
+                },
+                "originalUriBaseIds": {
+                    "%SRCROOT%": {"uri": "file:///./"},
                 },
                 "results": sarif_results,
             }

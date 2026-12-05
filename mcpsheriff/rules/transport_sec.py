@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import string
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from mcpsheriff.models import RULE_BY_NAME, CheckResult, RunContext
 from mcpsheriff.transport.base import ProtocolError
 
 _PRINTABLE_ASCII_NO_WS = frozenset(ch for ch in string.printable if not ch.isspace())
+
+
+def _merge_headers(base: Mapping[str, str], overrides: Mapping[str, str]) -> dict[str, str]:
+    merged: dict[str, str] = {}
+    canonical_keys: dict[str, str] = {}
+    for k, v in base.items():
+        lk = k.lower()
+        canonical_keys[lk] = k
+        merged[k] = v
+    for k, v in overrides.items():
+        lk = k.lower()
+        existing_key = canonical_keys.get(lk)
+        if existing_key and existing_key != k:
+            merged.pop(existing_key, None)
+        canonical_keys[lk] = k
+        merged[k] = v
+    return merged
 
 
 def _res(
@@ -48,16 +67,22 @@ async def check_http_origin(ctx: RunContext) -> CheckResult:
         }
     ).encode("utf-8")
 
-    headers = {
-        **ctx.extra_headers,
-        "Origin": "https://evil.mcpsheriff.invalid",
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-    }
+    headers = _merge_headers(
+        ctx.extra_headers,
+        {
+            "Origin": "https://evil.mcpsheriff.invalid",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+    )
     try:
-        resp = await ctx.session.raw_probe("POST", headers=headers, body=body, timeout=10.0)
+        resp = await ctx.session.raw_probe("POST", headers=headers, body=body, timeout=ctx.timeout)
     except ProtocolError as exc:
-        return _res("http.origin", "pass", f"Untrusted Origin probe closed/rejected ({exc}).")
+        return _res(
+            "http.origin",
+            "fail",
+            ctx.redactor.safe_terminal_text(f"Untrusted Origin probe failed: {exc}"),
+        )
 
     acao = resp.headers.get("access-control-allow-origin", "").strip()
     if acao == "*" or "evil.mcpsheriff.invalid" in acao:
@@ -69,7 +94,7 @@ async def check_http_origin(ctx: RunContext) -> CheckResult:
             severity="critical",
         )
 
-    if resp.status_code in (200, 202):
+    if resp.status_code in (200, 202, 204):
         return _res(
             "http.origin",
             "fail",
@@ -93,23 +118,23 @@ async def check_http_protocol_version(ctx: RunContext) -> CheckResult:
             "HTTP protocol version check applies only to HTTP transport.",
         )
 
-    hdrs = {
-        **ctx.extra_headers,
+    overrides: dict[str, str] = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
         "MCP-Protocol-Version": "1999-01-01",
     }
     if ctx.session.session_id:
-        hdrs["Mcp-Session-Id"] = ctx.session.session_id
+        overrides["Mcp-Session-Id"] = ctx.session.session_id
+    hdrs = _merge_headers(ctx.extra_headers, overrides)
 
     body = json.dumps({"jsonrpc": "2.0", "id": 9902, "method": "ping"}).encode("utf-8")
     try:
-        resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=10.0)
+        resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=ctx.timeout)
     except ProtocolError as exc:
         return _res(
             "http.protocol_version",
-            "pass",
-            f"Unsupported MCP-Protocol-Version rejected ({exc}).",
+            "fail",
+            ctx.redactor.safe_terminal_text(f"MCP-Protocol-Version probe failed: {exc}"),
         )
 
     if resp.status_code in (400, 403):
@@ -170,18 +195,18 @@ async def check_http_session(ctx: RunContext) -> CheckResult:
             f"Weak or invalid Mcp-Session-Id format (length={len(sid)}).",
         )
 
-    hdrs = {
-        **ctx.extra_headers,
+    overrides: dict[str, str] = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
         "Mcp-Session-Id": "mcpsheriff-bogus-session-00000000",
     }
     if ctx.protocol_version:
-        hdrs["MCP-Protocol-Version"] = ctx.protocol_version
+        overrides["MCP-Protocol-Version"] = ctx.protocol_version
+    hdrs = _merge_headers(ctx.extra_headers, overrides)
 
     body = json.dumps({"jsonrpc": "2.0", "id": 9903, "method": "ping"}).encode("utf-8")
     try:
-        resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=10.0)
+        resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=ctx.timeout)
     except ProtocolError as exc:
         return _res("http.session", "fail", f"Session probe failed: {exc}")
 
@@ -200,6 +225,19 @@ async def check_http_session(ctx: RunContext) -> CheckResult:
     )
 
 
+def _is_loopback_host(host: str) -> bool:
+    clean = host.strip("[]").rstrip(".").lower()
+    if clean == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped.is_loopback
+        return ip.is_loopback
+    except ValueError:
+        return False
+
+
 async def check_http_tls(ctx: RunContext) -> CheckResult:
     if ctx.session.transport_kind != "http":
         return _res("http.tls", "skip", "TLS check applies only to HTTP transport.")
@@ -208,7 +246,7 @@ async def check_http_tls(ctx: RunContext) -> CheckResult:
     host = (parsed.hostname or "").strip("[]").lower()
     if parsed.scheme == "https":
         return _res("http.tls", "pass", "HTTP endpoint uses HTTPS.")
-    if host in ("127.0.0.1", "localhost", "::1"):
+    if _is_loopback_host(host):
         return _res("http.tls", "pass", f"Local loopback HTTP endpoint ({host}) permitted.")
 
     return _res(

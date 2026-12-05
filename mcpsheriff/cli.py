@@ -134,8 +134,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_p.add_argument(
         "--active-security",
-        action="store_true",
-        help="Enable active security probes such as resources/read traversal tests",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Enable or disable active security probes such as resources/read traversal tests",
     )
     run_p.add_argument(
         "--snapshot", default=None, help="Compare schemas/descriptions against baseline JSON"
@@ -188,7 +189,9 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
         ns.latency_budget_ms if ns.latency_budget_ms is not None else cfg.latency_budget_ms
     )
     protocol_version = ns.protocol_version or cfg.protocol_version
-    active_security = bool(ns.active_security or cfg.active_security)
+    active_security = (
+        ns.active_security if ns.active_security is not None else cfg.active_security
+    )
 
     only = _parse_csv_flags(ns.only)
     cli_ignores = _parse_csv_flags(ns.ignore)

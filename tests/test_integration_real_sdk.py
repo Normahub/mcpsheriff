@@ -38,9 +38,13 @@ async def test_mcpsheriff_against_real_normahub_mcp_server_stdio(monkeypatch):
         timeout=10.0,
         pass_env=["NORMAHUB_OFFLINE"],
     )
-    report = await run_suite(session)
+    report = await run_suite(session, active_security=True)
     failures = [r for r in report.results if r.status in ("fail", "error")]
     assert not failures, f"Unexpected failures on real MCP server: {failures}"
+    statuses = {r.name: r.status for r in report.results}
+    assert statuses.get("tools.poisoning") == "pass"
+    assert statuses.get("tools.leaks") == "pass"
+    assert statuses.get("resources.traversal") == "pass"
     assert report.server_info.get("name") == "io.github.normahubcc/mcp-server-normahub"
 
 
@@ -79,9 +83,22 @@ async def test_mcpsheriff_against_real_normahub_mcp_server_http():
         report = await run_suite(
             session,
             extra_headers=headers,
+            active_security=True,
         )
         failures = [r for r in report.results if r.status in ("fail", "error")]
         assert not failures, f"Unexpected HTTP failures on real MCP server: {failures}"
+        statuses = {r.name: r.status for r in report.results}
+        for check_name in (
+            "http.origin",
+            "http.protocol_version",
+            "http.notifications",
+            "http.session",
+            "http.tls",
+            "tools.poisoning",
+            "tools.leaks",
+            "resources.traversal",
+        ):
+            assert statuses.get(check_name) == "pass", f"{check_name}={statuses.get(check_name)}"
     finally:
         proc.terminate()
         try:

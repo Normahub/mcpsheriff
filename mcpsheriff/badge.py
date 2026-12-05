@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from mcpsheriff.security.sanitize import strip_terminal_escapes
+from mcpsheriff.security.sanitize import strip_terminal_escapes, strip_xml_invalid_chars
 
 DEFAULT_LINK = "https://github.com/normahubcc/mcpsheriff"
 GREEN = "#2f855a"
@@ -33,10 +33,18 @@ def load_summary(path: str) -> dict[str, int]:
     if bad:
         raise ValueError(f"{path} summary is missing strict integer field(s): {', '.join(bad)}")
 
+    total = summary["total"]
+    passed = summary["passed"]
+    failed = summary["failed"]
+    if total < 0 or passed < 0 or failed < 0 or passed > total:
+        raise ValueError(
+            f"{path} summary counts out of valid bounds (total={total}, passed={passed})"
+        )
+
     result = {
-        "total": summary["total"],
-        "passed": summary["passed"],
-        "failed": summary["failed"],
+        "total": total,
+        "passed": passed,
+        "failed": failed,
         "skipped": summary.get("skipped", 0) if type(summary.get("skipped")) is int else 0,
         "errors": summary.get("errors", 0) if type(summary.get("errors")) is int else 0,
     }
@@ -44,7 +52,9 @@ def load_summary(path: str) -> dict[str, int]:
 
 
 def badge_text(summary: dict[str, int]) -> str:
-    return f"{summary['passed']}/{summary['total']}"
+    total = max(0, summary.get("total", 0))
+    passed = max(0, min(summary.get("passed", 0), total))
+    return f"{passed}/{total}"
 
 
 def badge_color(summary: dict[str, int]) -> str:
@@ -70,14 +80,15 @@ def _escape_md_url(url: str) -> str:
 
 
 def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
-    value = badge_text(summary)
+    clean_label = strip_xml_invalid_chars(strip_terminal_escapes(label))
+    value = strip_xml_invalid_chars(badge_text(summary))
     color = badge_color(summary)
-    label_width = _width(label)
+    label_width = _width(clean_label)
     value_width = _width(value)
     total_width = label_width + value_width
     label_center = label_width / 2
     value_center = label_width + value_width / 2
-    description = f"{label}: {value}"
+    description = f"{clean_label}: {value}"
     attribute = escape(description, {'"': "&quot;"})
 
     return (
@@ -94,7 +105,7 @@ def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
         f'<rect width="{total_width}" height="20" fill="url(#s)"/></g>'
         '<g fill="#fff" text-anchor="middle" '
         'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">'
-        f'<text x="{label_center:g}" y="15">{escape(label)}</text>'
+        f'<text x="{label_center:g}" y="15">{escape(clean_label)}</text>'
         f'<text x="{value_center:g}" y="15">{escape(value)}</text>'
         "</g></svg>\n"
     )

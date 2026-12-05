@@ -104,14 +104,6 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         prerequisites=("handshake",),
     ),
     RuleSpec(
-        name="stdout.hygiene",
-        rule_id="MCP-PROTO-006",
-        category="protocol",
-        default_severity="high",
-        title="Stdio stdout carries strict JSON-RPC 2.0 frames only",
-        prerequisites=("handshake",),
-    ),
-    RuleSpec(
         name="errors.recovery",
         rule_id="MCP-PROTO-007",
         category="protocol",
@@ -168,6 +160,14 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         prerequisites=("handshake",),
     ),
     RuleSpec(
+        name="resources.traversal",
+        rule_id="MCP-SEC-003",
+        category="security",
+        default_severity="critical",
+        title="Active path-traversal check on resources/read (--active-security)",
+        prerequisites=("resources.list",),
+    ),
+    RuleSpec(
         name="tools.poisoning",
         rule_id="MCP-SEC-001",
         category="security",
@@ -184,12 +184,12 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         prerequisites=("tools.list", "resources.list", "prompts.list"),
     ),
     RuleSpec(
-        name="resources.traversal",
-        rule_id="MCP-SEC-003",
-        category="security",
-        default_severity="critical",
-        title="Active path-traversal check on resources/read (--active-security)",
-        prerequisites=("resources.list",),
+        name="stdout.hygiene",
+        rule_id="MCP-PROTO-006",
+        category="protocol",
+        default_severity="high",
+        title="Stdio stdout carries strict JSON-RPC 2.0 frames only",
+        prerequisites=("handshake",),
     ),
     RuleSpec(
         name="schema.snapshot",
@@ -210,7 +210,7 @@ CHECK_ORDER: tuple[str, ...] = tuple(
 PROFILE_IGNORES: dict[Literal["strict", "ci", "security"], frozenset[str]] = {
     "strict": frozenset(),
     "ci": frozenset({"http.protocol_version", "resources.traversal"}),
-    "security": frozenset({"latency", "resources.list", "prompts.list"}),
+    "security": frozenset({"latency"}),
 }
 
 
@@ -247,6 +247,7 @@ class RunContext:
     protocol_version: str = ""
     requested_protocol_version: str = "2025-11-25"
     server_info: dict[str, Any] = field(default_factory=dict)
+    instructions: str = ""
     capabilities: dict[str, Any] = field(default_factory=dict)
     init_notification_status: int | None = None
     tools: list[dict[str, Any]] = field(default_factory=list)
@@ -335,7 +336,8 @@ def resolve_selected_checks(
     for name in requested:
         add_with_deps(name)
 
-    needed -= ignored_set
+    requested_set = set(requested)
+    needed -= ignored_set - requested_set
     if "handshake" not in needed:
         needed.add("handshake")
 

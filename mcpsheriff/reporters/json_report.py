@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from mcpsheriff.models import RunReport
-from mcpsheriff.security.sanitize import SecretRedactor
+from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
 
 
 def _scrub_obj(value: Any, redactor: SecretRedactor) -> Any:
     if isinstance(value, str):
-        return redactor.redact(value)
+        return strip_terminal_escapes(redactor.redact(value))
     if isinstance(value, list):
         return [_scrub_obj(v, redactor) for v in value]
     if isinstance(value, dict):

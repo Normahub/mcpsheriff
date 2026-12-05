@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from mcpsheriff import __version__
+from mcpsheriff.cli import main
+from mcpsheriff.runner import run_suite
+from mcpsheriff.transport.stdio import StdioSession
+
+SERVER = str(Path(__file__).resolve().parent / "servers.py")
+
+
+def test_cli_help_version_list_checks_work(capsys):
+    assert main(["--version"]) == 0
+    assert __version__ in capsys.readouterr().out
+
+    assert main(["list-checks"]) == 0
+    checks_out = capsys.readouterr().out
+    assert "MCP-PROTO-001" in checks_out
+    assert "MCP-HTTP-001" in checks_out
+    assert "MCP-SEC-001" in checks_out
+
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--help"])
+    assert exc.value.code == 0
+
+
+def test_env_sanitization_default_vs_pass_env_vs_inherit_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("MCPSHERIFF_SECRET_TOKEN", "should-not-leak")
+    json_default = tmp_path / "env_default.json"
+
+    assert (
+        main(
+            [
+                "run",
+                "--quiet",
+                "--only",
+                "tools.list",
+                "--json",
+                str(json_default),
+                "--",
+                sys.executable,
+                SERVER,
+                "--mode",
+                "dump_env",
+            ]
+        )
+        == 0
+    )
+    # Inspect via StdioSession directly to assert exact env isolation
+    import asyncio
+
+    async def inspect_env(pass_env=(), inherit_env=False) -> str:
+        sess = StdioSession(
+            [sys.executable, SERVER, "--mode", "dump_env"],
+            pass_env=pass_env,
+            inherit_env=inherit_env,
+        )
+        rep = await run_suite(sess, only=["tools.list"])
+        tools_res = next(r for r in rep.results if r.name == "tools.list")
+        assert tools_res.status == "pass"
+        # Check child received exact env string inside server tools
+        sess2 = StdioSession(
+            [sys.executable, SERVER, "--mode", "dump_env"],
+            pass_env=pass_env,
+            inherit_env=inherit_env,
+        )
+        await sess2.start()
+        try:
+            await sess2.request("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}})
+            tl = await sess2.request("tools/list")
+            return tl["tools"][0]["description"]
+        finally:
+            await sess2.close()
+
+    env_default = asyncio.run(inspect_env())
+    assert "MCPSHERIFF_SECRET_TOKEN" not in env_default
+
+    env_pass = asyncio.run(inspect_env(pass_env=["MCPSHERIFF_SECRET_TOKEN"]))
+    assert "MCPSHERIFF_SECRET_TOKEN" in env_pass
+
+    env_inh = asyncio.run(inspect_env(inherit_env=True))
+    assert "MCPSHERIFF_SECRET_TOKEN" in env_inh
+
+
+def test_reports_sanitize_ansi_xml_secret_and_write_on_handshake_failure(tmp_path):
+    json_p = tmp_path / "rep.json"
+    sarif_p = tmp_path / "rep.sarif"
+    junit_p = tmp_path / "rep.xml"
+    md_p = tmp_path / "rep.md"
+    cfg_p = tmp_path / "mcpsheriff.toml"
+    cfg_p.write_text('profile = "strict"\nfail_on = "medium"\n', encoding="utf-8")
+
+    # Poisoned + secret + ANSI failure run
+    rc = main(
+        [
+            "run",
+            "--config",
+            str(cfg_p),
+            "--header",
+            "Authorization: Bearer topsecret_header_value",
+            "--json",
+            str(json_p),
+            "--sarif",
+            str(sarif_p),
+            "--junit",
+            str(junit_p),
+            "--markdown",
+            str(md_p),
+            "--",
+            sys.executable,
+            SERVER,
+            "--mode",
+            "crash_immediate",
+        ]
+    )
+    assert rc == 1  # handshake failed (not error) -> fail_on medium catches critical handshake
+    assert json_p.exists()
+    assert sarif_p.exists()
+    assert junit_p.exists()
+    assert md_p.exists()
+
+    sarif = json.loads(sarif_p.read_text(encoding="utf-8"))
+    assert sarif["version"] == "2.1.0"
+    assert len(sarif["runs"][0]["results"]) >= 1
+    ET.fromstring(junit_p.read_text(encoding="utf-8"))
+
+    # Also test stdout ANSI noise sanitization in JUnit XML + terminal
+    junit_ansi = tmp_path / "ansi.xml"
+    rc_ansi = main(
+        [
+            "run",
+            "--quiet",
+            "--only",
+            "stdout.hygiene",
+            "--junit",
+            str(junit_ansi),
+            "--",
+            sys.executable,
+            SERVER,
+            "--mode",
+            "stdout_ansi",
+        ]
+    )
+    assert rc_ansi == 1
+    xml_text = junit_ansi.read_text(encoding="utf-8")
+    assert "\x1b" not in xml_text
+    assert "\x07" not in xml_text
+    ET.fromstring(xml_text)

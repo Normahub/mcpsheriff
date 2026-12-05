@@ -1,0 +1,110 @@
+name: mcpsheriff MCP Conformance & Security Check
+description: Run mcpsheriff protocol, Streamable HTTP security, OWASP tool-safety, and schema drift checks against any MCP server.
+author: NormaHub
+
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  command:
+    description: Stdio command to run (quoted string split on spaces or passed to sh -c)
+    required: false
+    default: ''
+  http-url:
+    description: Streamable HTTP MCP endpoint URL
+    required: false
+    default: ''
+  fail-on:
+    description: Minimum failing severity (critical, high, medium, low)
+    required: false
+    default: high
+  profile:
+    description: Rule profile (strict, ci, security)
+    required: false
+    default: strict
+  snapshot:
+    description: Optional schema drift snapshot path
+    required: false
+    default: ''
+  sarif-file:
+    description: Path to write SARIF 2.1.0 report
+    required: false
+    default: mcpsheriff.sarif
+  json-file:
+    description: Path to write JSON report
+    required: false
+    default: mcpsheriff.json
+  active-security:
+    description: Enable active security probes (resources/read traversal)
+    required: false
+    default: 'false'
+
+outputs:
+  json-report:
+    description: Path to generated JSON report
+    value: ${{ steps.run.outputs.json_report }}
+  sarif-report:
+    description: Path to generated SARIF 2.1.0 report
+    value: ${{ steps.run.outputs.sarif_report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install mcpsheriff
+      shell: bash
+      run: python -m pip install --upgrade "${{ github.action_path }}"
+
+    - name: Execute mcpsheriff
+      id: run
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_HTTP_URL: ${{ inputs.http-url }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_SNAPSHOT: ${{ inputs.snapshot }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_JSON_FILE: ${{ inputs.json-file }}
+        INPUT_ACTIVE_SECURITY: ${{ inputs.active-security }}
+      run: |
+        set -euo pipefail
+        args=(
+          run
+          --fail-on "$INPUT_FAIL_ON"
+          --profile "$INPUT_PROFILE"
+          --json "$INPUT_JSON_FILE"
+          --sarif "$INPUT_SARIF_FILE"
+          --markdown /tmp/mcpsheriff-summary.md
+        )
+        if [[ -n "$INPUT_SNAPSHOT" ]]; then
+          args+=(--snapshot "$INPUT_SNAPSHOT")
+        fi
+        if [[ "$INPUT_ACTIVE_SECURITY" == "true" ]]; then
+          args+=(--active-security)
+        fi
+        echo "json_report=$INPUT_JSON_FILE" >> "$GITHUB_OUTPUT"
+        echo "sarif_report=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
+
+        set +e
+        if [[ -n "$INPUT_HTTP_URL" ]]; then
+          mcpsheriff "${args[@]}" --http "$INPUT_HTTP_URL"
+        elif [[ -n "$INPUT_COMMAND" ]]; then
+          # Split command tokens safely into argv array
+          read -r -a cmd_parts <<< "$INPUT_COMMAND"
+          mcpsheriff "${args[@]}" -- "${cmd_parts[@]}"
+        else
+          echo "Provide either command or http-url input." >&2
+          exit 2
+        fi
+        rc=$?
+        set -e
+        if [[ -f /tmp/mcpsheriff-summary.md && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          cat /tmp/mcpsheriff-summary.md >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit "$rc"

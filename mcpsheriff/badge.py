@@ -1,63 +1,75 @@
-"""Render a conformance badge from a mcpsheriff JSON report.
-
-The badge is the distribution mechanism: a maintainer pastes one line into a
-README, and the link in that line points back to the project page. The value is
-computed from a real report, so the badge cannot claim a score the server did
-not earn.
-
-Usage:
-    mcpsheriff run --json report.json -- <server command>
-    mcpsheriff-badge --report report.json --out badge.svg
-"""
+"""Render an SVG badge or Shields.io JSON endpoint from a mcpsheriff JSON report."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Dict, Optional, Sequence
+from typing import Any
 from xml.sax.saxutils import escape
 
-DEFAULT_LINK = "https://normahub.cc/mcpsheriff"
+from mcpsheriff.security.sanitize import strip_terminal_escapes
+
+DEFAULT_LINK = "https://github.com/normahubcc/mcpsheriff"
 GREEN = "#2f855a"
 RED = "#c53030"
 GREY = "#555555"
 
-# Approximate advance width of Verdana 11px. Exact font metrics would require a
-# dependency; a constant is enough because the text is short and fixed.
 CHAR_WIDTH = 7
 PADDING = 10
 
 
-def load_summary(path: str) -> Dict[str, int]:
+def load_summary(path: str) -> dict[str, int]:
     """Reads the `summary` object written by `mcpsheriff run --json`."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     summary = payload.get("summary") if isinstance(payload, dict) else None
     if not isinstance(summary, dict):
         raise ValueError(f"{path} has no summary object; pass a file written by `--json`")
+
     required = ("total", "passed", "failed")
-    missing = [key for key in required if not isinstance(summary.get(key), int)]
-    if missing:
-        raise ValueError(f"{path} summary is missing integer field(s): {', '.join(missing)}")
-    return summary
+    bad = [key for key in required if type(summary.get(key)) is not int]
+    if bad:
+        raise ValueError(f"{path} summary is missing strict integer field(s): {', '.join(bad)}")
+
+    result = {
+        "total": summary["total"],
+        "passed": summary["passed"],
+        "failed": summary["failed"],
+        "skipped": summary.get("skipped", 0) if type(summary.get("skipped")) is int else 0,
+        "errors": summary.get("errors", 0) if type(summary.get("errors")) is int else 0,
+    }
+    return result
 
 
-def badge_text(summary: Dict[str, int]) -> str:
-    total = summary["total"]
-    passed = summary["passed"]
-    return f"{passed}/{total}"
+def badge_text(summary: dict[str, int]) -> str:
+    return f"{summary['passed']}/{summary['total']}"
 
 
-def badge_color(summary: Dict[str, int]) -> str:
-    return GREEN if summary["failed"] == 0 else RED
+def badge_color(summary: dict[str, int]) -> str:
+    if summary.get("total", 0) <= 0:
+        return GREY
+    if summary.get("failed", 0) > 0 or summary.get("errors", 0) > 0:
+        return RED
+    return GREEN
 
 
 def _width(text: str) -> int:
     return len(text) * CHAR_WIDTH + PADDING
 
 
-def render_svg(summary: Dict[str, int], label: str = "MCP conformance") -> str:
+def _escape_md_link_label(text: str) -> str:
+    cleaned = strip_terminal_escapes(text).replace("\r", " ").replace("\n", " ")
+    return cleaned.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
+def _escape_md_url(url: str) -> str:
+    cleaned = strip_terminal_escapes(url).replace("\r", "").replace("\n", "")
+    return cleaned.replace(" ", "%20").replace(")", "%29").replace("(", "%28")
+
+
+def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
     value = badge_text(summary)
     color = badge_color(summary)
     label_width = _width(label)
@@ -66,7 +78,6 @@ def render_svg(summary: Dict[str, int], label: str = "MCP conformance") -> str:
     label_center = label_width / 2
     value_center = label_width + value_width / 2
     description = f"{label}: {value}"
-    # escape() does not touch quotes; the label is user input and lands in an attribute.
     attribute = escape(description, {'"': "&quot;"})
 
     return (
@@ -89,39 +100,69 @@ def render_svg(summary: Dict[str, int], label: str = "MCP conformance") -> str:
     )
 
 
-def markdown_snippet(image_path: str, link: str = DEFAULT_LINK, label: str = "MCP conformance",
-                     summary: Optional[Dict[str, int]] = None) -> str:
-    alt = label if summary is None else f"{label} {badge_text(summary)}"
-    return f"[![{alt}]({image_path})]({link})"
+def render_shields_json(summary: dict[str, int], label: str = "MCP conformance") -> dict[str, Any]:
+    color_hex = badge_color(summary)
+    color_name = (
+        "lightgrey" if color_hex == GREY else "brightgreen" if color_hex == GREEN else "red"
+    )
+    return {
+        "schemaVersion": 1,
+        "label": strip_terminal_escapes(label),
+        "message": badge_text(summary),
+        "color": color_name,
+    }
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def markdown_snippet(
+    svg_path: str,
+    *,
+    summary: dict[str, int] | None = None,
+    label: str = "MCP conformance",
+    link: str = DEFAULT_LINK,
+) -> str:
+    alt = _escape_md_link_label(f"{label} {badge_text(summary)}" if summary else label)
+    return f"[![{alt}]({_escape_md_url(svg_path)})]({_escape_md_url(link)})"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mcpsheriff-badge",
-        description="Render a conformance badge from a mcpsheriff JSON report.",
+        description="Render an SVG badge or Shields.io JSON from a mcpsheriff --json report.",
     )
-    parser.add_argument("--report", required=True, metavar="FILE", help="JSON report from `mcpsheriff run --json`")
-    parser.add_argument("--out", default="badge.svg", metavar="FILE", help="Where to write the SVG (default badge.svg)")
-    parser.add_argument("--label", default="MCP conformance", help="Left-hand text of the badge")
-    parser.add_argument("--link", default=DEFAULT_LINK, help=f"Target of the badge link (default {DEFAULT_LINK})")
-    args = parser.parse_args(argv)
+    parser.add_argument(
+        "--report", required=True, help="JSON report produced by mcpsheriff run --json"
+    )
+    parser.add_argument("--out", default="mcpsheriff-badge.svg", help="Output SVG file path")
+    parser.add_argument(
+        "--shields-json", default=None, help="Optional Shields.io endpoint JSON output path"
+    )
+    parser.add_argument("--label", default="MCP conformance", help="Left-side badge label")
+    parser.add_argument(
+        "--link", default=DEFAULT_LINK, help="Target URL in printed Markdown snippet"
+    )
+    args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
         summary = load_summary(args.report)
-    except (OSError, ValueError) as error:
-        print(f"error: {error}", file=sys.stderr)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    svg = render_svg(summary, args.label)
-    try:
-        Path(args.out).write_text(svg, encoding="utf-8")
-    except OSError as error:
-        print(f"error: cannot write {args.out}: {error}", file=sys.stderr)
-        return 2
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(render_svg(summary, label=args.label), encoding="utf-8")
 
-    print(f"badge:    {args.out}")
-    print("markdown:")
-    print(markdown_snippet(args.out, args.link, args.label, summary))
+    if args.shields_json:
+        shields_path = Path(args.shields_json)
+        shields_path.parent.mkdir(parents=True, exist_ok=True)
+        shields_path.write_text(
+            json.dumps(render_shields_json(summary, label=args.label), indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    snippet = markdown_snippet(out_path.name, summary=summary, label=args.label, link=args.link)
+    print(f"badge:    {out_path}")
+    print(f"markdown: {snippet}")
     return 0
 
 

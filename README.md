@@ -1,11 +1,27 @@
 # mcpsheriff
 
-**Zero-LLM protocol conformance, Streamable HTTP security, OWASP safety, and
-schema drift CLI for Model Context Protocol (MCP) servers.**
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.svg"
+  >
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-light.svg"
+  >
+  <img
+    alt="mcpsheriff banner"
+    width="880"
+    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.svg"
+  >
+</picture>
 
-One command exercises a live stdio or Streamable HTTP server, exports JSON /
-SARIF 2.1.0 / JUnit XML / Markdown / SVG badges, and catches real protocol bugs
-before deployment.
+Zero-LLM protocol conformance, Streamable HTTP security, OWASP safety, and
+schema drift CLI for Model Context Protocol (MCP) servers.
+
+One command exercises a live stdio or Streamable HTTP server, exports JSON,
+SARIF 2.1.0, JUnit XML, Markdown PR summaries, or matte SVG badges, and catches
+protocol bugs before release.
 
 ## Installation
 
@@ -22,51 +38,66 @@ Requires Python `3.10+`.
 mcpsheriff run -- python server.py
 mcpsheriff run -- npx -y @modelcontextprotocol/server-everything
 
-# Test a Streamable HTTP server with custom auth header (redacted from reports)
+# Test a Streamable HTTP server with redacted auth headers and SARIF export
 mcpsheriff run \
   --header "Authorization: Bearer $MCP_TOKEN" \
   --sarif results.sarif \
   --http https://mcp.example.com/mcp
 
-# Save and compare schema/description snapshots (places --snapshot BEFORE --)
-mcpsheriff run --snapshot mcp.snapshot.json --update-snapshot -- python server.py
+# Save and compare schema/description snapshots (`--snapshot` goes before `--`)
+mcpsheriff run \
+  --snapshot mcp.snapshot.json \
+  --update-snapshot \
+  -- python server.py
 mcpsheriff run --snapshot mcp.snapshot.json -- python server.py
 ```
 
-## Rules Overview (20 Checks)
+## Terminal & Report Output
 
-Inspect all rules and rule IDs anytime via `mcpsheriff list-checks`:
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/terminal-dark.svg"
+  >
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/terminal-light.svg"
+  >
+  <img
+    alt="mcpsheriff terminal table"
+    width="880"
+    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/terminal-dark.svg"
+  >
+</picture>
 
-- **Protocol (`MCP-PROTO-001`..`008`):** `initialize` (`2025-11-25`) contract,
-  SEP-986 tool naming (`[A-Za-z0-9_.\-/]{1,128}`), cursor pagination,
-  unknown-tool `-32602` / `isError: true`, single-fetch resources & prompts,
-  strict stdio JSON-RPC 2.0 hygiene, `-32601` recovery + `ping`, latency.
-- **Schema (`MCP-SCHEMA-001`..`003`):** full Draft 2020-12 / 07 validation of
-  `inputSchema` and `outputSchema`, local `$ref` resolution, array `items`
-  provider compatibility, and `ToolAnnotations` consistency.
-- **Streamable HTTP Security (`MCP-HTTP-001`..`005`):** untrusted `Origin` /
-  DNS-rebinding (`403`, never `ACAO: *`), `MCP-Protocol-Version` (`400`),
-  `notifications/initialized` `202 Accepted`, `Mcp-Session-Id` hygiene & `404`,
-  and TLS check on remote URLs.
-- **OWASP MCP Safety (`MCP-SEC-001`..`003`):** prompt-injection & invisible
-  Unicode tag/bidi scanning, credential & stack-trace leak detection, plus
-  opt-in `--active-security` `resources/read` traversal probes.
-- **Schema Drift (`MCP-DRIFT-001`):** structural breaking-change detection
-  plus SHA-256 description & `readOnlyHint` rug-pull tracking.
+ANSI color is enabled automatically on TTY stdout and disabled when piping,
+setting `NO_COLOR`, or passing `--no-color`.
 
-## Security Defaults & Configuration
+## Rule Suites (20 Checks)
 
-- **Sanitized child environment:** stdio child processes receive only a minimal
-  safe allowlist (`PATH`, `HOME`, locale, temp dirs) unless `--pass-env VAR`
-  or `--inherit-env` is specified explicitly.
-- **Redacted & escaped outputs:** Bearer tokens and common API key patterns are
-  redacted; terminal ANSI/OSC escapes and XML 1.0 control characters are
-  stripped cleanly across terminal, JSON, SARIF, JUnit, and Markdown outputs.
-- **Config file (`mcpsheriff.toml`):** supports `profile` (`strict | ci |
-  security`), `fail_on`, `timeout`, `ignore`, `pass_env`, and
-  `active_security`.
+Inspect all rules and IDs anytime via `mcpsheriff list-checks`:
 
-## GitHub Actions
+| Suite | Rule IDs | Coverage |
+| --- | --- | --- |
+| Protocol | `MCP-PROTO-001`..`008` | Handshake, SEP-986, stdio, ping |
+| Schema | `MCP-SCHEMA-001`..`003` | Draft 2020-12/07, `$ref`, hints |
+| HTTP Security | `MCP-HTTP-001`..`005` | `Origin`, session IDs, headers, TLS |
+| OWASP Safety | `MCP-SEC-001`..`003` | Prompt injection, leaks, traversal |
+| Schema Drift | `MCP-DRIFT-001` | Breaking diffs and rug-pull hashes |
+
+## Security Defaults & Flags
+
+- **Sanitized child env:** stdio child processes receive only a minimal
+  allowlist (`PATH`, `HOME`, locale, temp dirs) unless `--pass-env VAR` or
+  `--inherit-env` is specified.
+- **Redacted & escaped outputs:** Bearer tokens and API keys are redacted;
+  ANSI/OSC escapes and invalid XML 1.0 chars are stripped across terminal,
+  JSON, SARIF, JUnit, and Markdown reporters.
+- **Common flags:** `--profile strict|ci|security`, `--fail-on high`,
+  `--only`, `--ignore`, `--snapshot`, `--sarif`, `--junit`, `--markdown`,
+  `--json`, `--no-color`, `--quiet`.
+
+## GitHub Actions & Badges
 
 ```yaml
 - uses: normahubcc/mcpsheriff@v1
@@ -76,7 +107,7 @@ Inspect all rules and rule IDs anytime via `mcpsheriff list-checks`:
     sarif-file: mcpsheriff.sarif
 ```
 
-## Badges
+Generate a matte shield SVG badge or Shields.io JSON endpoint:
 
 ```bash
 mcpsheriff run --json report.json -- python server.py
@@ -90,7 +121,7 @@ mcpsheriff badge --report report.json --out badge.svg \
 pip install -e ".[dev]"
 ruff check .
 mypy --strict mcpsheriff
-pytest --cov=mcpsheriff
+pytest --cov=mcpsheriff --cov-fail-under=85
 ```
 
 ---

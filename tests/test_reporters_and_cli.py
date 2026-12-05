@@ -152,3 +152,67 @@ def test_reports_sanitize_ansi_xml_secret_and_write_on_handshake_failure(tmp_pat
     assert "\x1b" not in xml_text
     assert "\x07" not in xml_text
     ET.fromstring(xml_text)
+
+
+def test_terminal_color_toggle_no_color_flag_and_markdown_table(capsys, monkeypatch):
+    from mcpsheriff.models import CheckResult, RunReport
+    from mcpsheriff.reporters import render_markdown, render_table
+    from mcpsheriff.security.sanitize import SecretRedactor
+
+    report = RunReport(
+        target="http://localhost:8080/mcp",
+        transport="http",
+        protocol_version="2025-11-25",
+        server_info={},
+        capabilities={},
+        results=[
+            CheckResult(
+                name="handshake",
+                rule_id="MCP-PROTO-001",
+                status="pass",
+                severity="critical",
+                message="Negotiated 2025-11-25",
+            ),
+            CheckResult(
+                name="origin.check",
+                rule_id="MCP-HTTP-001",
+                status="fail",
+                severity="high",
+                message="Returned 200 for evil Origin",
+            ),
+        ],
+        duration_ms=42.0,
+    )
+    redactor = SecretRedactor()
+
+    plain = render_table(report, redactor, color=False)
+    colored = render_table(report, redactor, color=True)
+    assert "\x1b[" not in plain
+    assert "\x1b[32m" in colored
+    assert "\x1b[31m" in colored
+    assert "Summary: 1/2 passed, 1 failed, 0 skipped, 0 errors (42ms)" in plain
+    assert "Summary: 1/2 passed, 1 failed, 0 skipped, 0 errors (42ms)" in colored
+
+    md = render_markdown(report, redactor)
+    assert "### mcpsheriff — MCP Conformance Report" in md
+    assert "`FAIL`" in md
+    assert "`PASS`" in md
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    rc = main(
+        [
+            "run",
+            "--no-color",
+            "--only",
+            "handshake",
+            "--",
+            sys.executable,
+            SERVER,
+            "--mode",
+            "healthy",
+        ]
+    )
+    assert rc == 0
+    cli_out = capsys.readouterr().out
+    assert "\x1b[" not in cli_out
+    assert "Summary:" in cli_out

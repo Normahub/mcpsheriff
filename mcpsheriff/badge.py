@@ -83,30 +83,43 @@ def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
     clean_label = strip_xml_invalid_chars(strip_terminal_escapes(label))
     value = strip_xml_invalid_chars(badge_text(summary))
     color = badge_color(summary)
-    label_width = _width(clean_label)
-    value_width = _width(value)
+    icon_slot = 18
+    height = 22
+    text_y = 15
+    label_width = icon_slot + _width(clean_label)
+    value_width = _width(value) + 4
     total_width = label_width + value_width
-    label_center = label_width / 2
+    label_center = icon_slot + _width(clean_label) / 2 - 2
     value_center = label_width + value_width / 2
     description = f"{clean_label}: {value}"
     attribute = escape(description, {'"': "&quot;"})
 
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="20" '
-        f'role="img" aria-label="{attribute}">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width}" height="{height}" '
+        f'viewBox="0 0 {total_width} {height}" role="img" aria-label="{attribute}">'
         f"<title>{escape(description)}</title>"
-        '<linearGradient id="s" x2="0" y2="100%">'
-        '<stop offset="0" stop-color="#bbb" stop-opacity=".1"/>'
-        '<stop offset="1" stop-opacity=".1"/>'
-        "</linearGradient>"
-        f'<clipPath id="r"><rect width="{total_width}" height="20" rx="3" fill="#fff"/></clipPath>'
-        f'<g clip-path="url(#r)"><rect width="{label_width}" height="20" fill="{GREY}"/>'
-        f'<rect x="{label_width}" width="{value_width}" height="20" fill="{color}"/>'
-        f'<rect width="{total_width}" height="20" fill="url(#s)"/></g>'
-        '<g fill="#fff" text-anchor="middle" '
-        'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">'
-        f'<text x="{label_center:g}" y="15">{escape(clean_label)}</text>'
-        f'<text x="{value_center:g}" y="15">{escape(value)}</text>'
+        f'<clipPath id="r"><rect width="{total_width}" height="{height}" '
+        'rx="4" fill="#fff"/></clipPath>'
+        '<g clip-path="url(#r)">'
+        f'<rect width="{label_width}" height="{height}" fill="#18181b"/>'
+        f'<rect x="{label_width}" width="{value_width}" height="{height}" fill="{color}"/>'
+        f'<rect x="{label_width}" width="1" height="{height}" fill="#09090b" fill-opacity=".35"/>'
+        "</g>"
+        f'<rect x="0.5" y="0.5" width="{total_width - 1}" height="{height - 1}" rx="3.5" '
+        'fill="none" stroke="#27272a"/>'
+        '<path d="M11 5.2L6.5 7v4c0 2.9 1.9 5.1 4.5 5.9 2.6-.8 4.5-3 4.5-5.9V7L11 5.2z" '
+        'fill="none" stroke="#a1a1aa" stroke-width="1.25" stroke-linejoin="round"/>'
+        '<path d="M9.3 11l1.2 1.2 2.4-2.5" fill="none" stroke="#e4e4e7" '
+        'stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<g fill="#f4f4f5" text-anchor="middle" '
+        'font-family="Inter,ui-sans-serif,system-ui,-apple-system,sans-serif" '
+        'font-size="11" font-weight="500">'
+        f'<text x="{label_center:g}" y="{text_y}">{escape(clean_label)}</text>'
+        "</g>"
+        '<g fill="#ffffff" text-anchor="middle" '
+        'font-family="JetBrains Mono,ui-monospace,SFMono-Regular,Menlo,monospace" '
+        'font-size="11" font-weight="600">'
+        f'<text x="{value_center:g}" y="{text_y}">{escape(value)}</text>'
         "</g></svg>\n"
     )
 

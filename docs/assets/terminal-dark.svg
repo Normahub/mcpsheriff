@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 370" width="1200" height="370" role="img" aria-label="mcpsheriff terminal output preview dark">
+  <rect width="1200" height="370" rx="12" fill="#0d0d11" stroke="#27272a"/>
+  <line x1="1" y1="42" x2="1199" y2="42" stroke="#27272a"/>
+  <circle cx="24" cy="21" r="5" fill="#3f3f46"/>
+  <circle cx="42" cy="21" r="5" fill="#3f3f46"/>
+  <circle cx="60" cy="21" r="5" fill="#3f3f46"/>
+  <text x="84" y="25" fill="#a1a1aa" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">mcpsheriff run --sarif mcpsheriff.sarif --http https://mcp.example.com/mcp</text>
+  <text x="1172" y="25" text-anchor="end" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">exit 1 on fail</text>
+
+  <text x="32" y="74" fill="#fafafa" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="600">mcpsheriff</text>
+  <text x="128" y="74" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5">-&gt; https://mcp.example.com/mcp (http, MCP 2025-11-25)</text>
+
+  <text x="32" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">STATUS   RULE            CHECK                    SEV       MESSAGE</text>
+  <line x1="32" y1="116" x2="1168" y2="116" stroke="#27272a"/>
+
+  <text x="32" y="140" fill="#22c55e" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">PASS</text>
+  <text x="116" y="140" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">MCP-PROTO-001</text>
+  <text x="266" y="140" fill="#e4e4e7" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">handshake</text>
+  <text x="488" y="140" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">critical</text>
+  <text x="580" y="140" fill="#d4d4d8" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Negotiated protocolVersion 2025-11-25 in 14ms</text>
+
+  <text x="32" y="168" fill="#22c55e" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">PASS</text>
+  <text x="116" y="168" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">MCP-SCHEMA-001</text>
+  <text x="266" y="168" fill="#e4e4e7" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">tools.schema</text>
+  <text x="488" y="168" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">high</text>
+  <text x="580" y="168" fill="#d4d4d8" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Validated 12 tool inputSchema &amp; outputSchema contracts</text>
+
+  <text x="32" y="196" fill="#22c55e" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">PASS</text>
+  <text x="116" y="196" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">MCP-SEC-001</text>
+  <text x="266" y="196" fill="#e4e4e7" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">tool.poisoning</text>
+  <text x="488" y="196" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">critical</text>
+  <text x="580" y="196" fill="#d4d4d8" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">No prompt injection, bidi, or hidden Unicode tags</text>
+
+  <text x="32" y="224" fill="#ef4444" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">FAIL</text>
+  <text x="116" y="224" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">MCP-HTTP-001</text>
+  <text x="266" y="224" fill="#e4e4e7" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">http.origin</text>
+  <text x="488" y="224" fill="#ef4444" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">high</text>
+  <text x="580" y="224" fill="#fca5a5" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Untrusted Origin https://evil.example returned HTTP 200</text>
+
+  <text x="32" y="252" fill="#f59e0b" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">SKIP</text>
+  <text x="116" y="252" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">MCP-DRIFT-001</text>
+  <text x="266" y="252" fill="#e4e4e7" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">schema.snapshot</text>
+  <text x="488" y="252" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">high</text>
+  <text x="580" y="252" fill="#a1a1aa" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Pass --snapshot mcp.snapshot.json to track drift</text>
+
+  <line x1="32" y1="274" x2="1168" y2="274" stroke="#27272a"/>
+  <text x="32" y="302" fill="#ef4444" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="600">Summary: 18/20 passed, 1 failed, 1 skipped, 0 errors (118ms)</text>
+  <text x="32" y="330" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">Exports: mcpsheriff.sarif (SARIF 2.1.0) · badge.svg (flat shield) · --no-color supported</text>
+</svg>

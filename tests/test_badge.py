@@ -84,3 +84,12 @@ def test_load_summary_rejects_booleans_and_strings(tmp_path):
     str_path.write_text('{"summary": {"total": 9, "passed": "9", "failed": 0}}', encoding="utf-8")
     with pytest.raises(ValueError):
         load_summary(str(str_path))
+
+
+def test_matte_flat_shield_svg_has_no_gradient():
+    svg = render_svg({"total": 20, "passed": 20, "failed": 0, "skipped": 0, "errors": 0})
+    assert "linearGradient" not in svg
+    assert "<path" in svg
+    assert "#18181b" in svg
+    assert 'viewBox="' in svg
+    ET.fromstring(svg)

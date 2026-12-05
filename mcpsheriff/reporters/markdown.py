@@ -13,23 +13,25 @@ def render_markdown(report: RunReport, redactor: SecretRedactor) -> str:
     target = markdown_code_span(redactor.redact(report.target))
     transport = markdown_code_span(report.transport)
     proto = markdown_code_span(redactor.redact(report.protocol_version or "n/a"))
+    verdict = "FAIL" if (s["failed"] > 0 or s["errors"] > 0) else "PASS"
     lines = [
-        "### mcpsheriff Report",
+        "### mcpsheriff — MCP Conformance Report",
         "",
-        f"- **Target:** {target} ({transport})",
-        f"- **Protocol:** {proto}",
-        f"- **Summary:** {s['passed']}/{s['total']} passed, {s['failed']} failed, "
-        f"{s['skipped']} skipped, {s['errors']} errors ({report.duration_ms:.0f}ms)",
+        f"- **Target:** {target} ({transport}) · **Protocol:** {proto}",
+        f"- **Result:** `{verdict}` · `{s['passed']}/{s['total']} passed`, "
+        f"`{s['failed']} failed`, `{s['skipped']} skipped`, `{s['errors']} errors` "
+        f"(`{report.duration_ms:.0f}ms`)",
         "",
         "| Status | Rule | Check | Severity | Message |",
         "| --- | --- | --- | --- | --- |",
     ]
     for r in report.results:
         msg = escape_markdown(redactor.redact(r.message))
+        status_cell = markdown_code_span(r.status.upper())
         rule_cell = markdown_code_span(r.rule_id)
         name_cell = markdown_code_span(r.name)
         lines.append(
-            f"| {r.status.upper()} | {rule_cell} | {name_cell} | {r.severity} | {msg} |"
+            f"| {status_cell} | {rule_cell} | {name_cell} | {r.severity} | {msg} |"
         )
     lines.append("")
     return "\n".join(lines)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -151,6 +152,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
     )
     run_p.add_argument("--quiet", action="store_true", help="Suppress terminal table output")
+    run_p.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable ANSI color in terminal output (also respects NO_COLOR)",
+    )
 
     return parser
 
@@ -255,7 +261,12 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
         write_markdown(Path(ns.markdown_path), report, redactor)
 
     if not ns.quiet:
-        print(render_table(report, redactor))
+        use_color = (
+            not ns.no_color
+            and sys.stdout.isatty()
+            and "NO_COLOR" not in os.environ
+        )
+        print(render_table(report, redactor, color=use_color))
 
     if any(r.status == "error" for r in report.results):
         return EXIT_ERROR

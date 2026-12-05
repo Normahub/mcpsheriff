@@ -10,7 +10,11 @@
   <text x="32" y="74" fill="#fafafa" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="600">mcpsheriff</text>
   <text x="128" y="74" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5">-&gt; https://mcp.example.com/mcp (http, MCP 2025-11-25)</text>
 
-  <text x="32" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">STATUS   RULE            CHECK                    SEV       MESSAGE</text>
+  <text x="32" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">STATUS</text>
+  <text x="116" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">RULE</text>
+  <text x="266" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">CHECK</text>
+  <text x="488" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">SEV</text>
+  <text x="580" y="106" fill="#71717a" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5">MESSAGE</text>
   <line x1="32" y1="116" x2="1168" y2="116" stroke="#27272a"/>
 
   <text x="32" y="140" fill="#22c55e" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">PASS</text>

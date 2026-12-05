@@ -1,5 +1,3 @@
-# mcpsheriff
-
 <picture>
   <source
     media="(prefers-color-scheme: dark)"
@@ -10,11 +8,15 @@
     srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-light.svg"
   >
   <img
-    alt="mcpsheriff banner"
-    width="880"
-    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.svg"
+    alt="mcpsheriff"
+    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-light.svg"
   >
 </picture>
+
+[![Python](https://img.shields.io/badge/python-3.10%2B-7B48E8?style=flat-square)](https://www.python.org/)
+[![MCP Checks](https://img.shields.io/badge/MCP_checks-20_rules-7B48E8?style=flat-square)](#rule-suites-20-checks)
+[![SARIF](https://img.shields.io/badge/SARIF-2.1.0-16a34a?style=flat-square)](#github-actions--badges)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a.svg?style=flat-square)](LICENSE)
 
 Zero-LLM protocol conformance, Streamable HTTP security, OWASP safety, and
 schema drift CLI for Model Context Protocol (MCP) servers.
@@ -65,8 +67,7 @@ mcpsheriff run --snapshot mcp.snapshot.json -- python server.py
   >
   <img
     alt="mcpsheriff terminal table"
-    width="880"
-    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/terminal-dark.svg"
+    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/terminal-light.svg"
   >
 </picture>
 

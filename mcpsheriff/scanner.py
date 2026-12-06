@@ -378,6 +378,8 @@ def _infer_client_label(path: Path) -> str:
         return "OpenCode"
     if "codex" in s:
         return "Codex"
+    if "zed" in s:
+        return "Zed"
     if ".vscode" in s or "/code/" in s:
         return "VS Code"
     return path.name
@@ -433,6 +435,7 @@ def discover_config_paths(
         ("OpenCode (project)", base_cwd / "opencode.jsonc"),
         ("OpenCode (.opencode)", base_cwd / ".opencode" / "opencode.json"),
         ("Codex (project)", base_cwd / ".codex" / "config.toml"),
+        ("Zed (project)", base_cwd / ".zed" / "settings.json"),
     )
     for label, path in local_candidates:
         add_if_exists(label, path)
@@ -460,6 +463,11 @@ def discover_config_paths(
             ("OpenCode", user_home / ".config" / "opencode" / "opencode.json"),
             ("OpenCode", user_home / ".config" / "opencode" / "opencode.jsonc"),
             ("Codex", user_home / ".codex" / "config.toml"),
+            ("Zed", user_home / ".config" / "zed" / "settings.json"),
+            (
+                "Zed (macOS)",
+                user_home / "Library" / "Application Support" / "Zed" / "settings.json",
+            ),
         ]
         appdata = os.environ.get("APPDATA")
         if appdata:
@@ -468,6 +476,7 @@ def discover_config_paths(
                 [
                     ("Claude Desktop", app_path / "Claude" / "claude_desktop_config.json"),
                     ("VS Code (user)", app_path / "Code" / "User" / "mcp.json"),
+                    ("Zed", app_path / "Zed" / "settings.json"),
                 ]
             )
         for label, path in global_candidates:
@@ -588,6 +597,7 @@ def parse_mcp_config(
     ingest_mapping(client_label, data.get("servers"))
     ingest_mapping(client_label, data.get("mcp"), opencode_style=True)
     ingest_mapping(client_label, data.get("mcp_servers"))
+    ingest_mapping(client_label, data.get("context_servers"))
 
     projects = data.get("projects")
     if isinstance(projects, dict):

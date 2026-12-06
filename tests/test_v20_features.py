@@ -30,7 +30,14 @@ from mcpsheriff.policy import (
 )
 from mcpsheriff.reporters.html_report import render_scan_html
 from mcpsheriff.runner import run_suite
-from mcpsheriff.scanner import SCAN_RULES, render_scan_sarif, run_config_scan
+from mcpsheriff.scanner import (
+    SCAN_RULES,
+    _infer_client_label,
+    discover_config_paths,
+    parse_mcp_config,
+    render_scan_sarif,
+    run_config_scan,
+)
 from mcpsheriff.skills_scanner import SKILL_AND_HOOK_RULES
 from mcpsheriff.supply_chain import SUPPLY_CHAIN_RULES, extract_package_from_command
 from mcpsheriff.transport.stdio import StdioSession
@@ -642,3 +649,66 @@ async def test_scan_nonexistent_path_raises_file_not_found(tmp_path: Path):
     missing = tmp_path / "does-not-exist"
     with pytest.raises(FileNotFoundError):
         await run_config_scan([str(missing)], cwd=tmp_path, include_global=False)
+
+
+def test_discover_zed_settings_for_project_and_global_scopes(tmp_path: Path):
+    project = tmp_path / "project"
+    (project / ".zed").mkdir(parents=True)
+    project_settings = project / ".zed" / "settings.json"
+    project_settings.write_text("{}", encoding="utf-8")
+
+    home = tmp_path / "home"
+    (home / ".config" / "zed").mkdir(parents=True)
+    global_settings = home / ".config" / "zed" / "settings.json"
+    global_settings.write_text("{}", encoding="utf-8")
+
+    local_only = discover_config_paths(cwd=project, home=home, include_global=False)
+    assert local_only == [("Zed (project)", project_settings)]
+
+    discovered = discover_config_paths(cwd=project, home=home, include_global=True)
+    zed_entries = [(label, path) for label, path in discovered if "Zed" in label]
+    assert zed_entries == [
+        ("Zed (project)", project_settings),
+        ("Zed", global_settings),
+    ]
+
+
+def test_parse_zed_context_servers_block(tmp_path: Path):
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "context_servers": {
+                    "filesystem": {
+                        "source": "custom",
+                        "command": "npx",
+                        "args": ["-y", "@modelcontextprotocol/server-filesystem@0.6.2"],
+                        "env": {"NODE_ENV": "production"},
+                    },
+                    "extension-provided": {"settings": {"api_key": "${ZED_API_KEY}"}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    servers, findings = parse_mcp_config("Zed", settings_path)
+
+    assert findings == []
+    assert len(servers) == 1
+    server = servers[0]
+    assert server.source_client == "Zed"
+    assert server.name == "filesystem"
+    assert server.transport == "stdio"
+    assert server.command == [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem@0.6.2",
+    ]
+    assert server.env == {"NODE_ENV": "production"}
+
+
+def test_infer_client_label_recognizes_zed_settings_paths():
+    assert _infer_client_label(Path("/home/user/.config/zed/settings.json")) == "Zed"
+    assert _infer_client_label(Path(r"C:\Users\user\AppData\Roaming\Zed\settings.json")) == "Zed"
+    assert _infer_client_label(Path("/repo/.zed/settings.json")) == "Zed"

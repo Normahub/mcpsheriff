@@ -32,7 +32,7 @@ jobs:
       - name: Build sdist & wheel
         run: python -m build && twine check dist/*
       - name: Attest Python distribution provenance (SLSA)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/*'
       - uses: actions/upload-artifact@v4
@@ -90,7 +90,7 @@ jobs:
           pyinstaller --onefile --name "${{ matrix.artifact }}" --collect-submodules mcpsheriff mcpsheriff/__main__.py
           "./dist/${{ matrix.artifact }}${{ matrix.ext }}" version
       - name: Attest standalone binary provenance (SLSA)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/${{ matrix.artifact }}${{ matrix.ext }}'
       - name: Attach binary to GitHub Release if release exists
@@ -146,7 +146,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
       - name: Attest container image provenance (SLSA)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ghcr.io/normahubcc/mcpsheriff
           subject-digest: ${{ steps.push.outputs.digest }}

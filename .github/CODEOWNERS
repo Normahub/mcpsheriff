@@ -1,0 +1,8 @@
+# Default repository owners
+* @normahubcc
+
+# Security engine, compliance mappings, and release workflows
+/mcpsheriff/ @normahubcc
+/.github/ @normahubcc
+/action.yml @normahubcc
+/SECURITY.md @normahubcc

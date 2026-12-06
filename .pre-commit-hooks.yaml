@@ -1,0 +1,24 @@
+- id: mcpsheriff-scan
+  name: mcpsheriff — Audit MCP configs, AI skills & IDE hooks
+  description: Static-safe zero-LLM security audit for MCP configs, SKILL.md, .cursor/rules, CLAUDE.md, and IDE hooks
+  entry: mcpsheriff scan --no-global --fail-on high
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit, pre-push]
+
+- id: mcpsheriff-skills
+  name: mcpsheriff — Audit AI agent skills, rules & hooks only
+  description: Static-safe prompt injection, exfiltration, and wildcard hook check
+  entry: mcpsheriff scan --no-global --fail-on high
+  language: python
+  files: '(\.mcp\.json|mcp\.json|SKILL\.md|CLAUDE\.md|AGENTS\.md|\.cursorrules|\.cursor/rules/.*|\.claude/settings.*\.json|\.cursor/hooks\.json|copilot-instructions\.md)$'
+  pass_filenames: false
+
+- id: mcpsheriff-verify
+  name: mcpsheriff — Verify MCP rug-pull lockfile
+  description: Verify live MCP server tools/prompts/resources against mcp.lock.json
+  entry: mcpsheriff verify
+  language: python
+  pass_filenames: false
+  stages: [manual]

@@ -1,0 +1,40 @@
+name: Self-Scan & Evals
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  dogfood:
+    name: Dogfood mcpsheriff + Evals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install mcpsheriff
+        run: python -m pip install -e .
+      - name: Run empirical false-positive / true-positive evals
+        run: python evals/run_evals.py
+      - name: Static-safe workspace self-scan
+        run: |
+          mcpsheriff scan --no-global --compliance owasp-mcp --sarif self-scan.sarif --html self-scan.html --fail-on high
+          test -s self-scan.sarif
+          test -s self-scan.html
+      - name: Live wire-protocol dogfooding against built-in MCP server (must pass 100/100)
+        run: |
+          mcpsheriff run --json mcp-serve-report.json -- python -m mcpsheriff mcp-serve
+          python -c "import json; d = json.load(open('mcp-serve-report.json')); assert d['score'] == 100 and d['grade'] == 'A+', d"
+      - name: Upload self-scan SARIF
+        if: always() && github.event_name == 'push'
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: self-scan.sarif
+          category: mcpsheriff-self-scan

@@ -1,18 +1,26 @@
-name: mcpsheriff MCP Security & Conformance Check
-description: Run mcpsheriff protocol, Streamable HTTP security, OWASP safety, schema drift, and badge generation against any MCP server.
-author: Norma
+name: mcpsheriff MCP, Skills & Hooks Security Auditor
+description: Zero-LLM MCP protocol, IDE config, AI skills & hooks, OAuth 2.1 RFC 9728, OWASP compliance, SARIF, HTML report, and PR comment bot.
+author: Norma Team
 
 branding:
   icon: shield
   color: green
 
 inputs:
+  mode:
+    description: Execution mode ('run' for live MCP server audit, 'scan' for workspace configs/skills/hooks audit)
+    required: false
+    default: run
   command:
-    description: Stdio command to run (quoted string split with shlex or passed to python -m mcpsheriff)
+    description: Stdio command to run in 'run' mode (quoted string split with shlex)
     required: false
     default: ''
   http-url:
-    description: Streamable HTTP MCP endpoint URL
+    description: Streamable HTTP MCP endpoint URL in 'run' mode
+    required: false
+    default: ''
+  args:
+    description: Extra CLI flags forwarded to mcpsheriff (e.g. '--no-global --compliance owasp-mcp')
     required: false
     default: ''
   fail-on:
@@ -20,23 +28,35 @@ inputs:
     required: false
     default: high
   profile:
-    description: Rule profile (strict, ci, security)
+    description: Rule profile in 'run' mode (strict, ci, security)
     required: false
     default: strict
   snapshot:
-    description: Optional schema drift / lockfile snapshot path
+    description: Optional schema drift / lockfile snapshot path ('run' mode)
     required: false
     default: ''
   config:
-    description: Optional mcpsheriff.toml path
+    description: Optional mcpsheriff.toml path ('run' mode)
+    required: false
+    default: ''
+  rules:
+    description: Optional custom YAML/JSON/TOML security policy path (--rules)
+    required: false
+    default: ''
+  baseline:
+    description: Optional baseline suppression file path (--baseline, 'scan' mode)
+    required: false
+    default: ''
+  compliance:
+    description: Optional compliance summary framework (e.g. 'owasp-mcp')
     required: false
     default: ''
   only:
-    description: Comma-separated rule names or IDs to run
+    description: Comma-separated rule names or IDs to run ('run' mode)
     required: false
     default: ''
   ignore:
-    description: Comma-separated rule names or IDs to ignore
+    description: Comma-separated rule names or IDs to ignore ('run' mode)
     required: false
     default: ''
   headers:
@@ -59,12 +79,16 @@ inputs:
     description: Path to write JSON report
     required: false
     default: mcpsheriff.json
+  html-file:
+    description: Optional path to write offline interactive HTML dashboard (--html)
+    required: false
+    default: ''
   badge-svg:
-    description: Optional output path for SVG conformance/score badge
+    description: Optional output path for SVG conformance/score badge ('run' mode)
     required: false
     default: ''
   badge-shields-json:
-    description: Optional output path for Shields.io JSON badge data
+    description: Optional output path for Shields.io JSON badge data ('run' mode)
     required: false
     default: ''
   badge-style:
@@ -75,8 +99,12 @@ inputs:
     description: Upload SARIF report to GitHub Code Scanning (requires security-events write permission)
     required: false
     default: 'false'
+  comment-pr:
+    description: Post or update a sticky pull request comment with audit verdict & findings (requires pull-requests write permission)
+    required: false
+    default: 'false'
   active-security:
-    description: Enable active security probes (resources/read traversal)
+    description: Enable active security probes (resources/read traversal, 'run' mode)
     required: false
     default: 'false'
 
@@ -87,6 +115,9 @@ outputs:
   sarif-report:
     description: Path to generated SARIF 2.1.0 report
     value: ${{ steps.run.outputs.sarif_report }}
+  html-report:
+    description: Path to generated interactive HTML dashboard when html-file is set
+    value: ${{ steps.run.outputs.html_report }}
   score:
     description: Numeric 0..100 audit score
     value: ${{ steps.run.outputs.score }}
@@ -117,12 +148,17 @@ runs:
       shell: bash
       env:
         PYTHONUTF8: '1'
+        INPUT_MODE: ${{ inputs.mode }}
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_HTTP_URL: ${{ inputs.http-url }}
+        INPUT_ARGS: ${{ inputs.args }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_SNAPSHOT: ${{ inputs.snapshot }}
         INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_RULES: ${{ inputs.rules }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_COMPLIANCE: ${{ inputs.compliance }}
         INPUT_ONLY: ${{ inputs.only }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_HEADERS: ${{ inputs.headers }}
@@ -130,6 +166,7 @@ runs:
         INPUT_TIMEOUT: ${{ inputs.timeout }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         INPUT_JSON_FILE: ${{ inputs.json-file }}
+        INPUT_HTML_FILE: ${{ inputs.html-file }}
         INPUT_BADGE_SVG: ${{ inputs.badge-svg }}
         INPUT_BADGE_SHIELDS_JSON: ${{ inputs.badge-shields-json }}
         INPUT_BADGE_STYLE: ${{ inputs.badge-style }}
@@ -144,12 +181,17 @@ runs:
         import tempfile
         from pathlib import Path
 
+        mode = (os.environ.get("INPUT_MODE", "run").strip().lower() or "run")
         fail_on = os.environ["INPUT_FAIL_ON"]
         profile = os.environ["INPUT_PROFILE"]
         sarif_file = os.environ["INPUT_SARIF_FILE"]
         json_file = os.environ["INPUT_JSON_FILE"]
+        html_file = os.environ.get("INPUT_HTML_FILE", "").strip()
         snapshot = os.environ.get("INPUT_SNAPSHOT", "").strip()
         config_path = os.environ.get("INPUT_CONFIG", "").strip()
+        rules_path = os.environ.get("INPUT_RULES", "").strip()
+        baseline_path = os.environ.get("INPUT_BASELINE", "").strip()
+        compliance = os.environ.get("INPUT_COMPLIANCE", "").strip()
         only = os.environ.get("INPUT_ONLY", "").strip()
         ignore = os.environ.get("INPUT_IGNORE", "").strip()
         raw_headers = os.environ.get("INPUT_HEADERS", "")
@@ -161,13 +203,39 @@ runs:
         active = os.environ.get("INPUT_ACTIVE_SECURITY", "false").strip().lower() == "true"
         http_url = os.environ.get("INPUT_HTTP_URL", "").strip()
         raw_cmd = os.environ.get("INPUT_COMMAND", "").strip()
+        extra_args = os.environ.get("INPUT_ARGS", "").strip()
 
         tmp_root = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
-        fd, summary_name = tempfile.mkstemp(prefix="mcpsheriff-summary-", suffix=".md", dir=str(tmp_root))
-        os.close(fd)
-        summary_path = Path(summary_name)
+        summary_path = tmp_root / "mcpsheriff-pr-summary.md"
 
-        try:
+        if mode == "scan":
+            args = [
+                sys.executable,
+                "-m",
+                "mcpsheriff",
+                "scan",
+                "--fail-on",
+                fail_on,
+                "--json",
+                json_file,
+                "--sarif",
+                sarif_file,
+                "--markdown",
+                str(summary_path),
+            ]
+            if html_file:
+                args.extend(["--html", html_file])
+            if rules_path:
+                args.extend(["--rules", rules_path])
+            if baseline_path:
+                args.extend(["--baseline", baseline_path])
+            if compliance:
+                args.extend(["--compliance", compliance])
+            if timeout:
+                args.extend(["--timeout", timeout])
+            if extra_args:
+                args.extend(shlex.split(extra_args))
+        elif mode == "run":
             args = [
                 sys.executable,
                 "-m",
@@ -184,10 +252,16 @@ runs:
                 "--markdown",
                 str(summary_path),
             ]
+            if html_file:
+                args.extend(["--html", html_file])
             if snapshot:
                 args.extend(["--snapshot", snapshot])
             if config_path:
                 args.extend(["--config", config_path])
+            if rules_path:
+                args.extend(["--rules", rules_path])
+            if compliance:
+                args.extend(["--compliance", compliance])
             if only:
                 args.extend(["--only", only])
             if ignore:
@@ -204,6 +278,8 @@ runs:
                     args.extend(["--pass-env", cleaned_env])
             if active:
                 args.append("--active-security")
+            if extra_args:
+                args.extend(shlex.split(extra_args))
 
             if http_url:
                 args.extend(["--http", http_url])
@@ -211,19 +287,25 @@ runs:
                 posix = os.name != "nt" or "\\" not in raw_cmd
                 args.extend(["--", *shlex.split(raw_cmd, posix=posix)])
             else:
-                print("Provide either command or http-url input.", file=sys.stderr)
+                print("Provide either command or http-url input in 'run' mode (or set mode: scan).", file=sys.stderr)
                 raise SystemExit(2)
+        else:
+            print(f"Unsupported mode: {mode!r} (expected 'run' or 'scan')", file=sys.stderr)
+            raise SystemExit(2)
 
-            proc = subprocess.run(args, check=False)
+        proc = subprocess.run(args, check=False)
 
-            score_val = ""
-            grade_val = ""
-            verdict_val = "FAIL"
-            json_path = Path(json_file)
-            if json_path.is_file():
-                payload = json.loads(json_path.read_text(encoding="utf-8"))
-                score_val = str(payload.get("score", ""))
-                grade_val = str(payload.get("grade", ""))
+        score_val = ""
+        grade_val = ""
+        verdict_val = "FAIL"
+        json_path = Path(json_file)
+        if json_path.is_file():
+            payload = json.loads(json_path.read_text(encoding="utf-8"))
+            score_val = str(payload.get("score", ""))
+            grade_val = str(payload.get("grade", ""))
+            if mode == "scan":
+                verdict_val = str(payload.get("verdict", "PASS" if proc.returncode == 0 else "FAIL"))
+            else:
                 summ = payload.get("summary") or {}
                 if summ.get("failed", 1) == 0 and summ.get("errors", 1) == 0:
                     verdict_val = "PASS"
@@ -245,25 +327,98 @@ runs:
                         badge_args.extend(["--shields-json", badge_shields])
                     subprocess.run(badge_args, check=False)
 
-            github_output = os.environ.get("GITHUB_OUTPUT", "")
-            if github_output:
-                with open(github_output, "a", encoding="utf-8") as fh:
-                    fh.write(f"json_report={json_file}\n")
-                    fh.write(f"sarif_report={sarif_file}\n")
-                    fh.write(f"score={score_val}\n")
-                    fh.write(f"grade={grade_val}\n")
-                    fh.write(f"verdict={verdict_val}\n")
-                    fh.write(f"badge_svg={badge_svg}\n")
+        github_output = os.environ.get("GITHUB_OUTPUT", "")
+        if github_output:
+            with open(github_output, "a", encoding="utf-8") as fh:
+                fh.write(f"json_report={json_file}\n")
+                fh.write(f"sarif_report={sarif_file}\n")
+                fh.write(f"html_report={html_file}\n")
+                fh.write(f"score={score_val}\n")
+                fh.write(f"grade={grade_val}\n")
+                fh.write(f"verdict={verdict_val}\n")
+                fh.write(f"badge_svg={badge_svg}\n")
+                fh.write(f"summary_file={summary_path}\n")
 
-            step_summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
-            if step_summary and summary_path.is_file():
-                content = summary_path.read_text(encoding="utf-8", errors="replace")
-                if content:
-                    with open(step_summary, "a", encoding="utf-8") as fh:
-                        fh.write(content)
-            raise SystemExit(proc.returncode)
-        finally:
-            summary_path.unlink(missing_ok=True)
+        step_summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+        if step_summary and summary_path.is_file():
+            content = summary_path.read_text(encoding="utf-8", errors="replace")
+            if content:
+                with open(step_summary, "a", encoding="utf-8") as fh:
+                    fh.write(content)
+        raise SystemExit(proc.returncode)
+        PY
+
+    - name: Post or update sticky PR comment
+      if: always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        SUMMARY_FILE: ${{ steps.run.outputs.summary_file }}
+        SCORE: ${{ steps.run.outputs.score }}
+        GRADE: ${{ steps.run.outputs.grade }}
+        VERDICT: ${{ steps.run.outputs.verdict }}
+      run: |
+        python - <<'PY'
+        import json
+        import os
+        import urllib.error
+        import urllib.request
+        from pathlib import Path
+
+        token = os.environ.get("GITHUB_TOKEN", "").strip()
+        repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+        pr_num = os.environ.get("PR_NUMBER", "").strip()
+        summary_file = Path(os.environ.get("SUMMARY_FILE", ""))
+        if not token or not repo or not pr_num:
+            raise SystemExit(0)
+
+        marker = "<!-- mcpsheriff-pr-comment -->"
+        verdict = os.environ.get("VERDICT", "UNKNOWN")
+        score = os.environ.get("SCORE", "?")
+        grade = os.environ.get("GRADE", "?")
+        badge_icon = "✅" if verdict == "PASS" else "❌"
+        raw_md = summary_file.read_text(encoding="utf-8", errors="replace") if summary_file.is_file() else ""
+        if len(raw_md) > 58000:
+            raw_md = raw_md[:58000] + "\n\n*(truncated — see workflow artifact for complete report)*\n"
+
+        body = (
+            f"{marker}\n"
+            f"### {badge_icon} mcpsheriff Security Audit — `{verdict}` ({score}/100 · {grade})\n\n"
+            f"{raw_md}\n"
+            f"---\n"
+            f"<sub>Generated offline by [mcpsheriff](https://github.com/normahubcc/mcpsheriff) · Zero LLM calls</sub>\n"
+        )
+
+        api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "mcpsheriff-action",
+            "Content-Type": "application/json",
+        }
+
+        def _req(url: str, method: str = "GET", payload: dict[str, object] | None = None) -> object:
+            data = json.dumps(payload).encode("utf-8") if payload is not None else None
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        try:
+            comments = _req(f"{api_base}/repos/{repo}/issues/{pr_num}/comments?per_page=100")
+            existing_id = None
+            if isinstance(comments, list):
+                for item in comments:
+                    if isinstance(item, dict) and marker in str(item.get("body", "")):
+                        existing_id = item.get("id")
+                        break
+            if existing_id is not None:
+                _req(f"{api_base}/repos/{repo}/issues/comments/{existing_id}", method="PATCH", payload={"body": body})
+            else:
+                _req(f"{api_base}/repos/{repo}/issues/{pr_num}/comments", method="POST", payload={"body": body})
+        except urllib.error.URLError as exc:
+            print(f"warning: unable to post PR comment: {exc}")
         PY
 
     - name: Upload SARIF to GitHub Code Scanning

@@ -1,4 +1,4 @@
-name: Release to PyPI (OIDC)
+name: Release to PyPI (OIDC), GHCR & Standalone Binaries
 
 on:
   push:
@@ -7,24 +7,34 @@ on:
 permissions:
   contents: read
   id-token: write
+  attestations: write
 
 jobs:
   build:
-    name: Build distribution
+    name: Build distribution & SLSA provenance
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify tests before publish
+      - name: Verify tests and evals before publish
         run: |
           python -m pip install -e ".[dev]"
           ruff check .
           mypy --strict mcpsheriff
-          pytest -q
+          pytest --cov=mcpsheriff --cov-fail-under=85 -q
+          python evals/run_evals.py
       - name: Build sdist & wheel
         run: python -m build && twine check dist/*
+      - name: Attest Python distribution provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist/*'
       - uses: actions/upload-artifact@v4
         with:
           name: release-dists
@@ -46,13 +56,68 @@ jobs:
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
 
+  binaries:
+    name: Build standalone binary (${{ matrix.artifact }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: mcpsheriff-linux-x64
+            ext: ''
+          - os: macos-latest
+            artifact: mcpsheriff-macos-arm64
+            ext: ''
+          - os: windows-latest
+            artifact: mcpsheriff-windows-x64
+            ext: '.exe'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build single-file binary with PyInstaller
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          python -m pip install .
+          pyinstaller --onefile --name "${{ matrix.artifact }}" --collect-submodules mcpsheriff mcpsheriff/__main__.py
+          "./dist/${{ matrix.artifact }}${{ matrix.ext }}" version
+      - name: Attest standalone binary provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist/${{ matrix.artifact }}${{ matrix.ext }}'
+      - name: Attach binary to GitHub Release if release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${{ matrix.artifact }}${{ matrix.ext }}" --clobber
+          else
+            echo "Release $TAG not yet created; artifact kept in workflow run."
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}${{ matrix.ext }}
+
   docker-publish:
-    name: Publish container image to GHCR
+    name: Publish container image to GHCR + SLSA provenance
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -71,10 +136,18 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
-      - uses: docker/build-push-action@v6
+      - name: Build & push multi-arch container
+        id: push
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - name: Attest container image provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ghcr.io/normahubcc/mcpsheriff
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

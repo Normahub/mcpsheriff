@@ -1,0 +1,86 @@
+name: Weekly Rules, Evals & Hub Sync
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-hub:
+    name: Refresh Docs Hub Metadata & Evals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install mcpsheriff
+        run: python -m pip install -e .
+      - name: Run evals and refresh docs/data.json metadata
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+          from mcpsheriff import __version__
+          from mcpsheriff.compliance import compliance_dict
+          from mcpsheriff.models import RULE_SPECS
+          from mcpsheriff.policy import POLICY_RULES
+          from mcpsheriff.scanner import SCAN_RULES
+          from mcpsheriff.skills_scanner import SKILL_AND_HOOK_RULES
+          from mcpsheriff.supply_chain import SUPPLY_CHAIN_RULES
+
+          eval_proc = subprocess.run(
+              [sys.executable, "evals/run_evals.py", "--json"],
+              check=True,
+              capture_output=True,
+              text=True,
+          )
+          eval_data = json.loads(eval_proc.stdout)
+
+          data_path = Path("docs/data.json")
+          data = json.loads(data_path.read_text(encoding="utf-8"))
+          all_specs = (
+              *RULE_SPECS,
+              *SCAN_RULES,
+              *SKILL_AND_HOOK_RULES,
+              *SUPPLY_CHAIN_RULES,
+              *POLICY_RULES,
+          )
+          data["mcpsheriff_version"] = __version__
+          data["rules"] = [
+              {
+                  "rule_id": s.rule_id,
+                  "name": s.name,
+                  "category": s.category,
+                  "severity": s.default_severity,
+                  "title": s.title,
+                  "help_uri": s.help_uri,
+                  **compliance_dict(s.rule_id),
+              }
+              for s in all_specs
+          ]
+          data["evals"] = {
+              "total_cases": eval_data["total_cases"],
+              "benign_cases": eval_data["benign_cases"],
+              "malicious_cases": eval_data["malicious_cases"],
+              "precision_pct": round(eval_data["precision"] * 100.0, 1),
+              "recall_pct": round(eval_data["recall"] * 100.0, 1),
+              "f1_pct": round(eval_data["f1"] * 100.0, 1),
+              "fpr_pct": round(eval_data["false_positive_rate"] * 100.0, 1),
+          }
+          data_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Commit updated hub metadata if changed
+        run: |
+          if ! git diff --quiet docs/data.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/data.json
+            git commit -m "chore(docs): refresh hub rules and evals telemetry"
+            git push
+          fi

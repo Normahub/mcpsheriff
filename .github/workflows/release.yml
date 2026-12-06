@@ -183,13 +183,14 @@ jobs:
       - name: Create/update GitHub Release and upload all 6 assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "mcpsheriff $TAG" --generate-notes
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" --title "mcpsheriff $TAG" --generate-notes
           fi
-          gh release upload "$TAG" \
+          gh release upload "$TAG" -R "$REPO" \
             release-assets/mcpsheriff-*.whl \
             release-assets/mcpsheriff-*.tar.gz \
             release-assets/mcpsheriff-linux-x64 \

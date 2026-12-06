@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mcpsheriff — 2026 MCP Server Security &amp; Conformance Leaderboard</title>
+  <title>mcpsheriff v2.0 — MCP, Skills &amp; Hooks Security Hub &amp; Live Leaderboard</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322c55e'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='36' font-weight='800' fill='%230b0e14' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <meta name="description" content="Live empirical security, OAuth 2.1 RFC 9728, and protocol conformance audit of 119 MCP servers scanned with mcpsheriff v1.2.0.">
-  <meta property="og:title" content="mcpsheriff — 2026 MCP Server Security &amp; Conformance Leaderboard">
-  <meta property="og:description" content="119 live MCP servers audited across 29 conformance and security rules. Zero LLM calls.">
+  <meta name="description" content="Zero-LLM security &amp; conformance platform for MCP servers, IDE configs, AI agent skills &amp; hooks, OAuth 2.1 RFC 9728, and live 119-server ecosystem benchmark.">
+  <meta property="og:title" content="mcpsheriff v2.0 — MCP, Skills &amp; Hooks Security Hub &amp; Leaderboard">
+  <meta property="og:description" content="40 deterministic rules mapped to OWASP MCP Top 10 &amp; MITRE ATLAS, 119 live MCP servers audited, 0 LLM calls.">
   <meta property="og:image" content="https://normahubcc.github.io/mcpsheriff/assets/og-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <style>
@@ -158,6 +158,13 @@
     .detail-list { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
     .detail-list li { margin-bottom: 4px; }
     .hidden { display: none !important; }
+    .guide-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 14px;
+    }
+    .guide-card h3 { margin: 0 0 8px; font-size: 15px; }
+    .guide-card p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .nowrap { white-space: nowrap; }
     pre {
       background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
       padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12px; margin: 8px 0;
@@ -174,8 +181,8 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">M</div>
         <div>
-          <h1>mcpsheriff <span class="pill" id="version-pill">v1.2.0</span></h1>
-          <p class="subtitle">Offline Zero-LLM MCP Security &amp; Conformance Audit · Live Ecosystem Benchmark</p>
+          <h1>mcpsheriff <span class="pill" id="version-pill">v2.0.0</span></h1>
+          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · 119 Live Servers Audited</p>
         </div>
       </div>
       <div class="header-actions">
@@ -184,7 +191,8 @@
           <span class="pill" id="copy-state">Copy</span>
         </button>
         <button class="btn" id="theme-btn" type="button">Light theme</button>
-        <a class="btn" href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md" target="_blank" rel="noopener">Rules (29)</a>
+        <a class="btn" href="reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">2026 PDF Report</a>
+        <a class="btn" href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md" target="_blank" rel="noopener">Rules (40)</a>
         <a class="btn btn-primary" href="https://github.com/normahubcc/mcpsheriff" target="_blank" rel="noopener">GitHub Repo</a>
       </div>
     </header>
@@ -204,8 +212,9 @@
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">0</span>)</button>
       <button class="tab-btn" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">0</span>)</button>
-      <button class="tab-btn" data-tab="rules" type="button">Rule Reference (<span id="cnt-rules">0</span>)</button>
-      <button class="tab-btn" data-tab="builder" type="button">CI &amp; Badge Builder</button>
+      <button class="tab-btn" data-tab="rules" type="button">40 Rules &amp; OWASP Explorer (<span id="cnt-rules">0</span>)</button>
+      <button class="tab-btn" data-tab="guides" type="button">Guides &amp; Quickstart</button>
+      <button class="tab-btn" data-tab="builder" type="button">CI, Action v2 &amp; Badge Builder</button>
     </nav>
 
     <section id="tab-conformance">
@@ -276,7 +285,7 @@
 
     <section id="tab-rules" class="hidden">
       <div class="toolbar">
-        <input type="search" id="search-rules" placeholder="Filter rules by ID, name, or title...">
+        <input type="search" id="search-rules" placeholder="Filter 40 rules by ID, name, OWASP (MCP01..MCP10), MITRE ATLAS, or CWE...">
         <select id="cat-filter">
           <option value="all">All categories</option>
           <option value="protocol">protocol</option>
@@ -284,7 +293,24 @@
           <option value="auth">auth</option>
           <option value="schema">schema</option>
           <option value="security">security</option>
+          <option value="skills">skills</option>
+          <option value="hooks">hooks</option>
+          <option value="supply-chain">supply-chain</option>
+          <option value="policy">policy</option>
           <option value="drift">drift</option>
+        </select>
+        <select id="owasp-filter">
+          <option value="all">All OWASP MCP Top 10</option>
+          <option value="MCP01">MCP01 — Secret Exposure</option>
+          <option value="MCP02">MCP02 — Scope Creep</option>
+          <option value="MCP03">MCP03 — Tool Poisoning</option>
+          <option value="MCP04">MCP04 — Supply Chain</option>
+          <option value="MCP05">MCP05 — Command Injection</option>
+          <option value="MCP06">MCP06 — Prompt Injection</option>
+          <option value="MCP07">MCP07 — Auth &amp; Origin</option>
+          <option value="MCP08">MCP08 — Audit &amp; Protocol</option>
+          <option value="MCP09">MCP09 — Shadow Servers</option>
+          <option value="MCP10">MCP10 — Context Injection</option>
         </select>
       </div>
       <div class="table-wrap">
@@ -294,8 +320,8 @@
               <th>Rule ID</th>
               <th>Check Name</th>
               <th>Category</th>
-              <th>Default Severity</th>
-              <th>Description</th>
+              <th>Severity</th>
+              <th>Description &amp; Compliance</th>
             </tr>
           </thead>
           <tbody id="tbody-rules"></tbody>
@@ -303,13 +329,81 @@
       </div>
     </section>
 
+    <section id="tab-guides" class="hidden">
+      <div class="guide-grid">
+        <div class="card guide-card">
+          <h3>1. Quickstart &amp; Install Anywhere</h3>
+          <p>Run 100% offline with zero LLM API keys. Works on Linux, macOS, and Windows.</p>
+          <pre># Zero-install via uvx
+uvx mcpsheriff scan --compliance owasp-mcp
+
+# One-line shell installer
+curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh | sh
+
+# Homebrew / pipx
+brew install normahubcc/tap/mcpsheriff
+pipx install mcpsheriff</pre>
+        </div>
+        <div class="card guide-card">
+          <h3>2. Skills, Hooks &amp; Safe Auto-Fix</h3>
+          <p>Audit <code>SKILL.md</code>, <code>.cursor/rules</code>, <code>CLAUDE.md</code>, and <code>.claude/settings.json</code>; preview secret-redacted auto-fixes with <code>0600</code> backups.</p>
+          <pre># Static scan with interactive HTML dashboard
+uvx mcpsheriff scan --html audit.html --sarif results.sarif
+
+# Dry-run &amp; apply safe config auto-fixes
+uvx mcpsheriff scan --fix --dry-run
+uvx mcpsheriff scan --fix</pre>
+        </div>
+        <div class="card guide-card">
+          <h3>3. Custom YAML Policy &amp; Expiring Baseline</h3>
+          <p>Enforce org-wide allowlists/denylists and track time-bound legacy exceptions with SHA-256 fingerprints.</p>
+          <pre># Enforce org policy &amp; opt-in OSV.dev CVE lookup
+uvx mcpsheriff scan --rules corporate-policy.yaml --check-cve
+
+# Record and enforce expiring baseline exceptions
+uvx mcpsheriff scan --write-baseline .mcpsheriff-baseline.json
+uvx mcpsheriff scan --baseline .mcpsheriff-baseline.json</pre>
+        </div>
+        <div class="card guide-card">
+          <h3>4. Built-in Read-Only MCP Server (100/100 A+)</h3>
+          <p>Expose 4 read-only annotated auditing tools directly inside Claude Code, Cursor, OpenCode, or Windsurf.</p>
+          <pre>{
+  "mcpServers": {
+    "mcpsheriff": {
+      "command": "uvx",
+      "args": ["mcpsheriff@2.0.0", "mcp-serve"]
+    }
+  }
+}</pre>
+        </div>
+        <div class="card guide-card">
+          <h3>5. 2026 Research Whitepaper &amp; Precision Audit</h3>
+          <p>Download the full empirical PDF report on 119 live MCP servers and review our 20-case 0.0% false-positive evaluation corpus.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="btn btn-primary" href="reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">Download 2026 PDF Whitepaper</a>
+            <a class="btn" href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md" target="_blank" rel="noopener">False-Positive Audit (0% FPR)</a>
+          </div>
+        </div>
+        <div class="card guide-card">
+          <h3>6. Rug-Pull Lockfile Verification</h3>
+          <p>Pin SHA-256 digests of every tool schema, description, prompt, and resource to block silent mutations in CI.</p>
+          <pre># Generate lockfile
+uvx mcpsheriff lock --file mcp.lock.json -- python server.py
+
+# Fail CI on any unapproved tool drift
+uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
+        </div>
+      </div>
+    </section>
+
     <section id="tab-builder" class="hidden">
       <div class="card">
-        <h2 style="margin-top:0;font-size:16px;">GitHub Actions &amp; Score Badge Generator</h2>
+        <h2 style="margin-top:0;font-size:16px;">GitHub Actions v2 (PR Bot + SARIF + HTML) &amp; Badge Generator</h2>
         <div class="toolbar">
           <select id="b-mode">
-            <option value="stdio">Stdio server command</option>
-            <option value="http">Streamable HTTP URL</option>
+            <option value="scan">Workspace Scan (MCP Configs + Skills + Hooks)</option>
+            <option value="stdio">Live Stdio MCP Server</option>
+            <option value="http">Live Streamable HTTP MCP Endpoint</option>
           </select>
           <input type="text" id="b-target" style="flex:1;min-width:260px;" value="python server.py">
           <select id="b-failon">
@@ -319,16 +413,16 @@
             <option value="low">fail-on: low</option>
           </select>
         </div>
-        <div class="kpi-label">Workflow snippet (.github/workflows/mcpsheriff.yml)</div>
+        <div class="kpi-label">GitHub Actions v2 Workflow (.github/workflows/mcpsheriff.yml)</div>
         <pre id="b-yaml"></pre>
-        <div class="kpi-label" style="margin-top:12px;">Local CLI &amp; SVG Score Badge</div>
+        <div class="kpi-label" style="margin-top:12px;">Local CLI, Interactive HTML Report &amp; Pre-Commit</div>
         <pre id="b-cli"></pre>
       </div>
     </section>
 
     <footer>
-      <span>Maintained by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a> · MIT License</span>
-      <span>Raw dataset &amp; reproducible runner: <a href="https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">benchmarks/ecosystem-audit-2026/</a></span>
+      <span>Maintained by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma Team</a> · MIT License</span>
+      <span><a href="reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">2026 PDF Whitepaper</a> · <a href="install.sh" target="_blank" rel="noopener">install.sh</a> · <a href="https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">Raw Benchmark Dataset</a></span>
     </footer>
   </div>
 
@@ -528,35 +622,56 @@
       function renderRulesTable() {
         const q = document.getElementById("search-rules").value.trim().toLowerCase();
         const cat = document.getElementById("cat-filter").value;
+        const owasp = document.getElementById("owasp-filter").value;
         const rows = DATA.rules.filter((r) => {
           if (cat !== "all" && r.category !== cat) return false;
-          if (q && !r.rule_id.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false;
+          if (owasp !== "all" && !(r.owasp_mcp || []).includes(owasp)) return false;
+          if (q) {
+            const hay = [
+              r.rule_id, r.name, r.title,
+              ...(r.owasp_mcp || []), ...(r.mitre_atlas || []), ...(r.cwe || [])
+            ].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
           return true;
         });
-        document.getElementById("tbody-rules").innerHTML = rows.map((r) => (
-          `<tr><td><a class="mono" href="${esc(r.help_uri)}" target="_blank" rel="noopener"><strong>${esc(r.rule_id)}</strong></a></td>` +
-          `<td class="mono">${esc(r.name)}</td><td><span class="tag tag-muted">${esc(r.category)}</span></td>` +
-          `<td>${esc(r.severity)}</td><td>${esc(r.title)}</td></tr>`
-        )).join("");
+        document.getElementById("tbody-rules").innerHTML = rows.map((r) => {
+          const tags = [...(r.owasp_mcp || []), ...(r.mitre_atlas || []), ...(r.cwe || [])]
+            .map((t) => `<span class="tag tag-muted">${esc(t)}</span>`).join("");
+          return (
+            `<tr><td class="nowrap"><a class="mono" href="${esc(r.help_uri)}" target="_blank" rel="noopener"><strong>${esc(r.rule_id)}</strong></a></td>` +
+            `<td class="mono nowrap">${esc(r.name)}</td><td class="nowrap"><span class="tag tag-muted">${esc(r.category)}</span></td>` +
+            `<td class="nowrap">${esc(r.severity)}</td><td>${esc(r.title)}<div class="tag-row">${tags}</div></td></tr>`
+          );
+        }).join("");
       }
 
       function updateBuilder() {
         const mode = document.getElementById("b-mode").value;
-        const target = document.getElementById("b-target").value.trim() || (mode === "stdio" ? "python server.py" : "https://mcp.example.com/mcp");
+        const targetEl = document.getElementById("b-target");
+        targetEl.disabled = (mode === "scan");
+        const target = targetEl.value.trim() || (mode === "stdio" ? "python server.py" : "https://mcp.example.com/mcp");
         const failOn = document.getElementById("b-failon").value;
-        const inputLine = mode === "stdio" ? `          command: ${target}` : `          http-url: ${target}`;
-        document.getElementById("b-yaml").textContent =
-          `name: MCP Security & Conformance\non: [push, pull_request]\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v1\n        with:\n${inputLine}\n          fail-on: ${failOn}\n          badge-svg: mcpsheriff-badge.svg\n          badge-style: score`;
-        const flag = mode === "stdio" ? `-- ${target}` : `--http ${target}`;
-        document.getElementById("b-cli").textContent =
-          `uvx mcpsheriff scan\nuvx mcpsheriff run --fail-on ${failOn} --json report.json ${flag}\nuvx mcpsheriff badge --report report.json --style score --out badge.svg`;
+        if (mode === "scan") {
+          document.getElementById("b-yaml").textContent =
+            `name: MCP Workspace Security Audit\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v2\n        with:\n          mode: scan\n          args: '--no-global --compliance owasp-mcp'\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'true'\n          fail-on: ${failOn}`;
+          document.getElementById("b-cli").textContent =
+            `uvx mcpsheriff scan --compliance owasp-mcp --html audit.html --fail-on ${failOn}\nuvx mcpsheriff scan --fix --dry-run`;
+        } else {
+          const inputLine = mode === "stdio" ? `          command: ${target}` : `          http-url: ${target}`;
+          document.getElementById("b-yaml").textContent =
+            `name: MCP Server Security & Conformance\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v2\n        with:\n${inputLine}\n          fail-on: ${failOn}\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'true'\n          badge-svg: mcpsheriff-badge.svg\n          badge-style: score`;
+          const flag = mode === "stdio" ? `-- ${target}` : `--http ${target}`;
+          document.getElementById("b-cli").textContent =
+            `uvx mcpsheriff run --fail-on ${failOn} --html report.html --json report.json ${flag}\nuvx mcpsheriff badge --report report.json --style score --out badge.svg`;
+        }
       }
 
       function switchTab(tabId) {
         document.querySelectorAll(".tab-btn").forEach((b) =>
           b.classList.toggle("active", b.getAttribute("data-tab") === tabId)
         );
-        ["conformance", "oauth", "rules", "builder"].forEach((id) => {
+        ["conformance", "oauth", "rules", "guides", "builder"].forEach((id) => {
           document.getElementById("tab-" + id).classList.toggle("hidden", id !== tabId);
         });
       }
@@ -568,7 +683,7 @@
         document.getElementById(id).addEventListener("input", renderConformanceTable)
       );
       document.getElementById("search-oauth").addEventListener("input", renderOAuthTable);
-      ["search-rules", "cat-filter"].forEach((id) =>
+      ["search-rules", "cat-filter", "owasp-filter"].forEach((id) =>
         document.getElementById(id).addEventListener("input", renderRulesTable)
       );
       ["b-mode", "b-target", "b-failon"].forEach((id) =>

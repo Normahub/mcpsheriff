@@ -1,0 +1,47 @@
+# CLAUDE.md — Guide for AI Coding Agents Working in `mcpsheriff`
+
+This repository implements **`mcpsheriff`**, a deterministic, zero-LLM security and conformance auditor for Model
+Context Protocol (MCP) servers, IDE MCP configurations, AI agent skills/rules, IDE lifecycle hooks, and rug-pull
+lockfiles.
+
+## Core Design Invariants (Never Violate)
+
+1. **Zero LLM calls & 100% offline by default:** Core rules must NEVER send workspace files, tool schemas, or
+   secrets to external LLM APIs. Network calls are strictly opt-in (`--live`, `--http`, `--check-cve`).
+2. **Static-safe by default:** `mcpsheriff scan` MUST NEVER spawn child processes or execute discovered server
+   commands unless `--live` is explicitly passed. Enforce fail-closed bounds (`512 KiB` per file, `250` files max).
+3. **Zero secret leakage:** Every new output format (terminal, JSON, SARIF, HTML, diffs) MUST pass sensitive strings
+   through `mcpsheriff.security.sanitize.SecretRedactor`.
+4. **Strict typing & quality gates:** All modules under `mcpsheriff/` must pass `mypy --strict`, `ruff check .`,
+   and `pytest --cov=mcpsheriff --cov-fail-under=85`.
+
+## Key Architecture Map
+
+- `mcpsheriff/cli.py` — CLI entry point (`run`, `scan`, `lock`, `verify`, `badge`, `list-checks`, `mcp-serve`)
+- `mcpsheriff/rules/` — Live wire-protocol, schema, HTTP, OAuth 2.1, and tool security rules (`22` rules)
+- `mcpsheriff/scanner.py` — Static IDE config discovery (`MCP-CFG-001..005`, `MCP-SEC-004`)
+- `mcpsheriff/skills_scanner.py` — AI skills, rules, and hooks static auditor (`MCP-SKILL-001..006`, `MCP-HOOK-001..003`)
+- `mcpsheriff/compliance.py` — Authoritative OWASP MCP Top 10, MITRE ATLAS, and CWE mapping for all `40` rules
+- `mcpsheriff/policy.py` — Custom YAML/JSON/TOML policy loader (`MCP-POLICY-001`) and expiring SHA-256 baseline engine
+- `mcpsheriff/fixer.py` — Safe config auto-remediation (`--fix`, `--dry-run`) with `0600` `.mcpsheriff.bak` backups
+- `mcpsheriff/supply_chain.py` — Opt-in OSV.dev batch CVE lookup (`MCP-SUPPLY-001`, `--check-cve`)
+- `mcpsheriff/mcp_server.py` — Built-in stdio MCP server (`mcpsheriff mcp-serve`) with 4 read-only annotated tools
+- `mcpsheriff/reporters/` — Terminal, JSON, SARIF 2.1.0, Markdown, Badge SVG, and offline Interactive HTML reporters
+- `evals/` — Empirical false-positive / true-positive evaluation corpus (`python evals/run_evals.py`)
+
+## Standard Verification Commands
+
+```bash
+ruff check .
+mypy --strict mcpsheriff
+pytest --cov=mcpsheriff --cov-report=term-missing --cov-fail-under=85 -q
+python evals/run_evals.py
+mcpsheriff run -- python -m mcpsheriff mcp-serve
+```
+
+## Adding a New Rule Checklist
+
+1. Assign the next sequential ID (`MCP-PROTO-*`, `MCP-CFG-*`, `MCP-SKILL-*`, `MCP-HOOK-*`, etc.).
+2. Add its `RuleSpec` and register its OWASP MCP Top 10 / MITRE ATLAS / CWE entry in `mcpsheriff/compliance.py`.
+3. Add its remediation anchor `#<rule-id-lowercase>` to `docs/rules.md`.
+4. Add both true-positive and benign false-positive test fixtures in `tests/` and `evals/`.

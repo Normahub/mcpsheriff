@@ -4,6 +4,56 @@ All notable changes to `mcpsheriff` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [SemVer](https://semver.org/).
 
+## [2.0.0] — 2026-12-06
+
+### Added
+
+- **AI Agent Skills, Rules & IDE Hooks Static Scanner (`9` rules):** added
+  `MCP-SKILL-001`..`006` and `MCP-HOOK-001`..`003` auditing `.claude/skills`,
+  `.agents/skills`, `.cursor/rules`, `.cursorrules`, `CLAUDE.md`, `AGENTS.md`,
+  `.github/copilot-instructions.md`, `.claude/settings*.json`, and
+  `.cursor/hooks.json` with fail-closed `512 KiB` / `250` file limits.
+- **Full OWASP MCP Top 10, MITRE ATLAS & CWE Compliance Engine:** mapped all
+  **`40`** deterministic rules in `mcpsheriff/compliance.py`, surfacing tags
+  in `mcpsheriff list-checks`, `--compliance owasp-mcp`, JSON, SARIF 2.1.0,
+  and HTML reports.
+- **Safe Auto-Fix (`--fix`, `--dry-run`):** automatically rewrites plaintext
+  credentials (`MCP-CFG-001`) to `${ENV_VAR}` placeholders and upgrades remote
+  cleartext `http://` endpoints (`MCP-CFG-003`) to `https://` with `0600`
+  `.mcpsheriff.bak` backups and secret-redacted unified diffs.
+- **Custom Organizational YAML/JSON/TOML Policies (`--rules`, `MCP-POLICY-001`)
+  & Expiring SHA-256 Baseline Suppression (`--baseline`, `--write-baseline`):**
+  supports `deny_servers`, `deny_tools`, `allow_hosts`, custom regex rules,
+  and date-bound baseline exceptions (`expires: YYYY-MM-DD`).
+- **Opt-In OSV.dev Supply-Chain CVE Lookup (`--check-cve`, `MCP-SUPPLY-001`):**
+  queries OSV.dev batch vulnerability API for pinned `npx`/`uvx`/`pipx` MCP
+  server packages without running any external package code.
+- **Offline Interactive HTML Security Dashboard (`--html`):** self-contained
+  single-file dark/light HTML report with live search, severity/status filters,
+  and OWASP/ATLAS/CWE tags.
+- **Built-in Read-Only MCP Server (`mcpsheriff mcp-serve`) & Claude Code
+  Plugin:** exposes 4 read-only annotated MCP tools (`scan_workspace`,
+  `verify_lockfile`, `list_rules`, `explain_rule`), scoring `100/100 (A+)`
+  under its own live wire-protocol audit.
+- **GitHub Action v2 with Sticky PR Comment Bot (`comment-pr: 'true'`),
+  `mode: scan | run`, `rules`, `baseline`, and `html-file`.**
+- **Tier-1 Repository, Trust & Distribution Ecosystem:** added `README.zh-CN.md`,
+  `CODE_OF_CONDUCT.md`, `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md`, `Makefile`,
+  7 verified recipes under `examples/`, 20-case empirical `evals/` precision
+  harness + `docs/FALSE_POSITIVE_AUDIT.md`, OpenSSF Scorecard, CodeQL,
+  `self-scan.yml`, weekly ecosystem refresh workflow, `.pre-commit-hooks.yaml`,
+  `docs/install.sh`, Homebrew tap formula, Official MCP Registry `server.json`,
+  SLSA build provenance attestations, and `docs/reports/state-of-mcp-security-2026.pdf`.
+
+### Fixed
+
+- **`MCP-CFG-001` false positive on benign non-secret env vars & placeholders:**
+  separated pattern-based secret detection from `SecretRedactor` literal
+  collection so benign values such as `NODE_ENV=production`, `TZ=America/New_York`,
+  and `API_KEY=changeme` produce `0.0%` false positives across `evals/benign/`.
+- **`list-checks` OWASP column width:** widened column so dual OWASP tags
+  (e.g. `MCP01,MCP07`) render without truncation.
+
 ## [1.2.0] — 2026-12-06
 
 ### Added

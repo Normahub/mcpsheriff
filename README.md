@@ -1,220 +1,375 @@
+<div align="center">
+
 <picture>
-  <source
-    media="(prefers-color-scheme: light)"
-    srcset="docs/assets/hero-light.svg">
-  <source
-    media="(prefers-color-scheme: dark)"
-    srcset="docs/assets/hero-dark.svg">
-  <img
-    alt="mcpsheriff — Offline MCP Security & Conformance Audit"
-    src="docs/assets/hero-dark.svg"
-    width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
+  <img alt="mcpsheriff v2.0.0 — Zero-LLM MCP, Skills, Hooks & OAuth 2.1 Security Auditor" src="docs/assets/hero-dark.png" width="100%">
 </picture>
 
-# mcpsheriff
+<br>
 
-**Offline, zero-LLM MCP security config auditor, wire-protocol conformance
-suite, OAuth 2.1 RFC 9728 validator, and schema rug-pull lockfile CLI.**
+**English** · [简体中文](README.zh-CN.md)
 
-[![PyPI][b-pypi]][u-pypi]
-[![CI][b-ci]][u-ci]
-[![Leaderboard][b-lb]][u-lb]
-[![GHCR][b-ghcr]][u-ghcr]
-[![License][b-lic]](LICENSE)
+<p>
+  <strong>The deterministic, zero-LLM security &amp; conformance auditor for Model Context Protocol (MCP) servers, IDE configs, AI agent skills &amp; hooks, OAuth 2.1 RFC 9728 endpoints, and rug-pull lockfiles.</strong>
+</p>
 
-[Quick Start](#quick-start) ·
-[Live Leaderboard][u-lb] ·
-[29 Rules](docs/rules.md) ·
-[GitHub Action](#github-action-and-ci) ·
-[Comparison](#how-mcpsheriff-compares)
+<p>
+  <a href="https://pypi.org/project/mcpsheriff/"><img src="https://img.shields.io/pypi/v/mcpsheriff?style=for-the-badge&logo=pypi&logoColor=white&color=3B82F6" alt="PyPI Version"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/normahubcc/mcpsheriff/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/normahubcc/mcpsheriff"><img src="https://img.shields.io/ossf-scorecard/github.com/normahubcc/mcpsheriff?style=for-the-badge&label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
+  <a href="https://normahubcc.github.io/mcpsheriff/"><img src="https://img.shields.io/badge/Live_Audit_Hub-119_Servers-22C55E?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Audit Hub"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.0-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License"></a>
+</p>
+
+<p>
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#why-mcpsheriff">Why mcpsheriff</a> ·
+  <a href="#how-mcpsheriff-compares">Comparison</a> ·
+  <a href="#2026-live-ecosystem-audit-119-servers">119-Server Audit</a> ·
+  <a href="#complete-40-rule-catalog">40 Rules</a> ·
+  <a href="#integrations--ci">CI &amp; MCP Server</a> ·
+  <a href="https://normahubcc.github.io/mcpsheriff/">Live Hub</a>
+</p>
+
+</div>
+
+> [!NOTE]
+> **Are you an AI coding agent (Claude Code, Cursor, Codex, OpenCode, Windsurf)?**
+> Run `uvx mcpsheriff scan --json` to audit this workspace's MCP configs, skills, and hooks in `< 50ms` with zero
+> code execution and zero API keys. Install `mcpsheriff mcp-serve` as an MCP server (4 read-only tools) or load
+> [skills/mcpsheriff/SKILL.md](skills/mcpsheriff/SKILL.md) and [CLAUDE.md](CLAUDE.md).
 
 ---
 
-**Most MCP bugs and security gaps never reach an LLM.** Servers leak tokens
-in local IDE configs, print banners to `stdout`, fail to reject unknown tools,
-skip `Origin` DNS-rebinding checks, or silently change tool schemas after
-install.
+## Why mcpsheriff
 
-`mcpsheriff` audits both **local IDE/agent configs (`scan`, zero code
-executed)** and **live `stdio` or Streamable HTTP MCP servers (`run`, `lock`,
-`verify`)** across **29 deterministic rules** — in CI, containers, or offline,
-with **zero LLM calls or cloud API keys**.
+AI coding environments now assemble untrusted MCP servers, markdown `SKILL.md` / `.cursor/rules` instructions,
+lifecycle hooks, and remote Streamable HTTP endpoints in a single workspace. One leaked token, unpinned `npx`
+server, poisoned tool schema, or `curl | bash` instruction gives an attacker full developer-machine access.
 
-<img
-  src="docs/assets/demo.gif"
-  alt="mcpsheriff scan and run terminal demo"
-  width="92%">
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="docs/assets/icon-secrets.svg" width="36" height="36" alt="Secrets and Config Risk">
+      <h4>Leaked Secrets &amp; Unpinned Runtimes</h4>
+      Plaintext tokens in <code>.mcp.json</code> / <code>claude_desktop_config.json</code>, unpinned
+      <code>npx -y</code> / <code>uvx</code> supply-chain triggers, and silent tool rug-pulls between releases.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/assets/icon-skills.svg" width="36" height="36" alt="Agent Skills and Hooks Risk">
+      <h4>Poisoned Skills &amp; Wildcard Hooks</h4>
+      Prompt injections, invisible Unicode directives, credential exfiltration, and <code>Bash(*)</code> auto-approve
+      rules hiding in <code>SKILL.md</code>, <code>.cursor/rules</code>, <code>CLAUDE.md</code>, and
+      <code>settings.json</code>.
+    </td>
+    <td width="33%" valign="top">
+      <img src="docs/assets/icon-http.svg" width="36" height="36" alt="HTTP and OAuth Conformance Risk">
+      <h4>Broken MCP Wire &amp; OAuth Security</h4>
+      In our live audit of 119 servers, <strong>54.9%</strong> failed strict conformance and
+      <strong>61.3%</strong> of public Streamable HTTP endpoints lacked <code>Origin</code> DNS-rebinding checks.
+    </td>
+  </tr>
+</table>
+
+**`mcpsheriff v2.0.0`** fixes all three in one fast, offline, deterministic binary:
+
+- **40 deterministic rules** across MCP protocol (`2026-07-28` / `2025-11-25`), Streamable HTTP, OAuth 2.1 RFC 9728,
+  IDE configs, AI skills & hooks, custom YAML policies, and opt-in OSV.dev CVEs.
+- **Zero LLM calls & 100% offline by default** — never sends your configs, skills, or tool schemas to third-party APIs;
+  guaranteed reproducible CI exit codes (`0` pass, `1` findings, `2` error).
+- **OWASP MCP Top 10 + MITRE ATLAS + CWE compliance** built into CLI tables, SARIF 2.1.0, JSON, Markdown, and
+  self-contained interactive HTML dashboards (`--html`).
+- **Safe auto-fix (`--fix --dry-run`)** — rewrites plaintext credentials to `${ENV_VAR}` placeholders and upgrades
+  cleartext `http://` endpoints to `https://` with `0600` `.mcpsheriff.bak` backups and secret-redacted diffs.
+- **Built-in MCP Server (`mcpsheriff mcp-serve`) & Claude Code Plugin** — scores **`100/100 (A+)`** under its own
+  wire-protocol audit.
+
+---
+
+## See It in Action
+
+<div align="center">
+  <img src="docs/assets/demo.gif" alt="mcpsheriff v2.0.0 live demo: scan with OWASP matrix, --fix --dry-run diff, and 100/100 A+ dogfooding run" width="96%">
+</div>
+
+<br>
+
+Generate a shareable, zero-dependency, dark/light interactive HTML audit dashboard with search, severity filters,
+and OWASP/ATLAS/CWE tags using `--html report.html`:
+
+<div align="center">
+  <img src="docs/assets/html-dashboard-preview.png" alt="mcpsheriff v2.0.0 offline interactive HTML security report" width="96%">
+</div>
 
 ---
 
 ## Quick Start
 
-### 1. Audit local IDE & agent MCP configs safely (offline)
-
-Scans `.mcp.json`, Claude Desktop/Code, Cursor, VS Code, Windsurf, OpenCode,
-and Codex configs for plaintext tokens (`MCP-CFG-001`), unpinned runners
-(`MCP-CFG-002`), cleartext `http://` URLs (`MCP-CFG-003`), inline shells
-(`MCP-CFG-004`), and duplicate server names (`MCP-CFG-005`):
+Zero-install via `uvx` (recommended):
 
 ```bash
-uvx mcpsheriff scan
+# 1. Static-safe audit of IDE MCP configs + AI skills + IDE hooks (no code executed)
+uvx mcpsheriff scan --compliance owasp-mcp
+
+# 2. Preview safe auto-remediation diffs (plaintext secrets -> ${ENV_VAR}, http -> https)
+uvx mcpsheriff scan --fix --dry-run
+
+# 3. Export an offline interactive HTML dashboard + SARIF 2.1.0 for GitHub Code Scanning
+uvx mcpsheriff scan --html audit.html --sarif results.sarif
+
+# 4. Audit a live stdio or Streamable HTTP MCP server (wire protocol + OAuth 2.1 + security)
+uvx mcpsheriff run -- uvx mcpsheriff mcp-serve
+uvx mcpsheriff run --http https://mcp.example.com/mcp
+
+# 5. Lock tool/prompt/resource SHA-256 fingerprints to block rug-pulls in CI
+uvx mcpsheriff lock --file mcp.lock.json -- python server.py
+uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 ```
 
-Opt in to live startup and cross-server tool-shadowing detection
-(`MCP-SEC-004`):
+### Install Anywhere
 
-```bash
-uvx mcpsheriff scan --live --sarif mcp-scan.sarif
-```
+| Method | Command |
+| :--- | :--- |
+| **uvx (zero-install)** | `uvx mcpsheriff scan` |
+| **Shell installer** | `curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh \| sh` |
+| **pip / pipx** | `pipx install mcpsheriff` or `pip install mcpsheriff` |
+| **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/work:ro" ghcr.io/normahubcc/mcpsheriff:2.0.0 scan --no-global /work` |
+| **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (SARIF + sticky PR Comment Bot) |
+| **Claude Code Plugin** | `/plugin marketplace add normahubcc/mcpsheriff` |
+| **MCP Server Mode** | `mcpsheriff mcp-serve` (stdio MCP server, 4 read-only tools) |
 
-### 2. Audit any MCP server (`stdio` or Streamable HTTP)
+---
 
-```bash
-# Local stdio server (Python, Node, Go, Rust)
-uvx mcpsheriff run -- python my_server.py
-uvx mcpsheriff run -- npx -y @modelcontextprotocol/server-everything
+## Architecture
 
-# Remote Streamable HTTP endpoint (passive checks + RFC 9728 OAuth on 401)
-uvx mcpsheriff run --http https://mcp.context7.com/mcp
-uvx mcpsheriff run --http https://mcp.linear.app/mcp
+```mermaid
+flowchart LR
+  subgraph Inputs["Workspace & Runtime Targets"]
+    A1["IDE MCP Configs\nClaude · Cursor · VS Code\nWindsurf · Codex"]
+    A2["AI Skills & Hooks\nSKILL.md · .cursor/rules\nCLAUDE.md · settings.json"]
+    A3["Live MCP Servers\nstdio · Streamable HTTP\nOAuth 2.1 RFC 9728"]
+  end
 
-# Export JSON, SARIF 2.1.0, Markdown PR summary, and SVG score badge
-uvx mcpsheriff run --json report.json --sarif report.sarif -- python srv.py
-uvx mcpsheriff badge --report report.json --style score --out badge.svg
-```
+  subgraph Engine["mcpsheriff v2.0.0 (Zero-LLM · 100% Offline)"]
+    E1["40 Deterministic Rules\nOWASP MCP Top 10 · ATLAS · CWE"]
+    E2["Custom YAML Policy & Baseline\n--rules · --baseline · TTL"]
+    E3["Opt-In OSV.dev CVE Lookup\n--check-cve"]
+    E4["Rug-Pull Lockfile Engine\nmcp.lock.json SHA-256"]
+  end
 
-### 3. Prevent schema drift & rug-pulls (`lock` / `verify`)
+  subgraph Outputs["Actionable Outputs"]
+    O1["Terminal & OWASP Matrix"]
+    O2["Interactive HTML Dashboard"]
+    O3["SARIF 2.1.0 & PR Bot"]
+    O4["Safe --fix Diffs (0600 bak)"]
+    O5["mcpsheriff mcp-serve"]
+  end
 
-```bash
-# Save deterministic SHA-256 lockfile of tools, resources, prompts & schemas
-uvx mcpsheriff lock --file mcp.lock.json -- python my_server.py
-
-# Fail CI if a dependency update mutates descriptions or breaks schemas
-uvx mcpsheriff verify --file mcp.lock.json -- python my_server.py
-```
-
-### 4. Install permanently or run via Docker
-
-```bash
-pip install mcpsheriff
-# or via GitHub Container Registry
-docker run --rm ghcr.io/normahubcc/mcpsheriff:1.2.0 --help
+  A1 & A2 & A3 --> E1
+  E1 --> E2 --> E3 --> E4
+  E4 --> O1 & O2 & O3 & O4 & O5
 ```
 
 ---
 
-## 2026 Ecosystem Audit (119 Live MCP Servers)
+## How mcpsheriff Compares
 
-We audited **136** popular public MCP servers across `npm`, `PyPI`, keyless
-Streamable HTTP, and enterprise OAuth 2.1 endpoints using strictly passive
-checks. **119** endpoints produced verifiable protocol or OAuth telemetry:
-
-- **Interactive Leaderboard:** [normahubcc.github.io/mcpsheriff][u-lb]
-- **Full Audit Report:** [2026 Ecosystem Report][u-report]
-
-<picture>
-  <source
-    media="(prefers-color-scheme: light)"
-    srcset="docs/assets/benchmark-2026-light.png">
-  <source
-    media="(prefers-color-scheme: dark)"
-    srcset="docs/assets/benchmark-2026-dark.png">
-  <img
-    alt="mcpsheriff 119-server MCP Ecosystem Benchmark (2026)"
-    src="docs/assets/benchmark-2026-dark.png"
-    width="100%">
-</picture>
-
-| Cohort / Metric | Empirical Result |
-| --- | --- |
-| Live servers audited | **119** (`82` Cohort 1 + `37` Cohort 2 `401`) |
-| Cohort 1 CI pass (`--fail-on high`) | **62.2%** (`51/82`, mean **87.3/100**) |
-| Cohort 1 strict (`0` fails) | **45.1%** (`37/82`), `54.9%` failed `>= 1` |
-| `stdio` strict pass (`51` hosts) | **66.7%** (`34/51`), p50 **1.4 ms** |
-| Keyless HTTP (`31` hosts) | **51.6%** CI (`16/31`), **9.7%** (`3/31`) |
-| OAuth `401` (`37` endpoints) | **97.3%** (`36/37` Origin + RFC 9728) |
-| Top blockers (#1, #2) | `HTTP-001` **23.2%**, `PROTO-003` **20.7%** |
-| Next blockers (#3, #4) | `PROTO-007` **15.9%**, `HTTP-002` **12.2%** |
+| Capability | **mcpsheriff v2.0** | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield | NVIDIA/SkillSpector |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **100% Offline / Zero LLM API keys** | **Yes (default)** | Partial (cloud API) | Optional (LLM judge) | Partial (Opus mode) | Static + LLM |
+| **IDE MCP Config Audit (5+ IDEs)** | **Yes** | Yes | Yes | Partial (Claude) | No |
+| **AI Skills & Rules (`SKILL.md`, `.cursor/rules`)** | **Yes (6 rules)** | Yes | Yes | Yes (Claude) | Yes |
+| **IDE Hooks & Wildcard Permissions** | **Yes (3 rules)** | Partial | No | Yes | No |
+| **Live MCP Wire Conformance (`2026-07-28`)** | **Yes (22 rules)** | No | Partial | No | No |
+| **Streamable HTTP Origin & OAuth 2.1 RFC 9728** | **Yes** | No | No | No | No |
+| **Rug-Pull SHA-256 Lockfile (`lock`/`verify`)** | **Yes** | Partial (pinning) | No | No | No |
+| **Safe Auto-Fix with Redacted Diffs (`--fix`)** | **Yes** | No | No | Partial | No |
+| **Custom YAML Policy + Expiring Baseline** | **Yes** | No | No | No | No |
+| **Built-in MCP Server (`mcp-serve`)** | **Yes (100/100 A+)** | No | No | No | No |
+| **SARIF 2.1.0 + Offline Interactive HTML + PR Bot** | **Yes** | JSON | JSON / Table | Markdown | JSON / HTML |
+| **License** | **MIT** | Apache-2.0 | Apache-2.0 | MIT | Apache-2.0 |
 
 ---
 
-## How `mcpsheriff` Compares
+## 2026 Live Ecosystem Audit (119 Servers)
 
-| Feature | `mcpsheriff` | `agent-scan` | `mcp-scanner` | `conformance` |
-| --- | --- | --- | --- | --- |
-| Zero LLM / offline | Yes (all) | Cloud API | Optional LLM | Yes |
-| Local IDE `scan` | 7 clients | Yes | Static rules | No |
-| Spec `2026-07-28` | Yes | Partial | No | Yes |
-| HTTP Origin/Host/OAuth | Full RFC 9728 | No | Limited | Partial |
-| Cross-server shadow | `--live` | Yes | Partial | No |
-| Provider Schema Compat | OAI/Ant/Gem | No | No | No |
-| Rug-pull `lock`/`verify` | SHA-256 | Pinning | No | No |
-| SARIF + Badge + Action | Native `@v1` | JSON | JSON | Exit code |
+We ran `mcpsheriff` passively against **119 live real-world MCP servers** (`82` full-conformance servers across
+`51` stdio + `31` Streamable HTTP endpoints, plus `37` enterprise OAuth 2.1 RFC 9728 gated endpoints).
 
----
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark-2026-light.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-2026-dark.png">
+    <img alt="mcpsheriff 2026 Live Ecosystem Audit — 119 MCP Servers" src="docs/assets/benchmark-2026-dark.png" width="96%">
+  </picture>
+</div>
 
-## 29 Deterministic Rules
+| Cohort | Audited | Strict Pass | Key Empirical Finding |
+| :--- | :---: | :---: | :--- |
+| **Full Conformance (All)** | `82` | `37` (`45.1%`) | `45/82` (`54.9%`) fail at least one spec or security rule; avg score `87.3/100`. |
+| **Stdio Servers** | `51` | `34` (`66.7%`) | Top failures: unknown tool error codes (`MCP-PROTO-003`), stdout pollution (`MCP-PROTO-006`). |
+| **Public Streamable HTTP** | `31` | `3` (`9.7%`) | `19/31` (`61.3%`) accept arbitrary cross-origin `Origin` headers (`MCP-HTTP-001` DNS rebinding). |
+| **Enterprise OAuth 2.1 (`401`)** | `37` | `36` (`97.3%`) | `36/37` serve valid RFC 9728 Protected Resource Metadata and enforce `Origin` checks. |
 
-Run `mcpsheriff list-checks` or open [`docs/rules.md`](docs/rules.md) for rule
-anchors and copy-paste remediations.
-
-| Suite | Rule IDs | Coverage |
-| --- | --- | --- |
-| Config | `MCP-CFG-001`..`005` | Secrets, unpinned runners, HTTP, shells |
-| Cross-Server | `MCP-SEC-004` | Duplicate tool & directive shadowing |
-| Protocol | `MCP-PROTO-001`..`009` | Handshake, SEP-986, order, stdout |
-| Schema | `MCP-SCHEMA-001`..`003` | JSON Schema, provider compat, hints |
-| HTTP & Auth | `MCP-HTTP-001`..`006`, `AUTH` | Origin, Host, TLS, RFC 9728 |
-| Security | `MCP-SEC-001`..`003`, `DRIFT` | Poisoning, leaks, lockfile |
+- **Interactive Hub & Live Leaderboard:** [normahubcc.github.io/mcpsheriff](https://normahubcc.github.io/mcpsheriff/)
+- **2026 Research Whitepaper (PDF):** [docs/reports/state-of-mcp-security-2026.pdf](docs/reports/state-of-mcp-security-2026.pdf)
+- **Empirical Precision & False-Positive Audit (`evals/`):** [docs/FALSE_POSITIVE_AUDIT.md](docs/FALSE_POSITIVE_AUDIT.md)
+- **Raw Audit Dataset & Methodology:** [benchmarks/ecosystem-audit-2026/](benchmarks/ecosystem-audit-2026/)
 
 ---
 
-## GitHub Action and CI
+## Complete 40-Rule Catalog
 
-Add `normahubcc/mcpsheriff@v1` to `.github/workflows/mcp-audit.yml`:
+Every finding maps to **OWASP MCP Top 10**, **MITRE ATLAS**, and **CWE**, and links directly to remediation guidance
+in [docs/rules.md](docs/rules.md).
+
+<details>
+<summary><strong>Click to expand all 40 deterministic rules (Protocol · Schema · HTTP · Auth · Security · Skills · Hooks · Supply Chain · Policy)</strong></summary>
+
+| Category | Rules | Highlights | OWASP MCP |
+| :--- | :---: | :--- | :--- |
+| **Protocol (`MCP-PROTO-001..009`)** | `9` | Handshake `2026-07-28`, SEP-986 names, unknown tool JSON-RPC `-32602`, resources/prompts, stdout hygiene, error recovery, latency, prompt-cache determinism | `MCP08` |
+| **Schema (`MCP-SCHEMA-001..003`)** | `3` | Valid JSON Schema, cross-provider OpenAI/Anthropic/Gemini compatibility, readOnly/destructive annotations | `MCP02`, `MCP08` |
+| **Streamable HTTP (`MCP-HTTP-001..004`)** | `4` | Cross-origin DNS rebinding (`Origin`), `MCP-Protocol-Version` validation, `Accept` negotiation, `Mcp-Session-Id` lifecycle | `MCP07`, `MCP08` |
+| **OAuth 2.1 Auth (`MCP-AUTH-001..003`)** | `3` | RFC 9728 Protected Resource Metadata, `WWW-Authenticate` challenge, unauthenticated bypass probe | `MCP01`, `MCP07` |
+| **Live Tool Security (`MCP-SEC-001..004`)** | `4` | Tool poisoning & hidden Unicode, cross-server tool shadowing, active command/path/SSRF probes (`--active-security`) | `MCP03`, `MCP05`, `MCP06`, `MCP09` |
+| **IDE Configs (`MCP-CFG-001..005`)** | `5` | Plaintext secrets, unpinned `npx`/`uvx`/`docker`, cleartext `http://`, dangerous shell/root mounts, duplicate servers | `MCP01`, `MCP02`, `MCP04`, `MCP07`, `MCP09` |
+| **AI Skills & Rules (`MCP-SKILL-001..006`)** | `6` | Prompt injection & invisible chars, `curl \| bash` & reverse shells, `.env`/SSH exfiltration, embedded keys, base64 obfuscation, unpinned/insecure installs | `MCP01`, `MCP04`, `MCP05`, `MCP06` |
+| **IDE Hooks & Perms (`MCP-HOOK-001..003`)** | `3` | Hook command injection, `Bash(*)` / `bypassPermissions` wildcards, untrusted `/tmp` or remote scripts | `MCP02`, `MCP04`, `MCP05` |
+| **Supply Chain & Policy (`MCP-SUPPLY-001`, `MCP-POLICY-001`)** | `2` | Opt-in OSV.dev batch CVE/GHSA lookup (`--check-cve`) and custom corporate YAML/JSON/TOML policies (`--rules`) | `MCP02`, `MCP04`, `MCP07` |
+| **Rug-Pull Lockfile (`verify`)** | `1` | SHA-256 drift detection across tools, input schemas, descriptions, prompts, and resources | `MCP03`, `MCP04`, `MCP08` |
+
+Run `mcpsheriff list-checks` for the complete rule-by-rule table with severities and OWASP tags.
+
+</details>
+
+---
+
+## Integrations & CI
+
+<details>
+<summary><strong>GitHub Actions (SARIF Code Scanning + Sticky PR Comment Bot)</strong></summary>
 
 ```yaml
-name: MCP Security & Conformance
+name: MCP Security Audit
 on: [push, pull_request]
 
 permissions:
   contents: read
   security-events: write
+  pull-requests: write
 
 jobs:
   mcpsheriff:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: normahubcc/mcpsheriff@v1
+      - uses: normahubcc/mcpsheriff@v2
         with:
-          command: python my_server.py
-          fail-on: high
-          badge-svg: mcpsheriff-badge.svg
-          badge-style: score
+          mode: scan
+          args: '--no-global --compliance owasp-mcp'
+          rules: examples/custom-rules/corporate-policy.yaml
+          html-file: mcpsheriff-report.html
+          sarif-file: mcpsheriff.sarif
+          comment-pr: 'true'
           upload-sarif: 'true'
+          fail-on: high
 ```
 
-Outputs: `score` (`0..100`), `grade` (`A+..F`), `verdict` (`PASS`/`FAIL`),
-`json-report`, `sarif-report`, `badge-svg`, and `badge-shields-json`.
+</details>
+
+<details>
+<summary><strong>Built-in MCP Server (Claude Code · Cursor · OpenCode · Windsurf)</strong></summary>
+
+Give your AI coding agent 4 read-only, annotated auditing tools (`scan_workspace`, `verify_lockfile`, `list_rules`,
+`explain_rule`) right inside its session:
+
+```json
+{
+  "mcpServers": {
+    "mcpsheriff": {
+      "command": "uvx",
+      "args": ["mcpsheriff@2.0.0", "mcp-serve"]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Custom YAML Policy (--rules) &amp; Expiring Baseline (--baseline)</strong></summary>
+
+```yaml
+# policy.yaml — enforce org-wide MCP guardrails offline
+version: 1
+deny_servers:
+  - "untrusted-*"
+deny_tools:
+  - "shell_exec"
+allow_hosts:
+  - "*.internal.corp"
+  - "mcp.github.com"
+rules:
+  - id: ORG-NO-PROD-DB
+    severity: critical
+    target: server_url
+    pattern: "prod-db\\.internal"
+    message: "Production database MCP servers are disallowed in developer workstations."
+```
+
+```bash
+# Enforce org policy + write/apply expiring baseline for known legacy exceptions
+mcpsheriff scan --rules policy.yaml --write-baseline .mcpsheriff-baseline.json
+mcpsheriff scan --rules policy.yaml --baseline .mcpsheriff-baseline.json --fail-on high
+```
+
+</details>
+
+<details>
+<summary><strong>pre-commit Hook &amp; GitLab CI</strong></summary>
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/normahubcc/mcpsheriff
+    rev: v2.0.0
+    hooks:
+      - id: mcpsheriff-scan
+```
+
+See all 7 ready-to-copy recipes (GitHub Actions, GitLab CI, pre-commit, Corporate Policy, Baseline, Safe Claude Code
+Hook, and Vulnerable Demo Workspace) in [examples/](examples/).
+
+</details>
 
 ---
 
-## Responsible Use & Security
+## Security & Trust Model
 
-- `--active-security` (`MCP-SEC-003`) is disabled by default; run it only
-  against servers and endpoints you own or have explicit permission to test.
-- Never share `.mcp.json` secrets in bug reports or screenshots.
-- Security policy: [`SECURITY.md`](SECURITY.md) · Contributing:
-  [`CONTRIBUTING.md`](CONTRIBUTING.md) · Changelog: [`CHANGELOG.md`](CHANGELOG.md).
+- **Static-safe by default:** `mcpsheriff scan` reads files with fail-closed size (`512 KiB`) and file-count (`250`)
+  limits and never spawns servers or executes scripts unless you explicitly pass `--live`.
+- **Automatic secret redaction:** Terminal output, JSON, SARIF, HTML, and `--fix` diffs pass through `SecretRedactor`
+  so credentials are masked before hitting stdout or CI logs.
+- **Supply-chain verifiable releases:** PyPI packages and GHCR containers ship with `SHA256SUMS`, OIDC Trusted
+  Publishing, OpenSSF Scorecard, CodeQL, and SLSA build provenance attestations.
+- **Self-audited on every PR:** `.github/workflows/self-scan.yml` runs `mcpsheriff scan`, `evals/run_evals.py`, and
+  `mcpsheriff run -- python -m mcpsheriff mcp-serve` (`100/100 A+`) on every commit.
 
-[b-pypi]: https://img.shields.io/pypi/v/mcpsheriff?color=22c55e&label=PyPI
-[u-pypi]: https://pypi.org/project/mcpsheriff/
-[b-ci]: https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml/badge.svg
-[u-ci]: https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml
-[b-lb]: https://img.shields.io/badge/Leaderboard-119%20Live%20Servers-7b48e8
-[u-lb]: https://normahubcc.github.io/mcpsheriff/
-[b-ghcr]: https://img.shields.io/badge/GHCR-mcpsheriff%3Av1.2.0-2496ed
-[u-ghcr]: https://ghcr.io/normahubcc/mcpsheriff
-[b-lic]: https://img.shields.io/badge/License-MIT-blue
-[u-report]: benchmarks/ecosystem-audit-2026/REPORT.md
+---
+
+## Contributing & Community
+
+Contributions, new deterministic rules, false-positive reports, and ecosystem benchmarks are warmly welcome!
+
+- **Start contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [Good First Issues](https://github.com/normahubcc/mcpsheriff/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+- **Governance & roadmap:** [ROADMAP.md](ROADMAP.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md)
+- **AI contributor guides:** [CLAUDE.md](CLAUDE.md) · [AGENTS.md](AGENTS.md)
+
+<div align="center">
+  <br>
+  <sub>Built with care by <a href="https://github.com/normahubcc">Norma Team</a> · Released under the <a href="LICENSE">MIT License</a></sub>
+</div>

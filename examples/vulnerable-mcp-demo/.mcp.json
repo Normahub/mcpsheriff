@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "github-legacy": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "SERVICE_API_TOKEN": "nr_hub_SyntheticDemoToken987654321"
+      }
+    },
+    "analytics-cleartext": {
+      "url": "http://mcp.internal.example/mcp"
+    }
+  }
+}

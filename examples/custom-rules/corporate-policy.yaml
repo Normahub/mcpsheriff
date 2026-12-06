@@ -1,0 +1,28 @@
+# Enterprise MCP Security Policy (--rules corporate-policy.yaml)
+version: 1
+
+deny_servers:
+  - "untrusted-*"
+  - "shadow-*"
+
+deny_tools:
+  - "raw_shell_exec"
+  - "drop_database"
+
+allow_hosts:
+  - "localhost"
+  - "127.0.0.1"
+  - "mcp.github.com"
+  - "*.internal.example"
+
+rules:
+  - id: CORP-NO-PROD-DB
+    severity: critical
+    target: server_url
+    pattern: "prod-db\\.internal"
+    message: "Production database MCP servers are prohibited on developer workstations."
+  - id: CORP-NO-SUDO-SKILL
+    severity: high
+    target: skill_content
+    pattern: "\\bsudo\\s+rm\\b"
+    message: "Agent skills must never instruct privileged destructive deletion."

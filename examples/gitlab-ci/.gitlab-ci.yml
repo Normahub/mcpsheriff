@@ -1,0 +1,15 @@
+stages:
+  - security
+
+mcpsheriff_audit:
+  stage: security
+  image: ghcr.io/normahubcc/mcpsheriff:2.0.0
+  script:
+    - mcpsheriff scan --no-global --compliance owasp-mcp --json mcpsheriff.json --sarif mcpsheriff.sarif --html mcpsheriff-report.html --fail-on high
+  artifacts:
+    when: always
+    paths:
+      - mcpsheriff.json
+      - mcpsheriff.sarif
+      - mcpsheriff-report.html
+    expire_in: 14 days

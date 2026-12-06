@@ -1,0 +1,35 @@
+name: MCP Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  mcpsheriff-workspace:
+    name: Audit MCP Configs, Skills & Hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: normahubcc/mcpsheriff@v2
+        with:
+          mode: scan
+          args: '--no-global --compliance owasp-mcp'
+          rules: examples/custom-rules/corporate-policy.yaml
+          html-file: mcpsheriff-report.html
+          sarif-file: mcpsheriff.sarif
+          json-file: mcpsheriff.json
+          comment-pr: 'true'
+          upload-sarif: 'true'
+          fail-on: high
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcpsheriff-html-report
+          path: mcpsheriff-report.html

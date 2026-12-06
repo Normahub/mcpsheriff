@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -80,12 +81,32 @@ jobs:
           data_path.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
           PY
           python scripts/build_docs_seo.py
-      - name: Commit updated hub metadata if changed
+      - name: Open or update Weekly Hub Sync PR if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! git diff --quiet docs/; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/data.json docs/robots.txt docs/sitemap.xml docs/llms.txt docs/index.html docs/rules/ docs/state-of-mcp-security-2026/
-            git commit -m "chore(docs): refresh hub rules, evals telemetry and SEO pages"
-            git push
+          if git diff --quiet docs/; then
+            echo "No changes in docs/ — skipping PR creation."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/weekly-hub-sync
+          git add docs/data.json docs/robots.txt docs/sitemap.xml docs/llms.txt docs/index.html docs/rules/ docs/state-of-mcp-security-2026/
+          git commit -m "chore(docs): refresh hub rules, evals telemetry and SEO pages"
+          git push --force-with-lease origin chore/weekly-hub-sync
+
+          DIFF_STAT="$(git diff --stat main..HEAD -- docs/)"
+          BODY="$(printf 'Automated weekly sync of `docs/data.json`, eval telemetry, and static SEO pages.\n\n```text\n%s\n```' "$DIFF_STAT")"
+          EXISTING_PR="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head chore/weekly-hub-sync --state open --json number --jq '.[0].number')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --repo "${GITHUB_REPOSITORY}" --body "$BODY"
+          else
+            gh pr create \
+              --repo "${GITHUB_REPOSITORY}" \
+              --base main \
+              --head chore/weekly-hub-sync \
+              --title "chore(docs): weekly rules, evals & SEO hub sync" \
+              --body "$BODY"
           fi

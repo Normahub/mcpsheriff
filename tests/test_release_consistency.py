@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -199,6 +200,24 @@ def test_docs_and_catalog_invariants() -> None:
                 if ref == "./":
                     continue
                 assert sha_re.match(ref), f"Unpinned action reference {ref!r} in {wf.name}"
+
+    gitattrs = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "docs/** linguist-documentation" in gitattrs
+    assert "README.*.md linguist-documentation" in gitattrs
+    assert "benchmarks/** linguist-documentation" in gitattrs
+
+    og_bytes = (REPO_ROOT / "docs" / "assets" / "og-preview.png").read_bytes()
+    assert og_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+    og_w, og_h = struct.unpack(">II", og_bytes[16:24])
+    assert (og_w, og_h) == (1280, 640)
+
+    readme_top45 = "\n".join(readme.splitlines()[:45])
+    assert "uvx mcpsheriff scan --compliance owasp-mcp" in readme_top45
+    assert "demo.gif" in readme_top45
+    assert "## Limitations & Non-Goals" in readme
+    assert "## Ограничения и Non-Goals" in readme_ru
+    assert "## 局限性与非目标" in readme_zh
+    assert "pypi.tuna.tsinghua.edu.cn" in readme_zh
 
 
 def test_html_report_fixes_and_neutral_targets(tmp_path: Path) -> None:

@@ -1,0 +1,4 @@
+docs/** linguist-documentation
+README.*.md linguist-documentation
+benchmarks/** linguist-documentation
+examples/** linguist-documentation

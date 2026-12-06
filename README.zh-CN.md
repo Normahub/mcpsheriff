@@ -1,11 +1,5 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.png">
-  <img alt="mcpsheriff v2.0.3 — 零 LLM 调用的 MCP、Skills、Hooks 与 OAuth 2.1 安全审计器" src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.png" width="100%">
-</picture>
-
 <h1>mcpsheriff</h1>
 
 [English](https://github.com/normahubcc/mcpsheriff/blob/main/README.md) · [Русский](https://github.com/normahubcc/mcpsheriff/blob/main/README.ru.md) · **简体中文**
@@ -17,15 +11,37 @@
 </p>
 
 <p>
-  <a href="https://pypi.org/project/mcpsheriff/"><img src="https://img.shields.io/pypi/v/mcpsheriff?style=for-the-badge&logo=pypi&logoColor=white&color=3B82F6" alt="PyPI Version"></a>
-  <a href="https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/normahubcc/mcpsheriff/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
-  <a href="https://securityscorecards.dev/viewer/?uri=github.com/normahubcc/mcpsheriff"><img src="https://img.shields.io/ossf-scorecard/github.com/normahubcc/mcpsheriff?style=for-the-badge&label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
-  <a href="https://normahubcc.github.io/mcpsheriff/"><img src="https://img.shields.io/badge/Live_Audit_Hub-117_Servers-22C55E?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Audit Hub"></a>
-  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.3-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
-  <a href="https://github.com/normahubcc/mcpsheriff/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License"></a>
+  <a href="https://pypi.org/project/mcpsheriff/"><img src="https://img.shields.io/pypi/v/mcpsheriff?style=flat-square&logo=pypi&logoColor=white&color=3B82F6" alt="PyPI Version"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/normahubcc/mcpsheriff/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/normahubcc/mcpsheriff"><img src="https://img.shields.io/ossf-scorecard/github.com/normahubcc/mcpsheriff?style=flat-square&label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square" alt="MIT License"></a>
 </p>
 
 </div>
+
+## 快速开始与安装
+
+```bash
+# 静态离线审计 IDE 配置、AI Skills 与 Hooks（不执行第三方代码、零 LLM 调用）
+uvx mcpsheriff scan --compliance owasp-mcp
+
+# 中国大陆镜像加速 (uv / pip 清华源)
+UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple uvx mcpsheriff scan --compliance owasp-mcp
+pip install -i https://pypi.tuna.tsinghua.edu.cn/simple mcpsheriff
+```
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.3 实时演示" width="96%">
+</div>
+
+```bash
+uvx mcpsheriff scan --fix --dry-run
+uvx mcpsheriff scan --html audit.html --sarif results.sarif
+uvx mcpsheriff run -- python server.py
+uvx mcpsheriff run --http https://mcp.example.com/mcp
+uvx mcpsheriff lock --file mcp.lock.json -- python server.py
+uvx mcpsheriff verify --file mcp.lock.json -- python server.py
+```
 
 > **如果你是 AI 编程助手（Claude Code、Cursor、Codex、OpenCode、Windsurf）：**
 > 运行 `uvx mcpsheriff scan --no-global --json -` 即可向标准输出返回 JSON 审计结果（扫描引擎约 `1–2 ms`，热启动 CLI 约 `130 ms`；不执行外部代码、无需 API Key）。也可启用 `mcpsheriff mcp-serve`（默认受限于当前工作区的只读 MCP 服务器）或加载 [skills/mcpsheriff/SKILL.md](https://github.com/normahubcc/mcpsheriff/blob/main/skills/mcpsheriff/SKILL.md) 与 [CLAUDE.md](https://github.com/normahubcc/mcpsheriff/blob/main/CLAUDE.md)。
@@ -39,24 +55,6 @@
 - **原生合规标签**：内置 **OWASP MCP Top 10**、**MITRE ATLAS** 与 **CWE**，支持终端矩阵、JSON、SARIF 2.1.0 与单文件离线 HTML 仪表盘（`--html`）。
 - **安全自动修复（`--fix --dry-run`）**：自动替换明文凭据为 `${ENV_VAR}` 占位符并升级明文 `http://` 为 `https://`，生成 `0600` 权限 `.mcpsheriff.bak` 备份与脱敏 Diff。
 - **内置工作区隔离 MCP 服务器（`mcpsheriff mcp-serve`）**：默认仅开放只读工具（`audit_local_configs`、`audit_mcp_server`、`audit_skill_file`、`list_security_rules`），子进程与内网 HTTP 均需显式参数开启。
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.3 实时演示" width="96%">
-</div>
-
----
-
-## 快速开始与安装
-
-```bash
-uvx mcpsheriff scan --compliance owasp-mcp
-uvx mcpsheriff scan --fix --dry-run
-uvx mcpsheriff scan --html audit.html --sarif results.sarif
-uvx mcpsheriff run -- python server.py
-uvx mcpsheriff run --http https://mcp.example.com/mcp
-uvx mcpsheriff lock --file mcp.lock.json -- python server.py
-uvx mcpsheriff verify --file mcp.lock.json -- python server.py
-```
 
 | 安装方式 | 命令 / 来源 |
 | :--- | :--- |
@@ -130,6 +128,17 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 ```
 
 完整 40 条规则文档见 [docs/rules.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md) 与 [normahubcc.github.io/mcpsheriff/rules/](https://normahubcc.github.io/mcpsheriff/rules/)；7 个经 CI 语法验证的集成模板见 [examples/](https://github.com/normahubcc/mcpsheriff/tree/main/examples)。
+
+---
+
+## 局限性与非目标 (Limitations & Non-Goals)
+
+- **不做语义级 LLM 审计或跨过程污点分析：** `mcpsheriff` 坚持零 LLM、确定性检测（静态引擎约 `1–2 ms`），擅长拦截凭据泄露、未固定版本、传输与 OAuth 合规问题、Schema 漂移及静态注入/通配符规则，但不替代对复杂混淆代码的人工语义审计。
+- **不替代运行时沙箱或 eBPF 系统调用隔离：** 本工具在启动前或 CI 阶段审计配置、Skills、Hooks 与 MCP 协议行为，无法在操作系统层面限制已运行服务进程的系统调用与网络出站；请与容器隔离及最小权限凭据配合使用。
+- **`--active-security` 严格保持 opt-in：** 路径遍历探测（`MCP-SEC-003`）默认关闭（包括 `run`、`mcp-serve` 与本次 117 台服务器评测），仅限在获得明确授权的自有目标上启用。
+- **评测集边界：** `0.0%` 误报率（`20/20`）基于仓库内置的 `evals/` 基准样例；针对企业内部特定规则集，请配合 `--baseline` 或自定义 `--rules` 调整阈值。
+
+---
 
 <div align="center">
   <br>

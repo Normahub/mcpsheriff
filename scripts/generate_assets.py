@@ -331,43 +331,62 @@ def _render_heroes(browser: Browser, data: dict[str, Any], scan_out: str) -> Non
 
 
 def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) -> None:
+    _ = scan_out  # Keep signature uniform; card uses crisp high-contrast 320x160 summary.
     stats = data["stats"]
     ver = data["mcpsheriff_version"]
-    lines = [ln for ln in scan_out.splitlines() if ln.strip()][:11]
-    term_html = _colorize_cli("\n".join(lines))
+    term_rows = (
+        '<div class="trow"><span class="sev-c">CRITICAL</span> '
+        '<span class="rid">MCP-CFG-001</span> Plaintext token</div>'
+        '<div class="trow"><span class="sev-h">HIGH    </span> '
+        '<span class="rid">MCP-CFG-002</span> Unpinned npx -y</div>'
+        '<div class="trow"><span class="sev-c">CRITICAL</span> '
+        '<span class="rid">MCP-SKILL-002</span> Pipe-to-shell</div>'
+        '<div class="trow"><span class="sev-h">HIGH    </span> '
+        '<span class="rid">MCP-HOOK-002</span> Bash(*) wildcard</div>'
+        '<div class="tver"><span class="sev-c">VERDICT: FAIL</span> '
+        '<span class="vsep">·</span> OWASP MCP Top 10 <span class="vsep">·</span> 0 LLM calls</div>'
+    )
 
     html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     *{{box-sizing:border-box;margin:0;padding:0;}}
-    body{{width:1200px;height:630px;overflow:hidden;background:#080d16;
+    body{{width:1280px;height:640px;overflow:hidden;background:#080d16;
       background-image:
-        radial-gradient(circle at 85% 15%, rgba(16,185,129,0.18), transparent 45%),
-        radial-gradient(circle at 12% 90%, rgba(6,182,212,0.16), transparent 45%);
+        radial-gradient(circle at 85% 15%, rgba(16,185,129,0.20), transparent 45%),
+        radial-gradient(circle at 12% 90%, rgba(6,182,212,0.18), transparent 45%);
       color:#f8fafc;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      padding:46px 52px;display:flex;flex-direction:column;justify-content:space-between;}}
+      padding:38px 46px;display:flex;flex-direction:column;justify-content:space-between;}}
     .top{{display:flex;justify-content:space-between;align-items:center;}}
     .brand{{display:flex;align-items:center;gap:14px;}}
-    .logo{{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;
-      background:linear-gradient(145deg,#0f172a,#111c2d);border:1px solid rgba(16,185,129,.45);}}
-    .name{{font-size:34px;font-weight:900;letter-spacing:-0.03em;}}
-    .badge{{font-family:ui-monospace,Menlo,monospace;font-size:13px;font-weight:700;
-      padding:5px 12px;border-radius:999px;background:#0f2925;color:#34d399;
+    .logo{{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;
+      background:linear-gradient(145deg,#0f172a,#111c2d);border:1px solid rgba(16,185,129,.50);}}
+    .name{{font-size:36px;font-weight:900;letter-spacing:-0.03em;}}
+    .badge{{font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:700;
+      padding:6px 14px;border-radius:999px;background:#0f2925;color:#34d399;
       border:1px solid #134e4a;}}
-    .main{{display:grid;grid-template-columns:1fr 1.15fr;gap:30px;align-items:center;}}
-    .headline{{font-size:32px;font-weight:800;line-height:1.22;letter-spacing:-0.02em;}}
-    .sub{{margin-top:14px;font-size:16px;line-height:1.5;color:#94a3b8;}}
-    .kpis{{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px;}}
-    .kpi{{background:#111827;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;}}
-    .kpi-v{{font-family:ui-monospace,Menlo,monospace;font-size:21px;font-weight:800;color:#34d399;}}
-    .kpi-l{{font-size:11.5px;color:#94a3b8;margin-top:2px;}}
-    .term{{background:#0d1422;border:1px solid #1e293b;border-radius:12px;overflow:hidden;
-      box-shadow:0 24px 60px rgba(0,0,0,.45);}}
-    .tbar{{background:#141e30;padding:9px 14px;font-family:ui-monospace,Menlo,monospace;
-      font-size:11px;color:#94a3b8;border-bottom:1px solid #1e293b;}}
-    pre{{padding:14px 16px;font-family:ui-monospace,Menlo,monospace;font-size:10.6px;
-      line-height:1.45;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;}}
+    .main{{display:grid;grid-template-columns:0.95fr 1.05fr;gap:28px;align-items:center;}}
+    .headline{{font-size:40px;font-weight:900;line-height:1.14;letter-spacing:-0.025em;}}
+    .sub{{margin-top:14px;font-size:17px;line-height:1.45;color:#cbd5e1;}}
+    .kpis{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px;}}
+    .kpi{{background:#111827;border:1px solid #263449;border-radius:10px;padding:12px 12px;}}
+    .kpi-v{{font-family:ui-monospace,Menlo,monospace;font-size:23px;font-weight:800;
+      color:#34d399;white-space:nowrap;}}
+    .kpi-l{{font-size:12.5px;font-weight:600;color:#cbd5e1;margin-top:3px;}}
+    .term{{background:#0d1422;border:1px solid #263449;border-radius:14px;overflow:hidden;
+      box-shadow:0 24px 60px rgba(0,0,0,.5);}}
+    .tbar{{background:#141e30;padding:13px 18px;font-family:ui-monospace,Menlo,monospace;
+      font-size:15px;font-weight:700;color:#34d399;border-bottom:1px solid #263449;
+      white-space:nowrap;overflow:hidden;}}
+    .tbody{{padding:18px 18px 18px;font-family:ui-monospace,Menlo,monospace;font-size:15px;
+      font-weight:700;line-height:1.85;color:#f1f5f9;white-space:pre;}}
+    .trow{{white-space:pre;}}
+    .tver{{margin-top:12px;padding-top:12px;border-top:1px solid #263449;white-space:pre;
+      font-size:14.5px;color:#e2e8f0;}}
+    .sev-c{{color:#f87171;font-weight:800;}}
+    .sev-h{{color:#fb923c;font-weight:800;}}
+    .rid{{color:#38bdf8;}}
+    .vsep{{color:#64748b;}}
     .foot{{display:flex;justify-content:space-between;font-family:ui-monospace,Menlo,monospace;
-      font-size:12.5px;color:#94a3b8;border-top:1px solid #1e293b;padding-top:14px;}}
-    {_term_css()}
+      font-size:14px;color:#cbd5e1;border-top:1px solid #1e293b;padding-top:12px;}}
     </style></head><body>
       <div class="top">
         <div class="brand">
@@ -378,17 +397,17 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
       </div>
       <div class="main">
         <div>
-          <div class="headline">Offline Zero-LLM Security Gate for MCP &amp; AI Agents</div>
-          <p class="sub">Audit IDE MCP configs, skills &amp; hooks, Streamable HTTP Origin guards,
-            OAuth 2.1 RFC 9728 metadata, and rug-pull lockfiles in CI.</p>
+          <div class="headline">Zero-LLM Security Gate for MCP &amp; AI Agents</div>
+          <p class="sub">Offline CI auditor for IDE MCP configs, skills &amp; hooks,
+            Streamable HTTP Origin, OAuth 2.1 RFC 9728, and rug-pull lockfiles.</p>
           <div class="kpis">
             <div class="kpi">
               <div class="kpi-v">40 Rules</div>
               <div class="kpi-l">OWASP MCP &amp; CWE</div>
             </div>
             <div class="kpi">
-              <div class="kpi-v">{stats['total_audited']}</div>
-              <div class="kpi-l">Live Servers Audited</div>
+              <div class="kpi-v">{stats['total_audited']} Live</div>
+              <div class="kpi-l">Servers Audited</div>
             </div>
             <div class="kpi">
               <div class="kpi-v">0.0% FPR</div>
@@ -398,7 +417,7 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
         </div>
         <div class="term">
           <div class="tbar">$ uvx mcpsheriff scan --compliance owasp-mcp</div>
-          <pre>{term_html}</pre>
+          <div class="tbody">{term_rows}</div>
         </div>
       </div>
       <div class="foot">
@@ -407,7 +426,7 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
       </div>
     </body></html>"""
 
-    page = browser.new_page(viewport={"width": 1200, "height": 630}, device_scale_factor=1)
+    page = browser.new_page(viewport={"width": 1280, "height": 640}, device_scale_factor=1)
     page.set_content(html_doc, wait_until="load")
     page.screenshot(path=str(ASSETS_DIR / "og-preview.png"))
     page.close()

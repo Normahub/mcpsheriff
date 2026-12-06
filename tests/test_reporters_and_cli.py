@@ -240,3 +240,45 @@ def test_python_m_mcpsheriff_entrypoint_and_help_examples():
         check=True,
     )
     assert "Examples:" in help_res.stdout
+
+
+def test_terminal_ascii_fallback_for_cp1252_consoles():
+    from mcpsheriff.models import CheckResult, RunReport
+    from mcpsheriff.reporters import render_table
+    from mcpsheriff.reporters.terminal import supports_unicode_output
+    from mcpsheriff.security.sanitize import SecretRedactor
+
+    assert supports_unicode_output("cp1252") is False
+    assert supports_unicode_output("utf-8") is True
+
+    report = RunReport(
+        target="http://localhost:8080/mcp",
+        transport="http",
+        protocol_version="2025-11-25",
+        server_info={},
+        capabilities={},
+        results=[
+            CheckResult(
+                name="handshake",
+                rule_id="MCP-PROTO-001",
+                status="pass",
+                severity="critical",
+                message="Negotiated 2025-11-25",
+            ),
+            CheckResult(
+                name="origin.check",
+                rule_id="MCP-HTTP-001",
+                status="fail",
+                severity="high",
+                message="Returned 200",
+            ),
+        ],
+        duration_ms=12.0,
+    )
+    redactor = SecretRedactor()
+    ascii_colored = render_table(report, redactor, color=True, unicode_glyphs=False)
+    ascii_plain = render_table(report, redactor, color=False, unicode_glyphs=False)
+    ascii_colored.encode("cp1252")
+    ascii_plain.encode("cp1252")
+    assert "PASS" in ascii_colored
+    assert "FAIL" in ascii_colored

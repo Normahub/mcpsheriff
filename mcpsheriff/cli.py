@@ -21,6 +21,7 @@ from mcpsheriff.reporters import (
     write_markdown,
     write_sarif,
 )
+from mcpsheriff.reporters.terminal import supports_unicode_output
 from mcpsheriff.runner import run_suite
 from mcpsheriff.security.sanitize import SecretRedactor
 from mcpsheriff.transport.base import AsyncMcpSession
@@ -180,8 +181,17 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _safe_print(text: str) -> None:
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(text.encode(enc, errors="replace").decode(enc, errors="replace"))
+
+
 def _print_checks() -> int:
     use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    use_unicode = supports_unicode_output()
     sev_colors = {
         "critical": "\x1b[31m\x1b[1m",
         "high": "\x1b[33m\x1b[1m",
@@ -200,9 +210,9 @@ def _print_checks() -> int:
     dim = "\x1b[2m"
 
     header = f"{'RULE ID':<15} {'NAME':<24} {'CAT':<10} {'SEV':<9} TITLE"
-    divider = "─" * 92 if use_color else "-" * 92
-    print(f"{dim}{header}{reset}" if use_color else header)
-    print(f"{dim}{divider}{reset}" if use_color else divider)
+    divider = "─" * 92 if (use_color and use_unicode) else "-" * 92
+    _safe_print(f"{dim}{header}{reset}" if use_color else header)
+    _safe_print(f"{dim}{divider}{reset}" if use_color else divider)
     for spec in RULE_SPECS:
         cat_raw = f"{spec.category:<10}"
         sev_raw = f"{spec.default_severity:<9}"
@@ -216,7 +226,7 @@ def _print_checks() -> int:
             cat_cell = cat_raw
             sev_cell = sev_raw
             rule_cell = f"{spec.rule_id:<15}"
-        print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {spec.title}")
+        _safe_print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {spec.title}")
     return EXIT_OK
 
 
@@ -314,7 +324,7 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
             and sys.stdout.isatty()
             and "NO_COLOR" not in os.environ
         )
-        print(render_table(report, redactor, color=use_color))
+        _safe_print(render_table(report, redactor, color=use_color))
 
     if any(r.status == "error" for r in report.results):
         return EXIT_ERROR

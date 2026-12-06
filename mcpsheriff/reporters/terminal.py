@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from mcpsheriff import __version__
 from mcpsheriff.models import RunReport
 from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
@@ -28,6 +30,22 @@ _STATUS_BADGE_COLOR = {
     "error": "! ERR   ",
     "skip": "○ SKIP  ",
 }
+
+_STATUS_BADGE_ASCII = {
+    "pass": "PASS    ",
+    "fail": "FAIL    ",
+    "error": "! ERR   ",
+    "skip": "SKIP    ",
+}
+
+
+def supports_unicode_output(encoding: str | None = None) -> bool:
+    enc = encoding or getattr(sys.stdout, "encoding", None) or "utf-8"
+    try:
+        "◆✓✗○─".encode(enc)
+    except (LookupError, UnicodeEncodeError):
+        return False
+    return True
 
 _REMEDIATION_BY_RULE: dict[str, str] = {
     "MCP-PROTO-001": (
@@ -102,13 +120,21 @@ def _style(text: str, code: str, *, color: bool) -> str:
     return f"{code}{text}{_RESET}" if color else text
 
 
-def render_table(report: RunReport, redactor: SecretRedactor, *, color: bool = False) -> str:
+def render_table(
+    report: RunReport,
+    redactor: SecretRedactor,
+    *,
+    color: bool = False,
+    unicode_glyphs: bool | None = None,
+) -> str:
     safe_target = _clean(report.target, redactor)
     safe_transport = _clean(report.transport, redactor)
     safe_proto = _clean(report.protocol_version or "n/a", redactor)
+    use_unicode = supports_unicode_output() if unicode_glyphs is None else unicode_glyphs
 
+    brand_text = f"◆ mcpsheriff v{__version__}" if use_unicode else f"mcpsheriff v{__version__}"
     brand = _style(
-        f"◆ mcpsheriff v{__version__}",
+        brand_text,
         f"{_MAGENTA}{_BOLD}",
         color=color,
     )
@@ -119,7 +145,7 @@ def render_table(report: RunReport, redactor: SecretRedactor, *, color: bool = F
         f"{_style(f'({safe_transport}, MCP {safe_proto})', _DIM, color=color)}"
     )
     cols = f"{'STATUS':<8} {'RULE':<15} {'CHECK':<24} {'SEV':<9} MESSAGE"
-    divider = "─" * 92 if color else "-" * 92
+    divider = "─" * 92 if (color and use_unicode) else "-" * 92
 
     lines: list[str] = [
         header_line,
@@ -127,9 +153,10 @@ def render_table(report: RunReport, redactor: SecretRedactor, *, color: bool = F
         _style(cols, _DIM, color=color),
         _style(divider, _DIM, color=color),
     ]
+    badge_map = _STATUS_BADGE_COLOR if use_unicode else _STATUS_BADGE_ASCII
     for r in report.results:
         if color:
-            label = _STATUS_BADGE_COLOR.get(r.status, f"{r.status.upper():<8}")
+            label = badge_map.get(r.status, f"{r.status.upper():<8}")
             status_color = _STATUS_COLOR.get(r.status, _CYAN)
             status_cell = _style(f"{_BOLD}{label}", status_color, color=True)
         else:

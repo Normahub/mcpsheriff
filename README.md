@@ -32,10 +32,14 @@ protocol bugs before release.
 ## Installation
 
 ```bash
+# Latest v1.0.1 wheel (GitHub Releases — includes 2026 audit & cross-platform action)
+pip install "https://github.com/normahubcc/mcpsheriff/releases/download/v1.0.1/mcpsheriff-1.0.1-py3-none-any.whl"
+
+# Or from PyPI (currently 0.2.0 while OIDC Trusted Publisher sync is finalized)
 pip install mcpsheriff
 ```
 
-Requires Python `3.10+`.
+Requires Python `3.10+` (`httpx` + `jsonschema`).
 
 ## Quick Start
 

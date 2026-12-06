@@ -62,12 +62,29 @@ def _parse_csv_flags(values: Sequence[str] | None) -> list[str]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    main_epilog = (
+        "Examples:\n"
+        "  mcpsheriff run -- python server.py\n"
+        "  mcpsheriff run --sarif results.sarif --http https://mcp.example.com/mcp\n"
+        "  mcpsheriff run --snapshot mcp.snap.json --update-snapshot -- python server.py\n"
+        "  mcpsheriff list-checks"
+    )
+    run_epilog = (
+        "Examples:\n"
+        "  mcpsheriff run -- npx -y @modelcontextprotocol/server-everything\n"
+        '  mcpsheriff run --header "Authorization: Bearer $TOKEN" --http http://127.0.0.1:3001/mcp\n'
+        "  mcpsheriff run --profile security --active-security -- python server.py\n"
+        "  mcpsheriff run --json report.json --markdown summary.md -- python server.py"
+    )
+
     parser = argparse.ArgumentParser(
         prog="mcpsheriff",
         description=(
             "Protocol conformance, HTTP security, OWASP safety, "
             "and schema drift scanner for MCP servers."
         ),
+        epilog=main_epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-V", "--version", action="store_true", help="Print version and exit")
 
@@ -79,6 +96,8 @@ def _build_parser() -> argparse.ArgumentParser:
     run_p = subparsers.add_parser(
         "run",
         help="Run mcpsheriff against a stdio command (-- <cmd>) or HTTP URL (--http <url>)",
+        epilog=run_epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     run_p.add_argument("--http", metavar="URL", help="Streamable HTTP endpoint URL (http/https)")
     run_p.add_argument("--timeout", type=float, default=None, help="Per-request timeout in seconds")
@@ -162,13 +181,42 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _print_checks() -> int:
-    print(f"{'RULE ID':<15} {'NAME':<24} {'CAT':<10} {'SEV':<9} TITLE")
-    print("-" * 92)
+    use_color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    sev_colors = {
+        "critical": "\x1b[31m\x1b[1m",
+        "high": "\x1b[33m\x1b[1m",
+        "medium": "\x1b[36m",
+        "low": "\x1b[2m",
+        "info": "\x1b[2m",
+    }
+    cat_colors = {
+        "protocol": "\x1b[35m",
+        "schema": "\x1b[34m",
+        "http": "\x1b[36m",
+        "security": "\x1b[31m",
+        "drift": "\x1b[33m",
+    }
+    reset = "\x1b[0m"
+    dim = "\x1b[2m"
+
+    header = f"{'RULE ID':<15} {'NAME':<24} {'CAT':<10} {'SEV':<9} TITLE"
+    divider = "─" * 92 if use_color else "-" * 92
+    print(f"{dim}{header}{reset}" if use_color else header)
+    print(f"{dim}{divider}{reset}" if use_color else divider)
     for spec in RULE_SPECS:
-        print(
-            f"{spec.rule_id:<15} {spec.name:<24} {spec.category:<10} "
-            f"{spec.default_severity:<9} {spec.title}"
-        )
+        cat_raw = f"{spec.category:<10}"
+        sev_raw = f"{spec.default_severity:<9}"
+        if use_color:
+            c_col = cat_colors.get(spec.category, "")
+            s_col = sev_colors.get(spec.default_severity, "")
+            cat_cell = f"{c_col}{cat_raw}{reset}" if c_col else cat_raw
+            sev_cell = f"{s_col}{sev_raw}{reset}" if s_col else sev_raw
+            rule_cell = f"{dim}{spec.rule_id:<15}{reset}"
+        else:
+            cat_cell = cat_raw
+            sev_cell = sev_raw
+            rule_cell = f"{spec.rule_id:<15}"
+        print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {spec.title}")
     return EXIT_OK
 
 

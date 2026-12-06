@@ -1,6 +1,6 @@
 name: mcpsheriff MCP Conformance & Security Check
 description: Run mcpsheriff protocol, Streamable HTTP security, OWASP tool-safety, and schema drift checks against any MCP server.
-author: NormaHub
+author: Norma
 
 branding:
   icon: shield

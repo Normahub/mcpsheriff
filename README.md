@@ -127,4 +127,4 @@ pytest --cov=mcpsheriff --cov-fail-under=85
 
 ---
 
-Maintained by [NormaHub](https://normahub.cc). [MIT License](LICENSE).
+Maintained by [Norma](https://normahub.cc). [MIT License](LICENSE).

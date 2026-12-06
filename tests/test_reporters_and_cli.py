@@ -192,6 +192,9 @@ def test_terminal_color_toggle_no_color_flag_and_markdown_table(capsys, monkeypa
     assert "\x1b[31m" in colored
     assert "Summary: 1/2 passed, 1 failed, 0 skipped, 0 errors (42ms)" in plain
     assert "Summary: 1/2 passed, 1 failed, 0 skipped, 0 errors (42ms)" in colored
+    assert "Remediation:" in plain
+    assert "[MCP-HTTP-001]" in plain
+    assert "VERDICT: FAIL" in plain
 
     md = render_markdown(report, redactor)
     assert "### mcpsheriff — MCP Conformance Report" in md
@@ -216,3 +219,24 @@ def test_terminal_color_toggle_no_color_flag_and_markdown_table(capsys, monkeypa
     cli_out = capsys.readouterr().out
     assert "\x1b[" not in cli_out
     assert "Summary:" in cli_out
+    assert "VERDICT: PASS" in cli_out
+
+
+def test_python_m_mcpsheriff_entrypoint_and_help_examples():
+    import subprocess
+
+    ver = subprocess.run(
+        [sys.executable, "-m", "mcpsheriff", "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert __version__ in ver.stdout
+
+    help_res = subprocess.run(
+        [sys.executable, "-m", "mcpsheriff", "run", "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Examples:" in help_res.stdout

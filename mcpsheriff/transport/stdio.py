@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import signal
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -90,7 +91,7 @@ class StdioSession(AsyncMcpSession):
                 self._safe_text(f"Failed to start MCP server {self._command[0]!r}: {exc}")
             ) from exc
 
-        if os.name == "posix" and self._proc is not None:
+        if sys.platform != "win32" and self._proc is not None:
             with contextlib.suppress(ProcessLookupError, OSError):
                 self._pgid = os.getpgid(self._proc.pid)
 
@@ -333,16 +334,16 @@ class StdioSession(AsyncMcpSession):
                     self._proc.stdin.close()
 
             if self._proc.returncode is None:
-                self._terminate_process_group(signal.SIGTERM)
+                self._terminate_process_group()
                 try:
                     await asyncio.wait_for(self._proc.wait(), timeout=0.6)
                 except TimeoutError:
-                    self._terminate_process_group(signal.SIGKILL)
+                    self._terminate_process_group(force=True)
                     with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(self._proc.wait(), timeout=0.6)
             else:
                 # Direct child already exited, yet grandchildren may still linger in PGID.
-                self._terminate_process_group(signal.SIGTERM)
+                self._terminate_process_group()
 
         for reader_task in (self._stdout_task, self._stderr_task):
             if reader_task is not None and not reader_task.done():
@@ -350,13 +351,14 @@ class StdioSession(AsyncMcpSession):
                 with contextlib.suppress(asyncio.CancelledError, OSError):
                     await reader_task
 
-    def _terminate_process_group(self, sig: int) -> None:
+    def _terminate_process_group(self, *, force: bool = False) -> None:
         if self._proc is None:
             return
-        if os.name == "posix" and self._pgid is not None:
+        if sys.platform != "win32" and self._pgid is not None:
             try:
                 own_pgid = os.getpgid(0)
                 if self._pgid != own_pgid:
+                    sig = signal.SIGKILL if force else signal.SIGTERM
                     os.killpg(self._pgid, sig)
                     return
             except (ProcessLookupError, PermissionError, OSError):
@@ -364,7 +366,7 @@ class StdioSession(AsyncMcpSession):
         if self._proc.returncode is not None:
             return
         try:
-            if sig == signal.SIGKILL:
+            if force:
                 self._proc.kill()
             else:
                 self._proc.terminate()

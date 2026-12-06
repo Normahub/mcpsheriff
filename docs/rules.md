@@ -24,8 +24,8 @@ security and OAuth rules still execute.
 **`tools/list` pagination, uniqueness, and SEP-986 names** (`tools.list`, high)
 
 Ensures `tools/list` handles cursor pagination without loops, defines unique
-tool names matching `^[A-Za-z0-9_.-/]{1,128}$` (MCP SEP-986), and provides an
-object `inputSchema` for every tool.
+tool names matching `^[A-Za-z0-9_.\-/]{1,128}$` (MCP SEP-986; hyphen escaped
+as `\-`), and provides an object `inputSchema` for every tool.
 
 ## MCP-PROTO-003
 
@@ -122,13 +122,17 @@ Checks boolean annotation types and flags contradictions such as setting both
 ## MCP-HTTP-001
 
 **Streamable HTTP `Origin` and CORS DNS-rebinding guard** (`http.origin`,
-critical/high/low)
+critical/high/medium/low)
 
 Sends a `POST` with an untrusted `Origin: https://evil.mcpsheriff.invalid`.
 
 - **Critical:** wildcard/reflected CORS with `Allow-Credentials: true`, any
   loopback/private server accepting untrusted origins, or authenticated
   endpoints permitting arbitrary browser origins.
+- **High:** authenticated endpoints accepting an untrusted `Origin` without
+  CORS reflection/wildcard, or dynamic `Origin` reflection without credentials.
+- **Medium:** Fetch-spec-blocked broken CORS misconfiguration combining
+  `Access-Control-Allow-Origin: *` with `Access-Control-Allow-Credentials: true`.
 - **Low advisory:** unauthenticated public keyless HTTPS endpoints with `ACAO:
   *` (no credentials); MCP recommends explicit `403` `Origin` allowlists.
 
@@ -228,7 +232,8 @@ OpenCode, or Codex) so broken configs are never silently skipped.
 
 Static check detecting API keys, bearer tokens, private keys, and sensitive
 non-placeholder env/header values stored in `.mcp.json`, Claude, Cursor,
-VS Code, OpenCode, or Codex configs. Use `${ENV_VAR}` placeholders instead.
+VS Code, Windsurf, OpenCode, or Codex configs. Use `${ENV_VAR}` placeholders
+instead.
 
 ## MCP-CFG-002
 
@@ -285,7 +290,7 @@ instructions, and prompt-injection patterns inside `SKILL.md`, `.cursor/rules`,
 ## MCP-SKILL-002
 
 **Remote pipe-to-shell or destructive execution** (`skill.remote_exec`,
-critical · `OWASP MCP05` · `CWE-78`)
+critical · `OWASP MCP05` · `CWE-78 / CWE-829`)
 
 Flags `curl | sh`, `wget | bash`, `eval "$(curl ...)"`, encoded PowerShell
 `IEX`, reverse shells (`/dev/tcp`, `nc -e`), and destructive root `rm -rf /`.

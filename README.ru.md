@@ -3,17 +3,17 @@
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.png">
-  <img alt="mcpsheriff v2.0.2 — Офлайн Zero-LLM аудитор безопасности и соответствия спецификации MCP, Skills, Hooks и OAuth 2.1" src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.png" width="100%">
+  <img alt="mcpsheriff v2.0.3 — Офлайн Zero-LLM аудитор безопасности и соответствия спецификации MCP, Skills, Hooks и OAuth 2.1" src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/hero-dark.png" width="100%">
 </picture>
 
 <h1>mcpsheriff</h1>
 
-[English](README.md) · **Русский** · [简体中文](README.zh-CN.md)
+[English](https://github.com/normahubcc/mcpsheriff/blob/main/README.md) · **Русский** · [简体中文](https://github.com/normahubcc/mcpsheriff/blob/main/README.zh-CN.md)
 
 <p>
   <strong>Детерминированный Zero-LLM сканер безопасности и соответствия спецификации для MCP-серверов, конфигураций IDE, AI Skills и Hooks, OAuth 2.1 RFC 9728 эндпоинтов и SHA-256 lock-файлов против rug-pull атак.</strong>
   <br>
-  <sub>Open-source проект (MIT) от команды <a href="https://normahub.cc"><strong>Norma</strong></a> (<a href="https://github.com/normahubcc">@normahubcc</a>).</sub>
+  <sub>Open-source проект (MIT) от команды <a href="https://normahub.cc/?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff"><strong>Norma</strong></a> (<a href="https://github.com/normahubcc">@normahubcc</a>).</sub>
 </p>
 
 <p>
@@ -21,8 +21,8 @@
   <a href="https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/normahubcc/mcpsheriff/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
   <a href="https://securityscorecards.dev/viewer/?uri=github.com/normahubcc/mcpsheriff"><img src="https://img.shields.io/ossf-scorecard/github.com/normahubcc/mcpsheriff?style=for-the-badge&label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
   <a href="https://normahubcc.github.io/mcpsheriff/"><img src="https://img.shields.io/badge/Live_Audit_Hub-117_Servers-22C55E?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Audit Hub"></a>
-  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.2-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.3-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License"></a>
 </p>
 
 <p>
@@ -36,9 +36,8 @@
 
 </div>
 
-> [!NOTE]
 > **Используете AI-агента (Claude Code, Cursor, Codex, OpenCode, Windsurf)?**
-> Запустите `uvx mcpsheriff scan --json -`, чтобы получить структурированный JSON в `stdout` быстрее чем за `50ms` — без выполнения стороннего кода и без API-ключей. Также можно подключить `mcpsheriff mcp-serve` (изолированный по рабочей директории read-only MCP-сервер) или загрузить [skills/mcpsheriff/SKILL.md](skills/mcpsheriff/SKILL.md) и [CLAUDE.md](CLAUDE.md).
+> Запустите `uvx mcpsheriff scan --no-global --json -`, чтобы получить структурированный JSON в `stdout` (`~1–2 мс` движок, `~130 мс` тёплый запуск CLI) — без выполнения стороннего кода и без API-ключей. Также можно подключить `mcpsheriff mcp-serve` (изолированный по рабочей директории read-only MCP-сервер) или загрузить [skills/mcpsheriff/SKILL.md](https://github.com/normahubcc/mcpsheriff/blob/main/skills/mcpsheriff/SKILL.md) и [CLAUDE.md](https://github.com/normahubcc/mcpsheriff/blob/main/CLAUDE.md).
 
 ---
 
@@ -61,25 +60,25 @@
     <td width="33%" valign="top">
       <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/icon-http.svg" width="36" height="36" alt="HTTP and OAuth Conformance Risk">
       <h4>Ошибки протокола и HTTP/OAuth</h4>
-      Среди 80 полностью проверенных живых серверов <strong>51.2%</strong> провалили хотя бы одну строгую проверку, тогда как <strong>97.3%</strong> (36/37) корпоративных OAuth 2.1 серверов корректно отдали RFC 9728.
+      Среди 80 полностью проверенных живых серверов <strong>51.2%</strong> (`41/80`) провалили хотя бы одну строгую проверку, тогда как <strong>97.3%</strong> (`36/37` эндпоинтов; `33/34` уник. доменов) корпоративных OAuth 2.1 серверов корректно отдали RFC 9728.
     </td>
   </tr>
 </table>
 
 - **40 детерминированных правил** (+ диагностика парсинга `MCP-CFG-000`): протокол MCP (`2026-07-28` / `2025-11-25`), Streamable HTTP (`MCP-HTTP-001..006`), OAuth 2.1 RFC 9728 (`MCP-AUTH-001`), конфиги 7 IDE, AI Skills и Hooks, кастомные YAML-политики и опциональная проверка CVE через OSV.dev.
 - **Zero-LLM и 100% офлайн по умолчанию:** конфиги, ключи и промпты никогда не покидают машину; детерминированные коды возврата для CI (`0` — чисто, `1` — есть проблемы выше порога, `2` — ошибка запуска).
-- **Встроенный маппинг на OWASP MCP Top 10, MITRE ATLAS и CWE** во всех форматах: таблица в терминале, JSON, SARIF 2.1.0, JUnit XML и интерактивный однофайловый HTML-отчёт (`--html`).
+- **Встроенный маппинг на OWASP MCP Top 10, MITRE ATLAS и CWE** во всех security-форматах: таблица в терминале, JSON, SARIF 2.1.0, Markdown и интерактивный однофайловый HTML-отчёт (`--html`).
 - **Безопасный автофикс (`--fix --dry-run`):** заменяет открытые токены (`MCP-CFG-001`) на `${ENV_VAR}` и переводит удалённый `http://` (`MCP-CFG-003`) на `https://` с атомарными бэкапами `.mcpsheriff.bak` (`0600`) и маскированием секретов в diff.
-- **Встроенный MCP-сервер (`mcpsheriff mcp-serve`):** предоставляет 4 read-only инструмента аудита с изоляцией по workspace (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`); запуск подпроцессов и приватные IP отключены без явного opt-in.
+- **Встроенный MCP-сервер (`mcpsheriff mcp-serve`):** предоставляет 4 read-only инструмента аудита с изоляцией по workspace (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`); запуск подпроцессов, чтение глобальных конфигов и приватные IP отключены без явного opt-in.
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="Демо mcpsheriff v2.0.2: офлайн-сканирование, OWASP MCP Top 10, автофикс и проверка lock-файла" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="Демо mcpsheriff v2.0.3: офлайн-сканирование, OWASP MCP Top 10, автофикс и проверка lock-файла" width="96%">
 </div>
 
 <br>
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="Офлайн HTML-отчёт mcpsheriff v2.0.2 в светлой и тёмной темах" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="Офлайн HTML-отчёт mcpsheriff v2.0.3 в светлой и тёмной темах" width="96%">
 </div>
 
 ---
@@ -112,11 +111,11 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 | **uvx (без установки)** | `uvx mcpsheriff scan` |
 | **pipx / pip** | `pipx install mcpsheriff` или `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **Скрипт-установщик (`SHA256SUMS`)** | `curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh \| sh` |
-| **Бинарники + SLSA** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) в [GitHub Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.2) |
-| **Docker / GHCR** | `docker run --rm -v "$PWD:/work:ro" ghcr.io/normahubcc/mcpsheriff:2.0.2 scan --no-global /work` |
+| **Скрипт-установщик (`SHA256SUMS`)** | `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.3` |
+| **Бинарники + SLSA + SHA256SUMS** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) в [GitHub Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.3) |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (изолированный venv + SARIF + PR-комментарии) |
-| **Плагин Claude Code** | `/plugin marketplace add normahubcc/mcpsheriff` |
+| **Плагин Claude Code** | `/plugin marketplace add normahubcc/mcpsheriff` затем `/plugin install mcpsheriff@normahub-mcpsheriff` (нужен `uv`/`uvx`) |
 | **Режим MCP-сервера** | `mcpsheriff mcp-serve` (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`) |
 
 ---
@@ -125,7 +124,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 `mcpsheriff` дополняет облачные и LLM-ориентированные сканеры как быстрый, воспроизводимый air-gapped CI gate и живой аудитор MCP wire-протокола:
 
-| Возможность | **mcpsheriff v2.0.2** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
+| Возможность | **mcpsheriff v2.0.3** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Zero-LLM / офлайн по умолчанию** | **Да (100% офлайн)** | Статика + LLM (опц.) | Облачный API | LLM / VT (опц.) | Opus (опц.) |
 | **Живой MCP-протокол (`2026-07-28`)** | **Да (23 правила)** | Нет | Нет | Частично | Нет |
@@ -137,13 +136,14 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 | **Безопасный `--fix` с бэкапом `0600`** | **Да** | Нет | Нет | Нет | Частично |
 | **Политики и временный `--baseline`** | **Да** | Да (`--baseline`) | Нет | Нет | Нет |
 | **Встроенный MCP-сервер** | **Да (4 инструмента)** | Да (опц.) | Нет | Нет | Нет |
+| **CI-экспорты** | **SARIF · HTML · PR Bot** | JSON · SARIF · HTML | JSON | JSON · Таблица | Markdown |
 | **Лицензия** | **MIT** | Apache-2.0 | Apache-2.0 | Apache-2.0 | MIT |
 
 ---
 
 ## Аудит 117 живых MCP-серверов (2026)
 
-Мы прогнали `mcpsheriff v2.0.2` в строго пассивном режиме (`--timeout 15s`, с дедупликацией воркеров, без `--active-security`) по **117 реальным публичным MCP-серверам**: **80** серверов с завершённым handshake (`51` stdio + `29` Streamable HTTP без ключа) и **37** корпоративных OAuth 2.1 RFC 9728 эндпоинтов.
+Мы прогнали `mcpsheriff` в строго пассивном режиме (`--timeout 15s`, с дедупликацией доменов, без `--active-security`) по **117 реальным публичным MCP-серверам** (из `131` кандидата): **80** серверов с завершённым handshake (`51` stdio + `29` Streamable HTTP без ключа) и **37** корпоративных OAuth 2.1 RFC 9728 эндпоинтов (`34` уникальных домена).
 
 <div align="center">
   <picture>
@@ -155,16 +155,16 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 | Когорта | Проверено | Строгий проход | CI проход (`--fail-on high`) | Ключевой результат |
 | :--- | :---: | :---: | :---: | :--- |
-| **Полное соответствие (Все)** | `80` | `39` (`48.8%`) | `55` (`68.8%`) | Средний балл `89.3/100`; медианный ответ `tools/list` — `1.3 ms`. |
-| **Stdio серверы (npm + PyPI)** | `51` | `34` (`66.7%`) | `35` (`68.6%`) | Частые `high`-ошибки: `MCP-PROTO-003` (`17`), `MCP-PROTO-007` (`9`), `MCP-PROTO-004` (`5`), `MCP-PROTO-006` (`4`). |
-| **Публичный Streamable HTTP** | `29` | `5` (`17.2%`) | `20` (`69.0%`) | `MCP-HTTP-001`: `12` ок, **`0` crit/high** Origin-багов, `1` medium CORS-блок, `15` low (публичный CORS), `1` ошибка сети. |
-| **Enterprise OAuth 2.1 (`401`)** | `37` | `36` (`97.3%`) | `—` | `36/37` успешно проходят HTTPS + проверку `Origin` + RFC 9728 Protected Resource Metadata. |
+| **Полное соответствие (Все)** | `80` | `39` (`48.8%`) | `55` (`68.8%`) | Средний балл `89.3/100`; медиана `tools/list`: `0.5 ms` (stdio), `379.1 ms` (HTTP). |
+| **Stdio серверы (npm + PyPI)** | `51` | `34` (`66.7%`) | `35` (`68.6%`) | `high`-ошибки stdio: `MCP-PROTO-003` (`9`), `MCP-PROTO-007` (`4`), `MCP-PROTO-006` (`4`), `MCP-PROTO-004` (`3`). |
+| **Публичный Streamable HTTP** | `29` | `5` (`17.2%`) | `20` (`69.0%`) | `MCP-HTTP-001`: `12` ок, **`0` crit/high** Origin-багов, `1` medium CORS-блок, `15` low, `1` ошибка; `MCP-HTTP-002`: `8/29`; `MCP-PROTO-003`: `8/29`. |
+| **Enterprise OAuth 2.1 (`401`)** | `37` | `36` (`97.3%`) | `—` | `36/37` эндпоинтов (`33/34` уник. доменов) проходят HTTPS + `Origin` + RFC 9728. |
 
 - **Интерактивный хаб и лидерборд:** [normahubcc.github.io/mcpsheriff](https://normahubcc.github.io/mcpsheriff/)
 - **Веб-отчёт 2026:** [normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/](https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/)
-- **Whitepaper (PDF):** [docs/reports/state-of-mcp-security-2026.pdf](docs/reports/state-of-mcp-security-2026.pdf)
-- **Оценка ложных срабатываний (`evals/`):** [docs/FALSE_POSITIVE_AUDIT.md](docs/FALSE_POSITIVE_AUDIT.md) (`20/20`, `0.0%` FPR)
-- **Сырой датасет:** [benchmarks/ecosystem-audit-2026/](benchmarks/ecosystem-audit-2026/)
+- **Whitepaper (PDF):** [docs/reports/state-of-mcp-security-2026.pdf](https://github.com/normahubcc/mcpsheriff/blob/main/docs/reports/state-of-mcp-security-2026.pdf)
+- **Оценка ложных срабатываний (`evals/`):** [docs/FALSE_POSITIVE_AUDIT.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md) (`20/20`, `0.0%` FPR)
+- **Сырой датасет:** [benchmarks/ecosystem-audit-2026/](https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026)
 
 ---
 
@@ -177,22 +177,22 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.2", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.3", "mcp-serve"]
     }
   }
 }
 ```
 
-Для CI/CD используйте готовый GitHub Action (`normahubcc/mcpsheriff@v2`) с выгрузкой SARIF в GitHub Code Scanning и PR-ботом, а также каталог всех 40 правил в [docs/rules.md](docs/rules.md) и [normahubcc.github.io/mcpsheriff/rules/](https://normahubcc.github.io/mcpsheriff/rules/).
+Для CI/CD используйте готовый GitHub Action (`normahubcc/mcpsheriff@v2`) с выгрузкой SARIF в GitHub Code Scanning и PR-ботом, а также каталог всех 40 правил в [docs/rules.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md) и [normahubcc.github.io/mcpsheriff/rules/](https://normahubcc.github.io/mcpsheriff/rules/).
 
 ---
 
 ## Экосистема Norma
 
-`mcpsheriff` развивается командой [**Norma**](https://normahub.cc) как открытый MIT-стандарт для безопасной работы с AI-агентами и MCP-инфраструктурой.
+`mcpsheriff` развивается командой [**Norma**](https://normahub.cc/?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff) как открытый MIT-стандарт для безопасной работы с AI-агентами и MCP-инфраструктурой.
 
-- **[Norma — единый AI API-шлюз](https://normahub.cc)** — один API-ключ и унифицированный биллинг для Claude, GPT, Gemini и десятков других моделей.
-- **[Документация Norma](https://normahub.cc/docs)** и **[каталог моделей](https://normahub.cc/models)** — быстрый старт для OpenAI-совместимых SDK, MCP и агентных фреймворков.
+- **[Norma — единый AI API-шлюз](https://normahub.cc/?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff)** — один API-ключ и унифицированный биллинг для Claude, GPT, Gemini и десятков других моделей.
+- **[Документация Norma](https://normahub.cc/docs?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff)** и **[каталог моделей](https://normahub.cc/models?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff)** — быстрый старт для OpenAI-совместимых SDK, MCP и агентных фреймворков.
 - **[`@normahub/mcp-server`](https://github.com/normahubcc/mcp-server-normahub)** — официальный MCP-сервер Norma (мульти-модельный чат, сравнение ответов, оценка стоимости и генерация изображений).
 - **[Norma VS Code Extension](https://github.com/normahubcc/normahub-vscode-extension)** — интеграция моделей Norma и контроля затрат прямо в редакторе.
 
@@ -200,5 +200,5 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 <div align="center">
   <br>
-  <sub>Поддерживается командой <a href="https://normahub.cc">Norma</a> (<a href="https://github.com/normahubcc">@normahubcc</a>) · Лицензия <a href="LICENSE">MIT</a></sub>
+  <sub>Поддерживается командой <a href="https://normahub.cc/?utm_source=github&utm_medium=readme_ru&utm_campaign=mcpsheriff">Norma</a> (<a href="https://github.com/normahubcc">@normahubcc</a>) · Лицензия <a href="https://github.com/normahubcc/mcpsheriff/blob/main/LICENSE">MIT</a></sub>
 </div>

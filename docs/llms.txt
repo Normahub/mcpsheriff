@@ -1,4 +1,4 @@
-# mcpsheriff v2.0.2
+# mcpsheriff v2.0.3
 
 > Deterministic, offline zero-LLM security & conformance auditor for Model Context
 > Protocol (MCP) servers, IDE configs, AI agent skills & hooks, OAuth 2.1 RFC 9728
@@ -7,12 +7,12 @@
 ## Quick Install & Run
 
 - Zero-install scan: `uvx mcpsheriff scan --compliance owasp-mcp`
-- Machine JSON on stdout: `uvx mcpsheriff scan --json -`
+- Machine JSON on stdout: `uvx mcpsheriff scan --no-global --json -`
 - Live stdio server audit: `uvx mcpsheriff run -- python server.py`
 - Passive HTTP/OAuth audit: `uvx mcpsheriff run --http https://mcp.example.com/mcp`
 - Lock/verify anti-rug-pull: `uvx mcpsheriff lock` / `uvx mcpsheriff verify`
 - Homebrew: `brew install normahubcc/tap/mcpsheriff`
-- Container: `docker run --rm ghcr.io/normahubcc/mcpsheriff:2.0.2 scan`
+- Container: `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace`
 
 ## Read-Only Built-In MCP Server (`mcpsheriff mcp-serve`)
 
@@ -24,20 +24,21 @@ Workspace-jailed by default (`--allow-exec` and `--allow-private-http` are opt-i
 
 ## Empirical 2026 Ecosystem Benchmark
 
-- Dataset date: `2026-12-06T15:23:03Z` (`mcpsheriff v2.0.2`, passive checks)
-- Total live servers audited: `117` (`80` full handshake: `51` stdio + `29` deduplicated HTTP; plus `37` OAuth 401)
+- Dataset date: `2026-12-06T15:23:03Z` (`131` candidates, `117` live audited)
+- Breakdown: `80` full handshake (`51` stdio + `29` deduplicated HTTP) + `37` OAuth 401 endpoints (`34` unique domains)
 - Cohort 1 strict pass rate: `39/80 (48.8%)`
 - Cohort 1 CI pass rate (`--fail-on high`): `55/80 (68.8%)`
 - Streamable HTTP strict / CI pass: `5/29 (17.2%)` strict / `20/29 (69.0%)` CI pass
-- `MCP-HTTP-001` severity split across `29` HTTP servers: `0` critical/high, `1` medium Fetch-blocked CORS, `15` low public stateless CORS advisories, `1` transport error
-- Enterprise OAuth 2.1 RFC 9728 ready: `36/37 (97.3%)`
+- `MCP-HTTP-001` split across `29` HTTP servers: `12` strict pass, `0` critical/high, `1` medium Fetch-blocked CORS, `15` low public CORS advisories, `1` POST error
+- Split median `tools/list` latency: `0.5 ms` (stdio) vs `379.1 ms` (HTTP, p95 `1318.5 ms`)
+- Enterprise OAuth 2.1 RFC 9728 ready: `36/37 (97.3%)` endpoints / `33/34 (97.1%)` unique domains
 - CI eval precision (`evals/run_evals.py`): `100.0%` precision, `100.0%` recall, `0.0%` FPR across `20` fixtures
 
 ## Canonical Pages
 
 - Interactive Hub: https://normahubcc.github.io/mcpsheriff/
-- 2026 Empirical Benchmark Report: https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/
+- 2026 Empirical Research Report: https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/
 - 40 Rules & OWASP MCP Top 10 Catalog: https://normahubcc.github.io/mcpsheriff/rules/
 - 2026 PDF Whitepaper: https://normahubcc.github.io/mcpsheriff/reports/state-of-mcp-security-2026.pdf
-- JSON Dataset: https://normahubcc.github.io/mcpsheriff/data.json
+- Raw Dataset JSON: https://normahubcc.github.io/mcpsheriff/data.json
 - GitHub Repository: https://github.com/normahubcc/mcpsheriff

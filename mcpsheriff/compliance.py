@@ -27,75 +27,75 @@ OWASP_MCP_CONTROLS: dict[str, str] = {
 }
 
 RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
-    # Wire Protocol & Determinism (conformance rules — no fabricated MITRE ATLAS techniques)
+    # Wire Protocol & Determinism (conformance rules — no fabricated OWASP/ATLAS mappings)
     "MCP-PROTO-001": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-754",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-754",)
     ),
     "MCP-PROTO-002": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-PROTO-003": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-755",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-755",)
     ),
     "MCP-PROTO-004": ComplianceMapping(
-        owasp_mcp=("MCP08", "MCP10"), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=("MCP10",), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-PROTO-005": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-PROTO-006": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-116",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-116",)
     ),
     "MCP-PROTO-007": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-755",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-755",)
     ),
     "MCP-PROTO-008": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-400",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-400",)
     ),
     "MCP-PROTO-009": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-345",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-345",)
     ),
     # JSON Schema & Annotations
     "MCP-SCHEMA-001": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-SCHEMA-002": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-SCHEMA-003": ComplianceMapping(
-        owasp_mcp=("MCP02", "MCP03"), mitre_atlas=("AML.T0054",), cwe=("CWE-862",)
+        owasp_mcp=("MCP02", "MCP03"), mitre_atlas=(), cwe=("CWE-862",)
     ),
     # Streamable HTTP & OAuth 2.1
     "MCP-HTTP-001": ComplianceMapping(
-        owasp_mcp=("MCP07",), mitre_atlas=("AML.T0040",), cwe=("CWE-346", "CWE-942")
+        owasp_mcp=("MCP07",), mitre_atlas=(), cwe=("CWE-346", "CWE-942")
     ),
     "MCP-HTTP-002": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-757",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-757",)
     ),
     "MCP-HTTP-003": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-754",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-754",)
     ),
     "MCP-HTTP-004": ComplianceMapping(
-        owasp_mcp=("MCP07",), mitre_atlas=("AML.T0040",), cwe=("CWE-384",)
+        owasp_mcp=("MCP07",), mitre_atlas=(), cwe=("CWE-384",)
     ),
     "MCP-HTTP-005": ComplianceMapping(
-        owasp_mcp=("MCP01", "MCP07"), mitre_atlas=("AML.T0024",), cwe=("CWE-319",)
+        owasp_mcp=("MCP01", "MCP07"), mitre_atlas=(), cwe=("CWE-319",)
     ),
     "MCP-HTTP-006": ComplianceMapping(
-        owasp_mcp=("MCP07",), mitre_atlas=("AML.T0040",), cwe=("CWE-350",)
+        owasp_mcp=("MCP07",), mitre_atlas=(), cwe=("CWE-350",)
     ),
     "MCP-AUTH-001": ComplianceMapping(
-        owasp_mcp=("MCP07",), mitre_atlas=("AML.T0040",), cwe=("CWE-287",)
+        owasp_mcp=("MCP07",), mitre_atlas=(), cwe=("CWE-287",)
     ),
     # Runtime Security & Drift
     "MCP-SEC-001": ComplianceMapping(
         owasp_mcp=("MCP03", "MCP06"), mitre_atlas=("AML.T0051",), cwe=("CWE-74",)
     ),
     "MCP-SEC-002": ComplianceMapping(
-        owasp_mcp=("MCP01",), mitre_atlas=("AML.T0024",), cwe=("CWE-200", "CWE-798")
+        owasp_mcp=("MCP01",), mitre_atlas=(), cwe=("CWE-200", "CWE-798")
     ),
     "MCP-SEC-003": ComplianceMapping(
-        owasp_mcp=("MCP05", "MCP10"), mitre_atlas=("AML.T0048",), cwe=("CWE-22",)
+        owasp_mcp=("MCP05", "MCP10"), mitre_atlas=(), cwe=("CWE-22",)
     ),
     "MCP-SEC-004": ComplianceMapping(
         owasp_mcp=("MCP03", "MCP09"), mitre_atlas=("AML.T0051",), cwe=("CWE-706",)
@@ -105,19 +105,19 @@ RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
     ),
     # Local IDE / Agent Config Audit
     "MCP-CFG-000": ComplianceMapping(
-        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+        owasp_mcp=(), mitre_atlas=(), cwe=("CWE-20",)
     ),
     "MCP-CFG-001": ComplianceMapping(
-        owasp_mcp=("MCP01",), mitre_atlas=("AML.T0024",), cwe=("CWE-798",)
+        owasp_mcp=("MCP01",), mitre_atlas=(), cwe=("CWE-798",)
     ),
     "MCP-CFG-002": ComplianceMapping(
         owasp_mcp=("MCP04",), mitre_atlas=("AML.T0010",), cwe=("CWE-829",)
     ),
     "MCP-CFG-003": ComplianceMapping(
-        owasp_mcp=("MCP01", "MCP07"), mitre_atlas=("AML.T0024",), cwe=("CWE-319",)
+        owasp_mcp=("MCP01", "MCP07"), mitre_atlas=(), cwe=("CWE-319",)
     ),
     "MCP-CFG-004": ComplianceMapping(
-        owasp_mcp=("MCP02", "MCP05"), mitre_atlas=("AML.T0048",), cwe=("CWE-78", "CWE-732")
+        owasp_mcp=("MCP02", "MCP05"), mitre_atlas=(), cwe=("CWE-78", "CWE-732")
     ),
     "MCP-CFG-005": ComplianceMapping(
         owasp_mcp=("MCP09",), mitre_atlas=("AML.T0051",), cwe=("CWE-694",)
@@ -127,13 +127,13 @@ RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
         owasp_mcp=("MCP06", "MCP10"), mitre_atlas=("AML.T0051",), cwe=("CWE-74",)
     ),
     "MCP-SKILL-002": ComplianceMapping(
-        owasp_mcp=("MCP05",), mitre_atlas=("AML.T0048",), cwe=("CWE-78", "CWE-829")
+        owasp_mcp=("MCP05",), mitre_atlas=(), cwe=("CWE-78", "CWE-829")
     ),
     "MCP-SKILL-003": ComplianceMapping(
-        owasp_mcp=("MCP01", "MCP10"), mitre_atlas=("AML.T0024",), cwe=("CWE-200",)
+        owasp_mcp=("MCP01", "MCP10"), mitre_atlas=(), cwe=("CWE-200",)
     ),
     "MCP-SKILL-004": ComplianceMapping(
-        owasp_mcp=("MCP01",), mitre_atlas=("AML.T0024",), cwe=("CWE-798",)
+        owasp_mcp=("MCP01",), mitre_atlas=(), cwe=("CWE-798",)
     ),
     "MCP-SKILL-005": ComplianceMapping(
         owasp_mcp=("MCP04", "MCP06"), mitre_atlas=("AML.T0051",), cwe=("CWE-506",)
@@ -143,10 +143,10 @@ RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
     ),
     # IDE Hooks & Agent Permissions (v2.0)
     "MCP-HOOK-001": ComplianceMapping(
-        owasp_mcp=("MCP05",), mitre_atlas=("AML.T0048",), cwe=("CWE-78",)
+        owasp_mcp=("MCP05",), mitre_atlas=(), cwe=("CWE-78",)
     ),
     "MCP-HOOK-002": ComplianceMapping(
-        owasp_mcp=("MCP02",), mitre_atlas=("AML.T0054",), cwe=("CWE-250", "CWE-862")
+        owasp_mcp=("MCP02",), mitre_atlas=(), cwe=("CWE-250", "CWE-862")
     ),
     "MCP-HOOK-003": ComplianceMapping(
         owasp_mcp=("MCP04", "MCP05"), mitre_atlas=("AML.T0010",), cwe=("CWE-426",)
@@ -156,12 +156,12 @@ RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
         owasp_mcp=("MCP04",), mitre_atlas=("AML.T0010",), cwe=("CWE-1395",)
     ),
     "MCP-POLICY-001": ComplianceMapping(
-        owasp_mcp=("MCP02", "MCP08"), mitre_atlas=("AML.T0054",), cwe=("CWE-863",)
+        owasp_mcp=("MCP02", "MCP08"), mitre_atlas=(), cwe=("CWE-863",)
     ),
 }
 
 DEFAULT_COMPLIANCE = ComplianceMapping(
-    owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-693",)
+    owasp_mcp=(), mitre_atlas=(), cwe=("CWE-693",)
 )
 
 
@@ -221,7 +221,7 @@ def build_owasp_matrix(
         checked = sorted(checked_by_control[code])
         if fails:
             status = "FAIL"
-        elif checked_rule_ids is None or checked:
+        elif checked_rule_ids is not None and checked:
             status = "PASS"
         else:
             status = "NOT_EVALUATED"

@@ -69,7 +69,7 @@ def _is_plaintext_secret(key: str, value: str) -> bool:
         return False
     if SecretRedactor().detect_secret_leaks(v, include_bearer=False):
         return True
-    if _SENSITIVE_KEY_RE.search(key):
+    if _SENSITIVE_KEY_RE.search(key) and len(v) >= 12:
         return not v.startswith(("http://", "https://", "/", "./"))
     return False
 
@@ -87,14 +87,18 @@ def _fix_server_dict(
     entry: dict[str, Any],
     config_path: str,
     actions: list[FixAction],
+    replaced_secrets: list[str],
 ) -> bool:
     changed = False
 
-    # 1. MCP-CFG-001: Replace plaintext credentials in env with ${VAR}
-    env = entry.get("env")
-    if isinstance(env, dict):
+    # 1. MCP-CFG-001: Replace plaintext credentials in env / OpenCode environment with ${VAR}
+    for env_key_name in ("env", "environment"):
+        env = entry.get(env_key_name)
+        if not isinstance(env, dict):
+            continue
         for key, raw_val in list(env.items()):
             if isinstance(raw_val, str) and _is_plaintext_secret(str(key), raw_val):
+                replaced_secrets.append(raw_val.strip())
                 placeholder = f"${{{_env_var_name(server_name, str(key))}}}"
                 env[key] = placeholder
                 changed = True
@@ -109,9 +113,11 @@ def _fix_server_dict(
                     )
                 )
 
-    # 2. MCP-CFG-001: Replace plaintext Bearer/API keys in HTTP headers
-    headers = entry.get("headers")
-    if isinstance(headers, dict):
+    # 2. MCP-CFG-001: Replace plaintext Bearer/API keys in HTTP headers / http_headers
+    for hdr_key_name in ("headers", "http_headers"):
+        headers = entry.get(hdr_key_name)
+        if not isinstance(headers, dict):
+            continue
         for hkey, raw_val in list(headers.items()):
             if not isinstance(raw_val, str):
                 continue
@@ -121,6 +127,7 @@ def _fix_server_dict(
                 if scheme_m:
                     scheme_word, tok = scheme_m.group(1), scheme_m.group(2).strip()
                     if tok and not is_placeholder_secret(tok):
+                        replaced_secrets.extend((hval, tok))
                         var = _env_var_name(server_name, f"{server_name}_AUTH_TOKEN")
                         headers[hkey] = f"{scheme_word} ${{{var}}}"
                         changed = True
@@ -136,7 +143,8 @@ def _fix_server_dict(
                             )
                         )
                     continue
-            elif _is_plaintext_secret(str(hkey), hval):
+            if _is_plaintext_secret(str(hkey), hval):
+                replaced_secrets.append(hval)
                 var = _env_var_name(server_name, str(hkey))
                 headers[hkey] = f"${{{var}}}"
                 changed = True
@@ -160,9 +168,10 @@ def _fix_server_dict(
             and parsed.hostname
             and not is_loopback_host(parsed.hostname)
         ):
-            upgraded = urlunsplit(
-                ("https", parsed.netloc, parsed.path, parsed.query, parsed.fragment)
-            )
+            netloc = parsed.netloc
+            if netloc.lower().endswith(":80"):
+                netloc = netloc[:-3]
+            upgraded = urlunsplit(("https", netloc, parsed.path, parsed.query, parsed.fragment))
             entry[url_key] = upgraded
             changed = True
             actions.append(
@@ -204,6 +213,7 @@ def apply_config_fixes(
             continue
 
         file_changed = False
+        replaced_secrets: list[str] = []
         for container_key in ("mcpServers", "servers", "mcp"):
             container = data.get(container_key)
             if isinstance(container, dict):
@@ -217,7 +227,30 @@ def apply_config_fixes(
                     continue
                 for srv_name, srv_cfg in target_map.items():
                     if isinstance(srv_cfg, dict) and _fix_server_dict(
-                        str(srv_name), srv_cfg, str(path), report.actions
+                        str(srv_name),
+                        srv_cfg,
+                        str(path),
+                        report.actions,
+                        replaced_secrets,
+                    ):
+                        file_changed = True
+
+        # Claude Code (~/.claude.json) nests per-project mcpServers under projects[<dir>]
+        projects = data.get("projects")
+        if isinstance(projects, dict):
+            for proj_obj in projects.values():
+                if not isinstance(proj_obj, dict):
+                    continue
+                proj_srvs = proj_obj.get("mcpServers")
+                if not isinstance(proj_srvs, dict):
+                    continue
+                for srv_name, srv_cfg in proj_srvs.items():
+                    if isinstance(srv_cfg, dict) and _fix_server_dict(
+                        str(srv_name),
+                        srv_cfg,
+                        str(path),
+                        report.actions,
+                        replaced_secrets,
                     ):
                         file_changed = True
 
@@ -235,7 +268,7 @@ def apply_config_fixes(
             )
         )
         # Redact removed secret values in diff output so plaintext secrets never print to stdout
-        redactor = SecretRedactor([])
+        redactor = SecretRedactor(replaced_secrets)
         safe_diff_lines: list[str] = []
         for line in diff_lines:
             is_removed = line.startswith("-") and not line.startswith("---")
@@ -251,17 +284,38 @@ def apply_config_fixes(
 
         if not dry_run:
             backup_path = path.with_name(f"{path.name}.mcpsheriff.bak")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(backup_path, flags, 0o600)
             try:
-                fd = os.open(
-                    backup_path,
-                    os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-                    0o600,
-                )
+                if hasattr(os, "fchmod"):
+                    os.fchmod(fd, 0o600)
                 with os.fdopen(fd, "w", encoding="utf-8") as fh:
                     fh.write(original_text)
-            except OSError:
-                backup_path.write_text(original_text, encoding="utf-8")
-            path.write_text(new_text, encoding="utf-8")
+            except Exception:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise
+            # Atomic write for target file in same directory
+            tmp_target = path.with_name(f".{path.name}.mcpsheriff.tmp.{os.getpid()}")
+            t_fd = os.open(tmp_target, flags, 0o600)
+            try:
+                try:
+                    orig_mode = path.stat().st_mode & 0o777
+                    if hasattr(os, "fchmod"):
+                        os.fchmod(t_fd, orig_mode)
+                except OSError:
+                    pass
+                with os.fdopen(t_fd, "w", encoding="utf-8") as tfh:
+                    tfh.write(new_text)
+                os.replace(tmp_target, path)
+            except Exception:
+                try:
+                    tmp_target.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
             report.backups.append(str(backup_path))
 
     return report

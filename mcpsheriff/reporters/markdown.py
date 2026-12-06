@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from mcpsheriff.models import RunReport
 from mcpsheriff.security.sanitize import SecretRedactor, escape_markdown, markdown_code_span
 
 
-def render_markdown(report: RunReport, redactor: SecretRedactor) -> str:
+def render_markdown(
+    report: RunReport,
+    redactor: SecretRedactor,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] | None = None,
+) -> str:
     s = report.summary
     target = markdown_code_span(redactor.redact(report.target))
     transport = markdown_code_span(report.transport)
     proto = markdown_code_span(redactor.redact(report.protocol_version or "n/a"))
-    verdict = "FAIL" if (s["failed"] > 0 or s["errors"] > 0) else "PASS"
+    if fail_on is None:
+        verdict = "FAIL" if (s["failed"] > 0 or s["errors"] > 0) else "PASS"
+    else:
+        verdict = "FAIL" if report.should_fail(fail_on) else "PASS"
     lines = [
         "### mcpsheriff — MCP Conformance Report",
         "",
@@ -38,6 +47,12 @@ def render_markdown(report: RunReport, redactor: SecretRedactor) -> str:
     return "\n".join(lines)
 
 
-def write_markdown(path: Path, report: RunReport, redactor: SecretRedactor) -> None:
+def write_markdown(
+    path: Path,
+    report: RunReport,
+    redactor: SecretRedactor,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_markdown(report, redactor), encoding="utf-8")
+    path.write_text(render_markdown(report, redactor, fail_on=fail_on), encoding="utf-8")

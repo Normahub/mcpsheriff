@@ -445,7 +445,29 @@ async def check_resources_list(ctx: RunContext) -> CheckResult:
     templates: list[dict[str, Any]] = []
     try:
         raw_templates = await _paginate_list(ctx, "resources/templates/list", "resourceTemplates")
-        templates = [item for item in raw_templates if isinstance(item, dict)]
+        seen_tpl_uris: set[str] = set()
+        seen_tpl_names: set[str] = set()
+        for tidx, item in enumerate(raw_templates):
+            if not isinstance(item, dict):
+                errors.append(f"resourceTemplates[{tidx}] must be an object")
+                continue
+            uri_tpl = item.get("uriTemplate")
+            tpl_name = item.get("name")
+            if not isinstance(uri_tpl, str) or not uri_tpl.strip():
+                errors.append(f"resourceTemplates[{tidx}] missing non-empty uriTemplate")
+                continue
+            if uri_tpl in seen_tpl_uris:
+                errors.append(f"duplicate resourceTemplate uriTemplate {uri_tpl!r}")
+                continue
+            seen_tpl_uris.add(uri_tpl)
+            if not isinstance(tpl_name, str) or not tpl_name.strip():
+                errors.append(f"resourceTemplate {uri_tpl!r} missing non-empty name")
+            elif tpl_name in seen_tpl_names:
+                errors.append(f"duplicate resourceTemplate name {tpl_name!r}")
+                continue
+            else:
+                seen_tpl_names.add(tpl_name)
+            templates.append(item)
     except RpcError as exc:
         if exc.code != -32601:
             errors.append(

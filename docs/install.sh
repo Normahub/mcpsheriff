@@ -1,10 +1,13 @@
 #!/usr/bin/env sh
-# mcpsheriff release installer (SHA-256 verified standalone binary with uv/pipx fallback)
-# Usage: curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh | sh
-#        curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh | sh -s -- --version 2.0.2
+# mcpsheriff release installer (SHA-256 verified standalone binary or uv/pipx)
+# Recommended install (download, inspect, then execute):
+#   curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh
+#   less install.sh
+#   sh install.sh
+#   sh install.sh --version 2.0.3
 set -eu
 
-DEFAULT_VERSION="2.0.2"
+DEFAULT_VERSION="2.0.3"
 VERSION=""
 METHOD="auto"
 INSTALL_DIR="${MCPSHERIFF_INSTALL_DIR:-$HOME/.local/bin}"
@@ -40,12 +43,14 @@ while [ "$#" -gt 0 ]; do
 mcpsheriff installer
 
 Usage:
-  curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh | sh
-  curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh | sh -s -- --version 2.0.2
+  curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh
+  less install.sh
+  sh install.sh
+  sh install.sh --version 2.0.3
 
 Options:
-  --version <ver>   Install a specific release version (default: 2.0.2)
-  --method <mode>   auto (binary + SHA256SUMS, else uv/pipx) or python
+  --version <ver>   Install a specific release version (default: 2.0.3)
+  --method <mode>   auto (binary + SHA256SUMS, else uv/pipx for unsupported OS) or python
   --dir <path>      Destination directory for standalone binary (default: ~/.local/bin)
 EOF
       exit 0
@@ -67,12 +72,9 @@ case "$TARGET_VER" in
 esac
 
 install_python_pkg() {
-  pkg="mcpsheriff"
-  if [ -n "$VERSION" ]; then
-    pkg="mcpsheriff==${TARGET_VER}"
-  fi
+  pkg="mcpsheriff==${TARGET_VER}"
   if command -v uv >/dev/null 2>&1; then
-    uv tool install --upgrade "$pkg"
+    uv tool install --force "$pkg"
     printf 'Installed %s via uv tool. Run: mcpsheriff scan\n' "$pkg"
     exit 0
   fi
@@ -81,7 +83,7 @@ install_python_pkg() {
     printf 'Installed %s via pipx. Run: mcpsheriff scan\n' "$pkg"
     exit 0
   fi
-  printf 'error: binary unavailable for this platform and neither uv nor pipx is installed.\n' >&2
+  printf 'error: standalone binary unavailable for this platform and neither uv nor pipx is installed.\n' >&2
   printf 'Install uv first (https://docs.astral.sh/uv/getting-started/installation/) or use Homebrew/Docker.\n' >&2
   exit 1
 }
@@ -107,37 +109,47 @@ case "${OS}/${ARCH}" in
     ASSET="mcpsheriff-macos-arm64"
     ;;
   *)
-    printf 'No standalone binary for %s/%s; falling back to uv/pipx...\n' "$OS" "$ARCH"
+    printf 'No standalone binary for %s/%s; using pinned uv/pipx package...\n' "$OS" "$ARCH"
     install_python_pkg
     ;;
 esac
 
 if ! command -v curl >/dev/null 2>&1; then
-  printf 'curl not found; falling back to uv/pipx...\n'
-  install_python_pkg
+  printf 'error: curl is required to download release artifacts and SHA256SUMS (or pass --method python).\n' >&2
+  exit 1
 fi
 
 BASE_URL="https://github.com/normahubcc/mcpsheriff/releases/download/v${TARGET_VER}"
-TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR"' EXIT INT TERM
+WORK_DIR="$(mktemp -d)"
+STAGE_BIN=""
+cleanup() {
+  rm -rf "$WORK_DIR"
+  if [ -n "$STAGE_BIN" ]; then
+    rm -f "$STAGE_BIN"
+  fi
+}
+trap cleanup EXIT INT TERM
 
 printf 'Downloading %s v%s and verifying SHA256SUMS...\n' "$ASSET" "$TARGET_VER"
-if ! curl -fsSL --retry 3 "${BASE_URL}/${ASSET}" -o "${TMPDIR}/${ASSET}" \
-   || ! curl -fsSL --retry 3 "${BASE_URL}/SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"; then
-  printf 'Release asset download failed; falling back to uv/pipx...\n' >&2
-  install_python_pkg
+if ! curl -fsSL --retry 3 "${BASE_URL}/${ASSET}" -o "${WORK_DIR}/${ASSET}"; then
+  printf 'error: failed to download release binary %s v%s (fail closed; pass --method python for uv/pipx).\n' "$ASSET" "$TARGET_VER" >&2
+  exit 1
+fi
+if ! curl -fsSL --retry 3 "${BASE_URL}/SHA256SUMS" -o "${WORK_DIR}/SHA256SUMS"; then
+  printf 'error: failed to download SHA256SUMS for v%s (fail closed — refusing unverified binary).\n' "$TARGET_VER" >&2
+  exit 1
 fi
 
-EXPECTED_HASH="$(awk -v f="$ASSET" '$2 == f { print $1 }' "${TMPDIR}/SHA256SUMS")"
+EXPECTED_HASH="$(awk -v f="$ASSET" '$2 == f { print $1 }' "${WORK_DIR}/SHA256SUMS")"
 if [ -z "$EXPECTED_HASH" ]; then
   printf 'error: %s missing from SHA256SUMS\n' "$ASSET" >&2
   exit 1
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-  ACTUAL_HASH="$(sha256sum "${TMPDIR}/${ASSET}" | awk '{ print $1 }')"
+  ACTUAL_HASH="$(sha256sum "${WORK_DIR}/${ASSET}" | awk '{ print $1 }')"
 elif command -v shasum >/dev/null 2>&1; then
-  ACTUAL_HASH="$(shasum -a 256 "${TMPDIR}/${ASSET}" | awk '{ print $1 }')"
+  ACTUAL_HASH="$(shasum -a 256 "${WORK_DIR}/${ASSET}" | awk '{ print $1 }')"
 else
   printf 'error: neither sha256sum nor shasum found to verify release checksum\n' >&2
   exit 1
@@ -150,8 +162,12 @@ if [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
 fi
 
 mkdir -p "$INSTALL_DIR"
-chmod 0755 "${TMPDIR}/${ASSET}"
-mv -f "${TMPDIR}/${ASSET}" "${INSTALL_DIR}/mcpsheriff"
+STAGE_BIN="${INSTALL_DIR}/.mcpsheriff.tmp.$$"
+cp "${WORK_DIR}/${ASSET}" "$STAGE_BIN"
+chmod 0755 "$STAGE_BIN"
+mv -f "$STAGE_BIN" "${INSTALL_DIR}/mcpsheriff"
+STAGE_BIN=""
+
 printf 'Verified SHA-256 (%s) and installed mcpsheriff v%s to %s/mcpsheriff\n' \
   "$EXPECTED_HASH" "$TARGET_VER" "$INSTALL_DIR"
 case ":${PATH}:" in

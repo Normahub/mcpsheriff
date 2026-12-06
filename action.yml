@@ -141,7 +141,7 @@ runs:
         FOUND_PY=""
         for cand in python3 python; do
           if command -v "$cand" >/dev/null 2>&1; then
-            REAL_PY="$("$cand" -c 'import sys, venv; assert sys.version_info >= (3, 10); print(sys.executable)' 2>/dev/null || true)"
+            REAL_PY="$("$cand" -c 'import ensurepip, sys, venv; assert sys.version_info >= (3, 10); print(sys.executable)' 2>/dev/null || true)"
             if [ -n "$REAL_PY" ]; then
               FOUND_PY="$REAL_PY"
               break
@@ -165,8 +165,10 @@ runs:
     - name: Install mcpsheriff
       id: install
       shell: bash
+      env:
+        SYS_PY_ENV: ${{ steps.pycheck.outputs.py }}
       run: |
-        SYS_PY="${{ steps.pycheck.outputs.py }}"
+        SYS_PY="$SYS_PY_ENV"
         if [ -z "$SYS_PY" ]; then
           SYS_PY="$(command -v python3 || command -v python)"
         fi
@@ -427,7 +429,12 @@ runs:
         verdict = os.environ.get("VERDICT", "UNKNOWN")
         score = os.environ.get("SCORE", "?")
         grade = os.environ.get("GRADE", "?")
-        badge_icon = "✅" if verdict == "PASS" else "❌"
+        if verdict == "PASS":
+            badge_icon = "✅"
+        elif verdict == "NO TARGETS":
+            badge_icon = "ℹ️"
+        else:
+            badge_icon = "❌"
         raw_md = summary_file.read_text(encoding="utf-8", errors="replace") if summary_file.is_file() else ""
         if len(raw_md) > 58000:
             raw_md = raw_md[:58000] + "\n\n*(truncated — see workflow artifact for complete report)*\n"
@@ -455,13 +462,26 @@ runs:
                 return json.loads(resp.read().decode("utf-8"))
 
         try:
-            comments = _req(f"{api_base}/repos/{repo}/issues/{pr_num}/comments?per_page=100")
             existing_id = None
-            if isinstance(comments, list):
+            for page in range(1, 11):
+                comments = _req(
+                    f"{api_base}/repos/{repo}/issues/{pr_num}/comments?per_page=100&page={page}"
+                )
+                if not isinstance(comments, list) or not comments:
+                    break
                 for item in comments:
-                    if isinstance(item, dict) and marker in str(item.get("body", "")):
+                    if not isinstance(item, dict):
+                        continue
+                    author = item.get("user") if isinstance(item.get("user"), dict) else {}
+                    is_bot = (
+                        author.get("type") == "Bot"
+                        or author.get("login") == "github-actions[bot]"
+                    )
+                    if is_bot and marker in str(item.get("body", "")):
                         existing_id = item.get("id")
                         break
+                if existing_id is not None or len(comments) < 100:
+                    break
             if existing_id is not None:
                 _req(f"{api_base}/repos/{repo}/issues/comments/{existing_id}", method="PATCH", payload={"body": body})
             else:
@@ -471,7 +491,11 @@ runs:
         PY
 
     - name: Upload SARIF to GitHub Code Scanning
-      if: always() && inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != ''
-      uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+      if: >-
+        always() &&
+        inputs.upload-sarif == 'true' &&
+        hashFiles(inputs.sarif-file) != '' &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
       with:
         sarif_file: ${{ inputs.sarif-file }}

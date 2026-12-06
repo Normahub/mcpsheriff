@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import os
 import sys
 from collections.abc import Sequence
@@ -426,8 +427,8 @@ def _print_checks() -> int:
     reset = "\x1b[0m"
     dim = "\x1b[2m"
 
-    header = f"{'RULE ID':<15} {'NAME':<24} {'CAT':<12} {'SEV':<9} {'OWASP':<12} TITLE"
-    divider = "─" * 105 if (use_color and use_unicode) else "-" * 105
+    header = f"{'RULE ID':<15} {'NAME':<26} {'CAT':<12} {'SEV':<9} {'OWASP':<12} TITLE"
+    divider = "─" * 107 if (use_color and use_unicode) else "-" * 107
     _safe_print(f"{dim}{header}{reset}" if use_color else header)
     _safe_print(f"{dim}{divider}{reset}" if use_color else divider)
     all_specs = (
@@ -452,7 +453,7 @@ def _print_checks() -> int:
             cat_cell = cat_raw
             sev_cell = sev_raw
             rule_cell = f"{spec.rule_id:<15}"
-        _safe_print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {owasp_raw} {spec.title}")
+        _safe_print(f"{rule_cell} {spec.name:<26} {cat_cell} {sev_cell} {owasp_raw} {spec.title}")
     return EXIT_OK
 
 
@@ -484,6 +485,15 @@ async def _execute_run(
     latency_budget = (
         ns.latency_budget_ms if ns.latency_budget_ms is not None else cfg.latency_budget_ms
     )
+    if not math.isfinite(timeout) or timeout < 0.5 or timeout > 300.0:
+        print(
+            "error: --timeout must be a finite number between 0.5 and 300 seconds.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    if latency_budget < 1 or latency_budget > 600_000:
+        print("error: --latency-budget-ms must be between 1 and 600000 ms.", file=sys.stderr)
+        return EXIT_ERROR
     protocol_version = ns.protocol_version or cfg.protocol_version
     active_security = (
         ns.active_security if ns.active_security is not None else cfg.active_security
@@ -599,9 +609,9 @@ async def _execute_run(
     if ns.junit_path:
         write_junit(Path(ns.junit_path), report, redactor)
     if ns.markdown_path:
-        write_markdown(Path(ns.markdown_path), report, redactor)
+        write_markdown(Path(ns.markdown_path), report, redactor, fail_on=fail_on)
     if getattr(ns, "html_path", None):
-        write_run_html(Path(ns.html_path), report, redactor)
+        write_run_html(Path(ns.html_path), report, redactor, fail_on=fail_on)
 
     if not ns.quiet and ns.json_path != "-":
         use_color = (
@@ -609,7 +619,7 @@ async def _execute_run(
             and sys.stdout.isatty()
             and "NO_COLOR" not in os.environ
         )
-        _safe_print(render_table(report, redactor, color=use_color))
+        _safe_print(render_table(report, redactor, color=use_color, fail_on=fail_on))
         if getattr(ns, "compliance", None) == "owasp-mcp":
             failed_ids = [r.rule_id for r in report.results if r.status in ("fail", "error")]
             checked_ids = [r.rule_id for r in report.results if r.status != "skip"]
@@ -622,6 +632,13 @@ async def _execute_run(
 
 
 async def _execute_scan(ns: argparse.Namespace) -> int:
+    scan_timeout = float(ns.timeout)
+    if not math.isfinite(scan_timeout) or scan_timeout < 0.5 or scan_timeout > 300.0:
+        print(
+            "error: --timeout must be a finite number between 0.5 and 300 seconds.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
     try:
         custom_policy = load_policy(Path(ns.rules_path)) if ns.rules_path else None
         baseline_map = load_baseline(Path(ns.baseline_path)) if ns.baseline_path else None

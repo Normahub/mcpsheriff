@@ -77,6 +77,7 @@ class HttpSession(AsyncMcpSession):
         if self._client is None:
             self._client = httpx.AsyncClient(
                 follow_redirects=False,
+                trust_env=False,
                 transport=self._custom_transport,
             )
 

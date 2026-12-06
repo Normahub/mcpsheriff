@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from typing import Literal
 
 from mcpsheriff import __version__
 from mcpsheriff.models import RunReport
@@ -135,6 +136,7 @@ def render_table(
     *,
     color: bool = False,
     unicode_glyphs: bool | None = None,
+    fail_on: Literal["critical", "high", "medium", "low"] | None = None,
 ) -> str:
     safe_target = _clean(report.target, redactor)
     safe_transport = _clean(report.transport, redactor)
@@ -204,13 +206,25 @@ def render_table(
     lines.append(_style(divider, _DIM, color=color))
     summary = render_summary_line(report)
     s = report.summary
-    verdict_ok = s["failed"] == 0 and s["errors"] == 0
-    verdict_text = (
-        f"VERDICT: {'PASS' if verdict_ok else 'FAIL'}  |  "
-        f"Score: {report.score}/100 ({report.grade})"
-    )
+    if fail_on is None:
+        verdict_ok = s["failed"] == 0 and s["errors"] == 0
+        verdict_word = "PASS" if verdict_ok else "FAIL"
+    else:
+        verdict_ok = not report.should_fail(fail_on)
+        if not verdict_ok:
+            verdict_word = "FAIL"
+        elif s["failed"] > 0 or s["errors"] > 0:
+            verdict_word = f"PASS (findings below --fail-on {fail_on})"
+        else:
+            verdict_word = "PASS"
+    verdict_text = f"VERDICT: {verdict_word}  |  Score: {report.score}/100 ({report.grade})"
     if color:
-        summary_color = _GREEN if verdict_ok else _RED
+        if not verdict_ok:
+            summary_color = _RED
+        elif "below --fail-on" in verdict_word:
+            summary_color = _AMBER
+        else:
+            summary_color = _GREEN
         lines.append(_style(summary, f"{summary_color}{_BOLD}", color=True))
         lines.append(_style(verdict_text, f"{summary_color}{_BOLD}", color=True))
     else:

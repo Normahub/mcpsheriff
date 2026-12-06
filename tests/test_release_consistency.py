@@ -41,14 +41,24 @@ def test_release_versions_and_manifests_consistent() -> None:
     assert srv["$schema"] == expected_schema
     assert srv["version"] == __version__
     assert len(srv["description"]) <= 100
+    assert srv.get("icons") and srv["icons"][0]["src"].endswith("docs/assets/logo.png")
     assert any(
         p.get("registryType") == "pypi" and p.get("version") == __version__
         for p in srv["packages"]
     )
-    assert any(
-        p.get("registryType") == "oci"
-        and p.get("identifier") == f"ghcr.io/normahubcc/mcpsheriff:{__version__}"
+    oci_pkgs = [
+        p
         for p in srv["packages"]
+        if p.get("registryType") == "oci"
+        and p.get("identifier") == f"ghcr.io/normahubcc/mcpsheriff:{__version__}"
+    ]
+    assert oci_pkgs
+    oci_pkg = oci_pkgs[0]
+    assert oci_pkg.get("runtimeHint") == "docker"
+    assert any(arg.get("name") == "--mount" for arg in oci_pkg.get("runtimeArguments", []))
+    assert any(
+        arg.get("name") == "--workspace" and arg.get("value") == "/workspace"
+        for arg in oci_pkg.get("packageArguments", [])
     )
 
     plugin = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -66,6 +76,25 @@ def test_release_versions_and_manifests_consistent() -> None:
     citation = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
     assert f"version: {__version__}" in citation
 
+    install_sh = (REPO_ROOT / "docs" / "install.sh").read_text(encoding="utf-8")
+    assert f'DEFAULT_VERSION="{__version__}"' in install_sh
+
+    formula = (REPO_ROOT / "packaging" / "homebrew" / "mcpsheriff.rb").read_text(encoding="utf-8")
+    assert f'version "{__version__}"' in formula
+    assert "PENDING_" not in formula
+    desc_match = re.search(r'^\s*desc\s+"([^"]+)"', formula, flags=re.MULTILINE)
+    assert desc_match and len(desc_match.group(1)) <= 80
+
+    gitlab_ci = (REPO_ROOT / "examples" / "gitlab-ci" / ".gitlab-ci.yml").read_text(
+        encoding="utf-8"
+    )
+    assert f"ghcr.io/normahubcc/mcpsheriff:{__version__}" in gitlab_ci
+
+    pre_commit = (REPO_ROOT / "examples" / "pre-commit" / ".pre-commit-config.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert f"rev: v{__version__}" in pre_commit
+
 
 def test_docs_and_catalog_invariants() -> None:
     tool_names = [t["name"] for t in _tool_definitions(allow_exec=False)]
@@ -78,9 +107,17 @@ def test_docs_and_catalog_invariants() -> None:
 
     assert "mcp-name: io.github.normahubcc/mcpsheriff" in readme
     assert "<h1>mcpsheriff</h1>" in readme
-    assert "[Русский](README.ru.md)" in readme
-    assert "[Русский](README.ru.md)" in readme_zh
+    assert "[Русский](https://github.com/normahubcc/mcpsheriff/blob/main/README.ru.md)" in readme
+    assert "[Русский](https://github.com/normahubcc/mcpsheriff/blob/main/README.ru.md)" in readme_zh
+    assert "https://normahub.cc" not in readme
+    assert "https://normahub.cc" not in readme_zh
     assert "https://normahub.cc" in readme_ru
+    for target in re.findall(r"\]\(([^)]+)\)", readme) + re.findall(
+        r'(?:src|href)="([^"]+)"', readme
+    ):
+        assert target.startswith(("https://", "#")), (
+            f"Repo-relative or non-HTTPS link in README.md: {target}"
+        )
     for tool in tool_names:
         assert tool in readme
         assert tool in readme_ru
@@ -118,14 +155,25 @@ def test_docs_and_catalog_invariants() -> None:
     for spec in catalog:
         assert f"## {spec['rule_id']}" in rules_md
 
+    banned_atlas_ids = {"AML.T0043", "AML.T0048", "AML.T0024", "AML.T0040", "AML.T0054"}
+    compliance_src = (REPO_ROOT / "mcpsheriff" / "compliance.py").read_text(encoding="utf-8")
+    for banned_id in banned_atlas_ids:
+        assert banned_id not in compliance_src, (
+            f"Banned MITRE ATLAS ID {banned_id} in compliance.py"
+        )
+
     data = json.loads((REPO_ROOT / "docs" / "data.json").read_text(encoding="utf-8"))
     assert len(data["rules"]) == 40
     for rule in data["rules"]:
         assert isinstance(rule.get("compliance"), dict)
-        assert "AML.T0043" not in rule.get("mitre_atlas", [])
-        assert "AML.T0043" not in rule["compliance"].get("mitre_atlas", [])
+        assert not (set(rule.get("mitre_atlas", [])) & banned_atlas_ids)
+        assert not (set(rule["compliance"].get("mitre_atlas", [])) & banned_atlas_ids)
 
     for req_path in (
+        "docs/assets/logo.png",
+        "docs/assets/benchmark-2026-light.png",
+        "docs/assets/og-preview.png",
+        "docs/assets/demo.gif",
         "docs/robots.txt",
         "docs/sitemap.xml",
         "docs/llms.txt",

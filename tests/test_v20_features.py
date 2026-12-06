@@ -53,19 +53,49 @@ def test_all_40_rules_have_docs_anchors_and_compliance_mappings():
         for line in doc_text.splitlines()
         if line.startswith("## MCP-")
     }
+    valid_atlas = {"AML.T0051", "AML.T0010"}
+    atlas_rules = {
+        "MCP-SEC-001",
+        "MCP-SEC-004",
+        "MCP-DRIFT-001",
+        "MCP-CFG-002",
+        "MCP-CFG-005",
+        "MCP-SKILL-001",
+        "MCP-SKILL-005",
+        "MCP-SKILL-006",
+        "MCP-HOOK-003",
+        "MCP-SUPPLY-001",
+    }
+    pure_wire_rules = {
+        "MCP-PROTO-001",
+        "MCP-PROTO-002",
+        "MCP-PROTO-003",
+        "MCP-PROTO-005",
+        "MCP-PROTO-006",
+        "MCP-PROTO-007",
+        "MCP-PROTO-008",
+        "MCP-PROTO-009",
+        "MCP-SCHEMA-001",
+        "MCP-SCHEMA-002",
+        "MCP-HTTP-002",
+        "MCP-HTTP-003",
+    }
     for spec in all_specs:
         assert spec.rule_id in headings, f"Missing ## {spec.rule_id} in docs/rules.md"
         comp = get_compliance(spec.rule_id)
-        assert comp.owasp_mcp and all(c in OWASP_MCP_CONTROLS for c in comp.owasp_mcp)
-        if comp.mitre_atlas:
-            assert all(t.startswith("AML.T") for t in comp.mitre_atlas)
-        if (spec.category not in {"protocol", "schema"} or spec.rule_id == "MCP-SCHEMA-003") and (
-            spec.rule_id not in {"MCP-HTTP-002", "MCP-HTTP-003"}
-        ):
+        if spec.rule_id in pure_wire_rules:
+            assert comp.owasp_mcp == ()
+        else:
+            assert comp.owasp_mcp and all(c in OWASP_MCP_CONTROLS for c in comp.owasp_mcp), (
+                spec.rule_id
+            )
+        assert set(comp.mitre_atlas) <= valid_atlas
+        if spec.rule_id in atlas_rules:
             assert comp.mitre_atlas, f"Missing mitre_atlas for {spec.rule_id}"
         assert comp.cwe
         tags = sarif_tags_for_rule(spec.rule_id)
-        assert any(t.startswith("owasp-mcp/") for t in tags)
+        if comp.owasp_mcp:
+            assert any(t.startswith("owasp-mcp/") for t in tags)
         assert any(t.startswith("external/cwe/") for t in tags)
 
 
@@ -74,7 +104,15 @@ def test_owasp_matrix_and_table_rendering():
     by_code = {r["control"]: r for r in rows}
     assert by_code["MCP01"]["status"] == "FAIL"
     assert by_code["MCP05"]["status"] == "FAIL"
-    assert by_code["MCP08"]["status"] == "PASS"
+    assert by_code["MCP08"]["status"] == "NOT_EVALUATED"
+
+    rows_with_policy = build_owasp_matrix(
+        ["MCP-CFG-001"], ["MCP-CFG-001", "MCP-POLICY-001"]
+    )
+    assert {r["control"]: r["status"] for r in rows_with_policy}["MCP08"] == "PASS"
+
+    rows_none = build_owasp_matrix(["MCP-CFG-001"])
+    assert {r["control"]: r["status"] for r in rows_none}["MCP08"] == "NOT_EVALUATED"
     table = render_owasp_table(["MCP-CFG-001"])
     assert "MCP01" in table and "FAIL" in table
 

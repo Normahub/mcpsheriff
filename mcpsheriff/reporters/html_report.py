@@ -59,7 +59,14 @@ def _build_html_document(
         f"<td class='mono'>{_esc(r['failed_count'])}</td></tr>"
         for r in owasp_rows
     )
-    rows_json = json.dumps(rows, ensure_ascii=False).replace("</", "<\\/")
+    rows_json = (
+        json.dumps(rows, ensure_ascii=False)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -337,10 +344,18 @@ def _build_html_document(
 """
 
 
-def render_run_html(report: RunReport, redactor: SecretRedactor) -> str:
+def render_run_html(
+    report: RunReport,
+    redactor: SecretRedactor,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] | None = None,
+) -> str:
     """Renders a self-contained interactive HTML report for a single server run."""
     s = report.summary
-    verdict = "PASS" if (s["failed"] == 0 and s["errors"] == 0) else "FAIL"
+    if fail_on is None:
+        verdict = "PASS" if (s["failed"] == 0 and s["errors"] == 0) else "FAIL"
+    else:
+        verdict = "FAIL" if report.should_fail(fail_on) else "PASS"
     rows: list[dict[str, Any]] = []
     failed_ids: list[str] = []
     checked_ids: list[str] = []
@@ -358,7 +373,7 @@ def render_run_html(report: RunReport, redactor: SecretRedactor) -> str:
                 "status": item.status,
                 "rule_id": item.rule_id,
                 "severity": item.severity,
-                "target": item.name,
+                "target": strip_terminal_escapes(redactor.redact(item.name)),
                 "message": strip_terminal_escapes(redactor.redact(item.message)),
                 "tags": tags,
                 "help_uri": help_uri,
@@ -367,6 +382,7 @@ def render_run_html(report: RunReport, redactor: SecretRedactor) -> str:
 
     owasp_rows = build_owasp_matrix(failed_ids, checked_ids)
     owasp_pass = sum(1 for r in owasp_rows if r["status"] == "PASS")
+    owasp_evaluated = sum(1 for r in owasp_rows if r["status"] != "NOT_EVALUATED")
     kpis = [
         (
             "Applicable Passed",
@@ -375,10 +391,10 @@ def render_run_html(report: RunReport, redactor: SecretRedactor) -> str:
         ),
         ("Failed / Errors", f"{s['failed']} / {s['errors']}", f"Transport: {report.transport}"),
         ("Protocol", report.protocol_version or "n/a", f"Duration: {report.duration_ms:.0f} ms"),
-        ("OWASP Controls", f"{owasp_pass}/10", "Checked pass count"),
+        ("OWASP Controls", f"{owasp_pass}/{owasp_evaluated}", "Evaluated pass count"),
     ]
     sub = (
-        f"{redactor.redact(report.target)} "
+        f"{strip_terminal_escapes(redactor.redact(report.target))} "
         f"({report.transport}, MCP {report.protocol_version or 'n/a'})"
     )
     return _build_html_document(
@@ -420,7 +436,7 @@ def render_scan_html(
                 "status": "fail",
                 "rule_id": f.rule_id,
                 "severity": f.severity,
-                "target": f"{f.client}/{f.server}",
+                "target": strip_terminal_escapes(report.redactor.redact(f"{f.client}/{f.server}")),
                 "message": strip_terminal_escapes(report.redactor.redact(f.message)),
                 "tags": tags,
                 "help_uri": rule_help_uri(f.rule_id),
@@ -444,7 +460,9 @@ def render_scan_html(
                     "status": res.status,
                     "rule_id": res.rule_id,
                     "severity": res.severity,
-                    "target": f"{srv_label}/{res.name}",
+                    "target": strip_terminal_escapes(
+                        report.redactor.redact(f"{srv_label}/{res.name}")
+                    ),
                     "message": strip_terminal_escapes(report.redactor.redact(res.message)),
                     "tags": tags,
                     "help_uri": help_uri,
@@ -494,9 +512,15 @@ def render_scan_html(
     )
 
 
-def write_run_html(path: Path, report: RunReport, redactor: SecretRedactor) -> None:
+def write_run_html(
+    path: Path,
+    report: RunReport,
+    redactor: SecretRedactor,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] | None = None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_run_html(report, redactor), encoding="utf-8")
+    path.write_text(render_run_html(report, redactor, fail_on=fail_on), encoding="utf-8")
 
 
 def write_scan_html(

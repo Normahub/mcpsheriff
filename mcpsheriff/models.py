@@ -427,12 +427,16 @@ def resolve_selected_checks(
 ) -> tuple[list[str], bool]:
     """Resolves ordered checks to execute plus whether this is a partial run."""
     ignored_set = {resolve_rule_name(item) for item in (ignore or []) if item.strip()}
+    snapshot_prereqs = frozenset(
+        {"handshake", "tools.list", "resources.list", "prompts.list"}
+    )
 
     if not only:
         selected = [name for name in CHECK_ORDER if name not in ignored_set]
+        is_partial = not snapshot_prereqs.issubset(set(selected))
         if snapshot_enabled and "schema.snapshot" not in ignored_set:
             selected.append("schema.snapshot")
-        return selected, bool(ignored_set)
+        return selected, is_partial
 
     requested = [resolve_rule_name(item) for item in only if item.strip()]
     needed: set[str] = set()
@@ -454,8 +458,7 @@ def resolve_selected_checks(
 
     ordered_pool = [*CHECK_ORDER, "schema.snapshot"]
     selected = [name for name in ordered_pool if name in needed]
-    full_set = set(CHECK_ORDER)
-    is_partial = not full_set.issubset(set(selected))
+    is_partial = not snapshot_prereqs.issubset(set(selected))
     if (
         snapshot_enabled
         and "schema.snapshot" not in ignored_set

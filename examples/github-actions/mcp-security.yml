@@ -20,13 +20,15 @@ jobs:
       - uses: normahubcc/mcpsheriff@v2
         with:
           mode: scan
-          args: '--no-global --compliance owasp-mcp'
+          args: '--no-global'
+          compliance: owasp-mcp
           # rules: examples/custom-rules/corporate-policy.yaml  # Optional custom policy file
           html-file: mcpsheriff-report.html
           sarif-file: mcpsheriff.sarif
           json-file: mcpsheriff.json
           comment-pr: 'true'
-          upload-sarif: 'true'
+          # Enable upload-sarif only if GitHub Advanced Security / Code Scanning is active on your repo:
+          upload-sarif: 'false'
           fail-on: high
       - uses: actions/upload-artifact@v4
         if: always()

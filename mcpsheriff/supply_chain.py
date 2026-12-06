@@ -48,20 +48,38 @@ class SupplyChainFinding:
     message: str
 
 
-def extract_package_from_command(
+def extract_packages_from_command(
     command: Sequence[str],
     *,
     client: str,
     server: str,
     config_path: str,
-) -> PackageRef | None:
-    """Extracts a pinned npm or PyPI package ref from npx/uvx/pipx command lines."""
+) -> list[PackageRef]:
+    """Extracts pinned npm or PyPI package refs (including uvx --with/--from) from command lines."""
     if not command:
-        return None
+        return []
     exe = command[0].rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
     raw_args = list(command[1:])
     if not raw_args:
-        return None
+        return []
+
+    found: list[PackageRef] = []
+    seen_refs: set[tuple[str, str, str]] = set()
+
+    def _add_ref(ecosystem: str, name: str, version: str) -> None:
+        key = (ecosystem, name, version)
+        if key not in seen_refs:
+            seen_refs.add(key)
+            found.append(
+                PackageRef(
+                    ecosystem=ecosystem,
+                    name=name,
+                    version=version,
+                    client=client,
+                    server=server,
+                    config_path=config_path,
+                )
+            )
 
     if exe in {"npx", "npx.cmd", "pnpx", "bunx", "bunx.exe"}:
         candidates: list[str] = []
@@ -87,21 +105,11 @@ def extract_package_from_command(
         for pkg_token in candidates:
             m = _NPM_PINNED_RE.match(pkg_token)
             if m:
-                return PackageRef(
-                    ecosystem="npm",
-                    name=m.group(1),
-                    version=m.group(2),
-                    client=client,
-                    server=server,
-                    config_path=config_path,
-                )
+                _add_ref("npm", m.group(1), m.group(2))
     elif exe in {"uvx", "pipx", "uvx.exe", "pipx.exe"}:
         val_flags = {
             "--python",
             "-p",
-            "--with",
-            "--from",
-            "--spec",
             "--index-url",
             "--extra-index-url",
             "--find-links",
@@ -113,6 +121,7 @@ def extract_package_from_command(
         i = 1 if (exe.startswith("pipx") and raw_args[0] == "run") else 0
         from_pkg: str | None = None
         pos_pkg: str | None = None
+        with_pkgs: list[str] = []
         while i < len(raw_args):
             arg = raw_args[i]
             if arg in {"--from", "--spec"} and i + 1 < len(raw_args):
@@ -123,6 +132,14 @@ def extract_package_from_command(
                 from_pkg = arg.split("=", 1)[1].strip()
                 i += 1
                 continue
+            if arg == "--with" and i + 1 < len(raw_args):
+                with_pkgs.extend(p.strip() for p in raw_args[i + 1].split(",") if p.strip())
+                i += 2
+                continue
+            if arg.startswith("--with="):
+                with_pkgs.extend(p.strip() for p in arg.split("=", 1)[1].split(",") if p.strip())
+                i += 1
+                continue
             if arg in val_flags and i + 1 < len(raw_args):
                 i += 2
                 continue
@@ -131,18 +148,29 @@ def extract_package_from_command(
                 continue
             pos_pkg = arg.strip()
             break
-        pkg_token = from_pkg or pos_pkg or ""
-        m = _PYPI_PINNED_RE.match(pkg_token)
-        if m:
-            return PackageRef(
-                ecosystem="PyPI",
-                name=m.group(1),
-                version=m.group(2),
-                client=client,
-                server=server,
-                config_path=config_path,
-            )
-    return None
+        primary = from_pkg or pos_pkg or ""
+        for pkg_token in [primary, *with_pkgs]:
+            m = _PYPI_PINNED_RE.match(pkg_token)
+            if m:
+                _add_ref("PyPI", m.group(1), m.group(2))
+    return found
+
+
+def extract_package_from_command(
+    command: Sequence[str],
+    *,
+    client: str,
+    server: str,
+    config_path: str,
+) -> PackageRef | None:
+    """Extracts the primary pinned npm or PyPI package ref from npx/uvx/pipx command lines."""
+    refs = extract_packages_from_command(
+        command,
+        client=client,
+        server=server,
+        config_path=config_path,
+    )
+    return refs[0] if refs else None
 
 
 async def check_osv_vulnerabilities(

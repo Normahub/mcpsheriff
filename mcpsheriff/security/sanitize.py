@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 # ANSI CSI, OSC (ST or BEL terminated), and single-char Fe sequences.
 _TERMINAL_ESCAPE_RE = re.compile(
@@ -56,7 +57,14 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "db_url_credentials",
         re.compile(
-            r"((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^/\s:@]+:)[^/\s@\"']{4,}(@)"
+            r"((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp|https?)://[^/\s:@]+:)[^/\s@\"']{4,}(@)"
+        ),
+    ),
+    (
+        "url_query_secret",
+        re.compile(
+            r"([?&](?:api[_-]?key|token|secret|password|auth|access_token|client_secret)=)([^&\s#\"']+)",
+            re.IGNORECASE,
         ),
     ),
     (
@@ -243,12 +251,23 @@ class SecretRedactor:
                 result = pattern.sub(r"\1[REDACTED]", result)
             elif name == "db_url_credentials":
                 result = pattern.sub(r"\1[REDACTED]\2", result)
+            elif name == "url_query_secret":
+                result = pattern.sub(r"\1[REDACTED]", result)
             else:
                 result = pattern.sub("[REDACTED]", result)
         return result
 
     def safe_terminal_text(self, text: str) -> str:
         return strip_terminal_escapes(self.redact(text))
+
+    def scrub_obj(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.safe_terminal_text(value)
+        if isinstance(value, list):
+            return [self.scrub_obj(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self.scrub_obj(v) for k, v in value.items()}
+        return value
 
     def detect_secret_leaks(self, text: str, *, include_bearer: bool = False) -> list[str]:
         findings: list[str] = []

@@ -28,10 +28,10 @@ rule updates.
 
 Please **do not** disclose security vulnerabilities in public GitHub issues.
 
-1. Use [GitHub Private Vulnerability Reporting][pvr] if enabled on this
-   repository, or email [security@normahub.cc](mailto:security@normahub.cc).
-2. Include the `mcpsheriff --version`, operating system, Python version, and a
-   minimal local reproduction script.
+1. Use [GitHub Private Vulnerability Reporting][pvr], or email
+   [security@normahub.cc](mailto:security@normahub.cc).
+2. Include the output of `mcpsheriff --version`, operating system, Python
+   version, and a minimal local reproduction script.
 3. We acknowledge reports within 48 hours and coordinate disclosure once a
    patch release is available on PyPI and GitHub Releases.
 

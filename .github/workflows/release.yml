@@ -16,7 +16,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -27,6 +29,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import re
           import tomllib
           from pathlib import Path
           from mcpsheriff import __version__
@@ -38,10 +41,19 @@ jobs:
           srv = json.loads(Path("server.json").read_text(encoding="utf-8"))
           assert srv["version"] == __version__, f"server.json {srv['version']} != {__version__}"
           assert all(p["version"] == __version__ for p in srv["packages"] if "version" in p)
+          oci_pkg = next(p for p in srv["packages"] if p["registryType"] == "oci")
+          assert oci_pkg["identifier"] == f"ghcr.io/normahubcc/mcpsheriff:{__version__}"
           plg = json.loads(Path(".claude-plugin/plugin.json").read_text(encoding="utf-8"))
           assert plg["version"] == __version__
+          assert f"mcpsheriff@{__version__}" in plg["mcpServers"]["mcpsheriff"]["args"]
           mkt = json.loads(Path(".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
           assert mkt["plugins"][0]["version"] == __version__
+          inst = Path("docs/install.sh").read_text(encoding="utf-8")
+          assert f'DEFAULT_VERSION="{__version__}"' in inst, "docs/install.sh DEFAULT_VERSION mismatch"
+          rb = Path("packaging/homebrew/mcpsheriff.rb").read_text(encoding="utf-8")
+          assert f'version "{__version__}"' in rb, "mcpsheriff.rb version mismatch"
+          cff = Path("CITATION.cff").read_text(encoding="utf-8")
+          assert re.search(rf"^version:\s*{re.escape(__version__)}\s*$", cff, re.M), "CITATION.cff version mismatch"
           print(f"Verified version {__version__} across tag and all manifests.")
           PY
       - name: Verify tests and evals before publish
@@ -87,7 +99,9 @@ jobs:
             artifact: mcpsheriff-windows-x64
             ext: '.exe'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -98,6 +112,9 @@ jobs:
           python -m pip install .
           pyinstaller --onefile --name "${{ matrix.artifact }}" --collect-submodules mcpsheriff mcpsheriff/__main__.py
           "./dist/${{ matrix.artifact }}${{ matrix.ext }}" version
+          SMOKE_DIR="$(mktemp -d)"
+          "./dist/${{ matrix.artifact }}${{ matrix.ext }}" scan --no-global --json - "$SMOKE_DIR" >/dev/null
+          rm -rf "$SMOKE_DIR"
       - name: Attest standalone binary provenance (SLSA)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
@@ -116,7 +133,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-dists
@@ -220,7 +239,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
@@ -235,8 +256,8 @@ jobs:
           images: ghcr.io/normahubcc/mcpsheriff
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
       - name: Build & push multi-arch container
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -255,7 +276,7 @@ jobs:
 
   mcp-registry-publish:
     name: Publish server.json to Official MCP Registry (OIDC)
-    needs: [pypi-publish, docker-publish]
+    needs: [pypi-publish, docker-publish, checksums]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -264,7 +285,28 @@ jobs:
       MCP_PUBLISHER_VERSION: v1.8.23
       MCP_PUBLISHER_SHA256: d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for PyPI release metadata propagation
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          URL="https://pypi.org/pypi/mcpsheriff/${VER}/json"
+          for i in $(seq 1 12); do
+            STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$URL" || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "PyPI JSON ready for v${VER} (attempt ${i})."
+              exit 0
+            fi
+            echo "Waiting for ${URL} (got HTTP ${STATUS}, attempt ${i}/12)..."
+            sleep 10
+          done
+          echo "error: PyPI JSON did not propagate within 120s" >&2
+          exit 1
       - name: Install and verify mcp-publisher
         shell: bash
         run: |
@@ -278,5 +320,15 @@ jobs:
           ./mcp-publisher --version
       - name: Login to MCP Registry via GitHub OIDC
         run: ./mcp-publisher login github-oidc
-      - name: Publish server.json to Official MCP Registry
-        run: ./mcp-publisher publish
+      - name: Publish server.json to Official MCP Registry (with retries)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            if ./mcp-publisher publish; then
+              exit 0
+            fi
+            echo "mcp-publisher publish failed (attempt ${i}/3); retrying in 10s..." >&2
+            sleep 10
+          done
+          exit 1

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -25,7 +27,7 @@ from mcpsheriff.rules.transport_sec import (
 )
 from mcpsheriff.runner import run_suite
 from mcpsheriff.scanner import SCAN_RULES, run_config_scan
-from mcpsheriff.security.sanitize import SecretRedactor
+from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
 from mcpsheriff.skills_scanner import SKILL_AND_HOOK_RULES, audit_skill_file
 from mcpsheriff.supply_chain import SUPPLY_CHAIN_RULES
 from mcpsheriff.transport.http import HttpSession, validate_http_url
@@ -248,7 +250,8 @@ def _ok(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _err(req_id: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+    clean_msg = SecretRedactor().safe_terminal_text(message)
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": clean_msg}}
 
 
 def _resolve_within_workspace(raw_path: str, workspace_root: Path) -> Path:
@@ -258,6 +261,17 @@ def _resolve_within_workspace(raw_path: str, workspace_root: Path) -> Path:
     if not candidate.is_relative_to(root):
         raise ValueError(f"Path {raw_path!r} escapes allowed workspace root '{root}'.")
     return candidate
+
+
+def _parse_timeout_arg(raw: Any, *, default: float = 15.0) -> float:
+    if raw is None:
+        return default
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise ValueError("timeout must be a number in seconds (between 0.5 and 120).")
+    val = float(raw)
+    if not math.isfinite(val) or not (0.5 <= val <= 120.0):
+        raise ValueError("timeout must be a finite number between 0.5 and 120 seconds.")
+    return val
 
 
 def _validate_mcp_server_http_target(url: str, *, allow_private_http: bool) -> str:
@@ -305,38 +319,56 @@ async def _call_tool(
         raw_path = str(args.get("file_path", "")).strip()
         if not raw_path:
             return {"content": [{"type": "text", "text": "file_path is required"}], "isError": True}
+        redactor = SecretRedactor()
         try:
             p = _resolve_within_workspace(raw_path, root)
-        except ValueError as exc:
-            return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        except (ValueError, OSError) as exc:
+            return {
+                "content": [{"type": "text", "text": redactor.safe_terminal_text(str(exc))}],
+                "isError": True,
+            }
         if not p.is_file():
             return {
-                "content": [{"type": "text", "text": f"File not found: {raw_path}"}],
+                "content": [
+                    {"type": "text", "text": strip_terminal_escapes(f"File not found: {raw_path}")}
+                ],
                 "isError": True,
             }
         findings, _ = audit_skill_file("MCP Tool Audit", p)
-        payload = {
-            "file": str(p),
-            "findings_count": len(findings),
-            "findings": [
-                {
-                    "rule_id": f.rule_id,
-                    "severity": f.severity,
-                    "line": f.line,
-                    "message": f.message,
-                    "compliance": compliance_dict(f.rule_id),
-                }
-                for f in findings
-            ],
-        }
+        payload = redactor.scrub_obj(
+            {
+                "file": str(p),
+                "findings_count": len(findings),
+                "findings": [
+                    {
+                        "rule_id": f.rule_id,
+                        "severity": f.severity,
+                        "line": f.line,
+                        "message": f.message,
+                        "compliance": compliance_dict(f.rule_id),
+                    }
+                    for f in findings
+                ],
+            }
+        )
         return {
             "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
             "isError": False,
         }
 
     if name == "audit_local_configs":
-        raw_paths = args.get("paths") or []
-        raw_list = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
+        raw_paths = args.get("paths")
+        if raw_paths is not None and not isinstance(raw_paths, list):
+            return {
+                "content": [{"type": "text", "text": "paths must be an array of strings."}],
+                "isError": True,
+            }
+        raw_list = [str(p) for p in (raw_paths or []) if isinstance(p, str)]
+        if raw_paths is not None and len(raw_list) != len(raw_paths):
+            return {
+                "content": [{"type": "text", "text": "paths entries must all be strings."}],
+                "isError": True,
+            }
         include_global = bool(args.get("include_global", False))
         include_skills = bool(args.get("include_skills", True))
         if include_global and not allow_global:
@@ -352,29 +384,42 @@ async def _call_tool(
                 ],
                 "isError": True,
             }
+        redactor = SecretRedactor()
         try:
             safe_paths = [
                 str(_resolve_within_workspace(item, root)) for item in raw_list if item.strip()
             ]
+            effective_global = include_global and allow_global
             report = await run_config_scan(
                 safe_paths,
                 cwd=root,
-                include_global=include_global and allow_global,
+                include_global=effective_global,
                 include_skills=include_skills,
                 live=False,
+                restrict_root=None if effective_global else root,
             )
-        except (ValueError, FileNotFoundError) as exc:
-            return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        except (ValueError, OSError) as exc:
+            return {
+                "content": [{"type": "text", "text": redactor.safe_terminal_text(str(exc))}],
+                "isError": True,
+            }
+        scrubbed_report = report.redactor.scrub_obj(report.to_dict())
         return {
-            "content": [{"type": "text", "text": json.dumps(report.to_dict(), indent=2)}],
+            "content": [{"type": "text", "text": json.dumps(scrubbed_report, indent=2)}],
             "isError": False,
         }
 
     if name == "audit_mcp_server":
         http_url = str(args.get("http_url", "")).strip()
         cmd = args.get("command")
-        timeout = float(args.get("timeout", 15.0))
         redactor = SecretRedactor([])
+        try:
+            timeout = _parse_timeout_arg(args.get("timeout"), default=15.0)
+        except ValueError as exc:
+            return {
+                "content": [{"type": "text", "text": str(exc)}],
+                "isError": True,
+            }
         if cmd is not None and not allow_exec:
             return {
                 "content": [
@@ -418,11 +463,14 @@ async def _call_tool(
             rep = await run_suite(session, timeout=timeout, redactor=redactor)
         except Exception as exc:  # noqa: BLE001
             return {
-                "content": [{"type": "text", "text": f"Audit error: {exc}"}],
+                "content": [
+                    {"type": "text", "text": redactor.safe_terminal_text(f"Audit error: {exc}")}
+                ],
                 "isError": True,
             }
+        scrubbed = json.dumps(redactor.scrub_obj(rep.to_dict()), indent=2)
         return {
-            "content": [{"type": "text", "text": json.dumps(rep.to_dict(), indent=2)}],
+            "content": [{"type": "text", "text": scrubbed}],
             "isError": False,
         }
 
@@ -443,8 +491,8 @@ async def handle_jsonrpc_message(
     raw_params = msg.get("params")
     params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
 
-    # Notifications have no id -> no response frame
-    if req_id is None and method:
+    # Notifications have no "id" member -> no response frame
+    if "id" not in msg and method:
         return None
 
     if not isinstance(method, str):
@@ -581,6 +629,15 @@ async def handle_jsonrpc_message(
     return _err(req_id, -32601, f"Method not found: {method}")
 
 
+def _write_frame(payload: dict[str, Any]) -> bool:
+    try:
+        sys.stdout.write(json.dumps(payload) + "\n")
+        sys.stdout.flush()
+    except BrokenPipeError:
+        return False
+    return True
+
+
 async def _serve_stdio_async(
     *,
     allow_exec: bool = False,
@@ -588,9 +645,19 @@ async def _serve_stdio_async(
     allow_global: bool = False,
     workspace_root: Path | None = None,
 ) -> int:
-    while True:
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig_name in ("SIGTERM", "SIGINT"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                loop.add_signal_handler(sig, stop_event.set)
+            except (NotImplementedError, RuntimeError):
+                pass
+
+    while not stop_event.is_set():
         raw_line = await asyncio.to_thread(sys.stdin.readline)
-        if raw_line == "":
+        if raw_line == "" or stop_event.is_set():
             break
         line = raw_line.strip()
         if not line:
@@ -598,27 +665,30 @@ async def _serve_stdio_async(
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
-            resp = _err(None, -32700, "Parse error: invalid JSON")
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            if not _write_frame(_err(None, -32700, "Parse error: invalid JSON")):
+                break
             continue
 
         if not isinstance(msg, dict):
-            resp = _err(None, -32600, "Invalid Request: expected JSON object")
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            if not _write_frame(_err(None, -32600, "Invalid Request: expected JSON object")):
+                break
             continue
 
-        out = await handle_jsonrpc_message(
-            msg,
-            allow_exec=allow_exec,
-            allow_private_http=allow_private_http,
-            allow_global=allow_global,
-            workspace_root=workspace_root,
-        )
-        if out is not None:
-            sys.stdout.write(json.dumps(out) + "\n")
-            sys.stdout.flush()
+        try:
+            out = await handle_jsonrpc_message(
+                msg,
+                allow_exec=allow_exec,
+                allow_private_http=allow_private_http,
+                allow_global=allow_global,
+                workspace_root=workspace_root,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if "id" not in msg:
+                continue
+            out = _err(msg.get("id"), -32603, f"Internal error: {exc}")
+
+        if out is not None and not _write_frame(out):
+            break
     return 0
 
 

@@ -9,42 +9,53 @@ Use `mcpsheriff` whenever a user asks to audit MCP configurations, vet a new
 agent skill (`SKILL.md`, `.cursor/rules`), inspect Claude Code hooks, verify
 Streamable HTTP OAuth 2.1 RFC 9728 compliance, or prevent tool rug-pulls.
 
-## Core Commands (Zero LLM Calls, 100% Offline by Default)
+## Preferred Option: Bundled MCP Tools (`mcpsheriff mcp-serve`)
 
-1. **Audit local IDE MCP configs, skills, and hooks safely (no code executed):**
+When `mcpsheriff` is connected as an MCP server (via the plugin or
+`uvx mcpsheriff@2.0.3 mcp-serve`), prefer calling the read-only tools directly:
+
+- `audit_local_configs` — static-safe audit of workspace configs, skills & hooks
+- `audit_skill_file` — inspect a single `SKILL.md`, rule, or hook script
+- `audit_mcp_server` — passive conformance + OAuth RFC 9728 probe on a live server
+- `list_security_rules` — list all 40 deterministic rules with OWASP/CWE metadata
+
+## Core CLI Commands (Zero LLM Calls, 100% Offline by Default)
+
+1. **Audit current workspace MCP configs, skills, and hooks safely (`--no-global`, JSON to stdout):**
 
    ```bash
-   uvx mcpsheriff scan
+   uvx mcpsheriff@2.0.3 scan --no-global --json -
    ```
 
-2. **Preview or apply safe auto-remediations (`--dry-run` first):**
+2. **Preview auto-remediations in current workspace (`--dry-run` first, never global by default):**
 
    ```bash
-   uvx mcpsheriff scan --fix --dry-run
-   uvx mcpsheriff scan --fix
+   uvx mcpsheriff@2.0.3 scan --no-global --fix --dry-run
+   uvx mcpsheriff@2.0.3 scan --no-global --fix
    ```
 
 3. **Audit a live MCP server (stdio or Streamable HTTP) with OWASP matrix:**
 
    ```bash
-   uvx mcpsheriff run --compliance owasp-mcp -- python server.py
-   uvx mcpsheriff run --http https://mcp.example.com/mcp
+   uvx mcpsheriff@2.0.3 run --compliance owasp-mcp -- python server.py
+   uvx mcpsheriff@2.0.3 run --http https://mcp.example.com/mcp
    ```
 
 4. **Generate a self-contained HTML security report or SARIF 2.1.0 file:**
 
    ```bash
-   uvx mcpsheriff scan --html audit.html --sarif audit.sarif
+   uvx mcpsheriff@2.0.3 scan --no-global --html audit.html --sarif audit.sarif
    ```
 
 5. **Pin & verify tool schemas against rug-pulls:**
 
    ```bash
-   uvx mcpsheriff lock --file mcp.lock.json -- python server.py
-   uvx mcpsheriff verify --file mcp.lock.json -- python server.py
+   uvx mcpsheriff@2.0.3 lock --file mcp.lock.json -- python server.py
+   uvx mcpsheriff@2.0.3 verify --file mcp.lock.json -- python server.py
    ```
 
 ## Safety Rules
 
+- Always pass `--no-global` during automated/agent runs unless the user explicitly asks to audit their home directory IDE configs.
+- Claude Desktop does **not** expand `${VAR}` placeholders at launch; review `--fix --dry-run` diffs before modifying `claude_desktop_config.json`, and remember `--fix` creates `0600` `.mcpsheriff.bak` backups.
 - Never pass `--active-security` against third-party endpoints you do not own.
-- Always run `--fix --dry-run` before `--fix` when modifying user configs.

@@ -18,6 +18,12 @@ _PRINTABLE_ASCII_NO_WS = frozenset(ch for ch in string.printable if not ch.isspa
 _RESOURCE_METADATA_RE = re.compile(r'resource_metadata="([^"]+)"', re.IGNORECASE)
 _BEARER_SCHEME_RE = re.compile(r"(?:^|[,\s])bearer(?:\s|$|=|,)", re.IGNORECASE)
 _AUTH_HEADER_KEYS = frozenset({"authorization", "cookie", "x-api-key", "api-key"})
+_NAT64_WELL_KNOWN_NET = ipaddress.IPv6Network("64:ff9b::/96")
+_NON_PUBLIC_V4_EXTRA = (
+    ipaddress.IPv4Network("100.64.0.0/10"),
+    ipaddress.IPv4Network("169.254.0.0/16"),
+)
+_ALIBABA_IMDS = ipaddress.IPv4Address("100.100.100.200")
 
 
 def _merge_headers(base: Mapping[str, str], overrides: Mapping[str, str]) -> dict[str, str]:
@@ -56,14 +62,31 @@ def _res(
     )
 
 
+def _unwrap_ip(
+    ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
+) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        if ip in _NAT64_WELL_KNOWN_NET:
+            return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip
+
+
+def _is_non_global_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    unwrapped = _unwrap_ip(ip)
+    if isinstance(unwrapped, ipaddress.IPv4Address):
+        if unwrapped == _ALIBABA_IMDS or any(unwrapped in net for net in _NON_PUBLIC_V4_EXTRA):
+            return True
+    return not unwrapped.is_global
+
+
 def is_loopback_host(host: str) -> bool:
     clean = host.strip("[]").rstrip(".").lower()
     if clean == "localhost":
         return True
     try:
-        ip = ipaddress.ip_address(clean)
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            return ip.ipv4_mapped.is_loopback
+        ip = _unwrap_ip(ipaddress.ip_address(clean))
         return ip.is_loopback
     except ValueError:
         return False
@@ -77,9 +100,7 @@ def is_local_or_private_host(host: str) -> bool:
         return True
     try:
         ip = ipaddress.ip_address(clean)
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        return ip.is_private or ip.is_link_local or ip.is_loopback
+        return _is_non_global_ip(ip)
     except ValueError:
         return False
 
@@ -89,41 +110,43 @@ def _is_cloud_metadata_host(host: str) -> bool:
     if clean in {"metadata", "metadata.google.internal", "metadata.azure.internal"}:
         return True
     try:
-        ip = ipaddress.ip_address(clean)
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        return ip.is_link_local or str(ip) == "fd00:ec2::254"
+        ip = _unwrap_ip(ipaddress.ip_address(clean))
+        return (
+            ip.is_link_local
+            or str(ip) == "fd00:ec2::254"
+            or (isinstance(ip, ipaddress.IPv4Address) and ip == _ALIBABA_IMDS)
+        )
     except ValueError:
         return False
 
 
-def _resolves_to_non_public_ip(host: str, *, link_local_only: bool = False) -> bool:
+def _resolves_to_non_public_ip(
+    host: str,
+    *,
+    link_local_only: bool = False,
+    fail_closed_on_dns_error: bool = True,
+) -> bool:
     clean = host.strip("[]").rstrip(".").lower()
     if not clean:
         return True
     try:
         infos = socket.getaddrinfo(clean, None)
-    except socket.gaierror:
-        return False
+    except (socket.gaierror, OSError):
+        return fail_closed_on_dns_error
     for info in infos:
         addr = str(info[4][0]).split("%", 1)[0]
         try:
-            ip = ipaddress.ip_address(addr)
+            ip = _unwrap_ip(ipaddress.ip_address(addr))
         except ValueError:
             continue
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
         if link_local_only:
-            if ip.is_link_local or str(ip) == "fd00:ec2::254":
+            if (
+                ip.is_link_local
+                or str(ip) == "fd00:ec2::254"
+                or (isinstance(ip, ipaddress.IPv4Address) and ip == _ALIBABA_IMDS)
+            ):
                 return True
-        elif (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
+        elif _is_non_global_ip(ip):
             return True
     return False
 
@@ -402,7 +425,11 @@ async def check_http_session(ctx: RunContext) -> CheckResult:
     try:
         resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=ctx.timeout)
     except ProtocolError as exc:
-        return _res("http.session", "fail", f"Session probe failed: {exc}")
+        return _res(
+            "http.session",
+            "fail",
+            ctx.redactor.safe_terminal_text(f"Session probe failed: {exc}"),
+        )
 
     if resp.status_code in (400, 404):
         return _res(
@@ -433,7 +460,8 @@ async def check_http_tls(ctx: RunContext) -> CheckResult:
     return _res(
         "http.tls",
         "fail",
-        f"Remote MCP endpoint {ctx.session.target_label!r} uses cleartext http:// instead of https://.",
+        f"Remote MCP endpoint {ctx.redactor.safe_terminal_text(ctx.session.target_label)!r} "
+        "uses cleartext http:// instead of https://.",
         severity="high",
     )
 
@@ -479,6 +507,7 @@ async def check_http_oauth_metadata(ctx: RunContext) -> CheckResult:
 
     target_host = (parsed_target.hostname or "").strip("[]").lower()
     target_is_local = is_local_or_private_host(target_host)
+    fail_closed_dns = getattr(ctx.session, "_custom_transport", None) is None
 
     for cand_url in candidate_urls:
         try:
@@ -486,7 +515,9 @@ async def check_http_oauth_metadata(ctx: RunContext) -> CheckResult:
             meta_parts = urlsplit(clean_meta_url)
             meta_host = (meta_parts.hostname or "").strip("[]").lower()
             if _is_cloud_metadata_host(meta_host) or _resolves_to_non_public_ip(
-                meta_host, link_local_only=True
+                meta_host,
+                link_local_only=True,
+                fail_closed_on_dns_error=fail_closed_dns,
             ):
                 meta_error = (
                     "Refusing link-local/cloud metadata RFC 9728 URL (SSRF guard): "
@@ -499,15 +530,35 @@ async def check_http_oauth_metadata(ctx: RunContext) -> CheckResult:
                         f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
                     )
                     continue
-                if is_local_or_private_host(meta_host) or _resolves_to_non_public_ip(meta_host):
+                if is_local_or_private_host(meta_host) or _resolves_to_non_public_ip(
+                    meta_host,
+                    fail_closed_on_dns_error=fail_closed_dns,
+                ):
                     meta_error = (
                         f"Refusing non-public/private RFC 9728 metadata host (SSRF guard): "
                         f"{meta_host!r}"
                     )
                     continue
-            elif meta_parts.scheme != "https" and not is_loopback_host(meta_host):
-                meta_error = f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
-                continue
+            else:
+                if (
+                    meta_parts.scheme,
+                    meta_host,
+                    meta_parts.port,
+                ) != (
+                    parsed_target.scheme,
+                    target_host,
+                    parsed_target.port,
+                ):
+                    meta_error = (
+                        "Refusing cross-origin/cross-port RFC 9728 URL from local target "
+                        f"(SSRF guard): {clean_meta_url!r}"
+                    )
+                    continue
+                if meta_parts.scheme != "https" and not is_loopback_host(meta_host):
+                    meta_error = (
+                        f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
+                    )
+                    continue
             resp = await ctx.session.raw_probe_url(
                 "GET",
                 clean_meta_url,

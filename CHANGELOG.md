@@ -4,198 +4,162 @@ All notable changes to `mcpsheriff` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+## [2.0.3] — 2026-12-06
+
+### Security
+
+- **Workspace containment & symlink jail:** enforced strict workspace root bounds
+  (with `followlinks=False` and resolved `is_relative_to`) in local config, skill,
+  and hook discovery across both `mcpsheriff scan` and `mcpsheriff mcp-serve`.
+- **Fail-closed SSRF & `trust_env=False`:** blocked CGNAT `100.64.0.0/10`, Alibaba
+  IMDS `100.100.100.200`, NAT64 `64:ff9b::/96`, and non-global IPs; failed closed
+  on live DNS lookup errors; restricted local target `resource_metadata` probes to
+  matching origin and port; disabled implicit `.netrc`/env proxy loading on HTTP probes.
+- **Complete secret redaction & atomic file writes:** redacted HTTP(S) userinfo and
+  sensitive query parameters across URLs, `MCP-CFG-003`, `mcp-serve` responses, HTML
+  reports, and `ScanReport.to_dict()` `live_reports`; preserved replaced secret values
+  when redacting minified JSON `--fix` diffs and wrote config backups/updates via
+  `O_NOFOLLOW`, `0600` file mode, and atomic replace.
+- **HTML XSS defense-in-depth:** escaped `<`, `>`, `&`, `\u2028`, and `\u2029` inside
+  embedded report script JSON.
+
+### Added
+
+- **OCI workspace mount in `server.json` & multi-stage `Dockerfile`:** switched container
+  runtime directory to `/workspace` (`0555`, non-root UID `10001`), added `.dockerignore`,
+  shipped `docs/assets/logo.png`, and added `runtimeHint: docker` `--mount` arguments
+  plus `--workspace /workspace` in `server.json`.
+- **Live findings in `scan --sarif` & `--markdown`:** included failed/error live server
+  checks from `--live` scans inside SARIF 2.1.0 and Markdown summaries, alongside an
+  explicit `verdict` (`PASS` / `FAIL` / `NO TARGETS`) in JSON output.
+- **Upgraded 2026 Research & SEO Pages:** expanded `/state-of-mcp-security-2026/` with
+  methodology, `.a*` sampling skew and `@normahub/mcp-server` disclosures, per-applicable
+  rule denominators, `MCP-PROTO-003` breakdown, timeout separation, and split stdio
+  (`0.5 ms`) vs HTTP (`379.1 ms`) latencies.
+
+### Fixed
+
+- **Static scanner & parser coverage:** caught Claude Code colon wildcards
+  (`Bash(curl:*)`), second live secrets following placeholder tokens in `MCP-SKILL-004`,
+  zero-width joiners in `MCP-SKILL-001`, malformed `settings.json`/`hooks.json`
+  (`MCP-CFG-000`), `bash -lc`/`powershell -enc` wrappers, and unpinned/pinned
+  `uvx --with` dependencies.
+- **CLI, `mcp-serve` & compliance fidelity:** allowed `lock --profile ci` (`ignore:
+  ["latency"]`) while blocking partial snapshots lacking core capability checks; removed
+  non-applicable `MITRE ATLAS` tags and pure wire-conformance `MCP08` credit in
+  `compliance.py`; aligned terminal/Markdown/HTML verdicts with `--fail-on`; handled
+  `timeout: null` and `SIGTERM`/`BrokenPipeError` cleanly in `mcp-serve`; converted
+  relative `README.md` links to absolute GitHub URLs for PyPI; and updated CI/Release
+  workflows to `codeql-action@v4`, `actions/checkout@v7.0.1`, fail-closed `install.sh`,
+  and fork-PR-safe SARIF uploads.
+
 ## [2.0.2] — 2026-12-06
 
-### Security & Engine Hardening
+### Security
 
 - **Workspace-jailed, read-only default `mcpsheriff mcp-serve`:** removed default
   subprocess command execution and private-network SSRF vectors; exposed 4 workspace-safe
   tools (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`,
   `list_security_rules`) with opt-in `--allow-exec`, `--allow-private-http`, `--allow-global`,
   and `--workspace`, running on a single asyncio event loop.
-- **Streamable HTTP, CORS & OAuth RFC 9728 hardening:** added non-hanging bounded SSE probing in
-  `raw_probe_url`, stopped treating keyless `session_id` as auth context in `_has_auth_context`,
-  mapped Fetch-blocked `ACAO: *` + `ACAC: true` to `medium`, separated `ProtocolError` into
-  `error`, and enforced SSRF checks on `MCP-AUTH-001` `resource_metadata` URLs.
-- **Rug-pull lockfile v3 (`drift.py`):** now hashes and fails (`critical`) on newly injected
-  tools, prompts, resources, optional `inputSchema` properties, `initialize.instructions`,
+- **Streamable HTTP, CORS & OAuth RFC 9728 hardening:** added non-hanging SSE probing,
+  stopped treating keyless sessions as authenticated context, mapped Fetch-blocked
+  `ACAO: *` + `ACAC: true` to `medium`, separated transport `ProtocolError` into
+  `error`, and enforced SSRF checks on OAuth `resource_metadata` URLs.
+
+### Added
+
+- **Rug-pull lockfile v3:** hashes and fails (`critical`) on newly injected tools,
+  prompts, resources, optional `inputSchema` properties, `initialize.instructions`,
   tool `title`, `prompt.arguments`, and `resource_templates`.
-- **Scanner, Sanitizer, Fixer & Supply Chain:** removed global `os.environ` mutation in
-  `scan --live` via `StdioSession(extra_env=...)`, expanded secret/URL/docker/runner detection,
-  fixed source-dir skill false positives, enforced atomic `0600` `.mcpsheriff.bak` backups and
-  `Authorization` diff redaction, supported `--json -` stdout output, added `MCP-CFG-000`
-  compliance mapping & documentation, and removed fabricated `MITRE ATLAS` tags from pure
-  protocol/schema linters.
+- **Deduplicated 2026 Benchmark (`117` live servers) & SEO Hub (`docs/`):** collapsed
+  repeated subdomain endpoints, tracked per-rule severity breakdowns, shipped dark/light
+  HTML dashboards with clickable rule docs, `robots.txt`, `sitemap.xml`, `llms.txt`,
+  `CITATION.cff`, and `state-of-mcp-security-2026/` + `rules/` static pages.
+- **Distribution & Supply Chain:** added `mcpsheriff-linux-arm64` binary builds (6
+  artifacts + `SHA256SUMS`), pinned `Dockerfile` base digest and CI action SHAs, upgraded
+  `docs/install.sh` with `SHA256SUMS` checks, and aligned `server.json` with `2025-12-11`.
 
-### Release, Visuals, SEO & CI Pipeline
+### Fixed
 
-- **Deduplicated 2026 Benchmark (`117` live servers):** collapsed repeated subdomain endpoints,
-  tracked full per-rule `Critical/High/Medium/Low/Error` severity breakdowns in `results.json`
-  and `docs/data.json`, and refreshed HTTP conformance on `v2.0.2` (`55/80` CI pass, `20/29`
-  HTTP CI pass with `0` critical/high Origin vulnerabilities).
-- **Interactive & Static Docs Hub (`docs/`):** fixed `NO TARGETS` neutral pill and light-mode
-  contrast in `html_report.py`, added clickable `help_uri` rule links, unified geometric shield
-  mark across hub/assets/PDF, generated `robots.txt`, `sitemap.xml`, `llms.txt`, `CITATION.cff`,
-  and pre-rendered `state-of-mcp-security-2026/` & `rules/` HTML pages.
-- **Distribution & Supply Chain Hardening:** added `mcpsheriff-linux-arm64` (`ubuntu-24.04-arm`)
-  to GitHub Releases (6 artifacts + `SHA256SUMS` = 7 assets), pinned `Dockerfile` base digest and
-  all CI Action commit SHAs, upgraded `docs/install.sh` to SHA-256 verified binary installs with
-  `uv tool`/`pipx` fallback, updated `server.json` to `2025-12-11` (`<= 100` char description +
-  `pypi` & `oci`), and made `action.yml` skip `setup-python` when Python `3.10+` is present.
+- **Scanner, Sanitizer, Fixer & Supply Chain:** eliminated global environment mutation
+  in `scan --live`, expanded secret/URL/docker/runner detection, fixed source-dir skill
+  false positives, enforced atomic `0600` `.mcpsheriff.bak` backups and secret-redacted
+  diffs, added `--json -` stdout streaming, documented `MCP-CFG-000`, and cleaned
+  compliance mappings.
 
 ## [2.0.1] — 2026-12-06
 
 ### Fixed
 
 - **Positional directory & explicit path isolation in `mcpsheriff scan <path>`:**
-  passing a project directory (e.g. `mcpsheriff scan examples/vulnerable-mcp-demo`)
-  now discovers project MCP configs (`.mcp.json`, `.cursor/mcp.json`, etc.), skills,
-  and IDE hooks inside that directory without leaking unrelated files from the caller's
-  working directory, handles standalone flat skill directories cleanly, and fails fast
-  with exit `2` on non-existent target paths.
-- **Homebrew tap formula:** updated `mcpsheriff.rb` to install SHA-256 verified
-  standalone binaries on macOS ARM64 & Linux x64, with `python@3.12 -m venv` +
-  `buildpath` fallback for Intel macOS and Linux ARM64 (avoiding `virtualenv_create`'s
-  `without_pip: true` failure in Homebrew 4.x).
-- **Release `SHA256SUMS` & workflow least-privilege hardening:** added a `checksums`
-  release job generating a unified 5-asset `SHA256SUMS` (`whl`, `tar.gz`, `linux-x64`,
-  `macos-arm64`, `windows-x64.exe`) with SLSA provenance attestation, and scoped
-  GitHub Actions workflow tokens to least-privilege `contents: read` at top level
-  with per-job write permissions.
+  scoped discovery inside explicit project directories without leaking caller working
+  directory files, handled standalone flat skill directories cleanly, and exited `2` on
+  non-existent paths.
+- **Homebrew tap formula & release `SHA256SUMS`:** published unified 5-asset checksums
+  with SLSA provenance and scoped workflow tokens to least-privilege `contents: read`.
 
 ## [2.0.0] — 2026-12-06
 
 ### Added
 
-- **AI Agent Skills, Rules & IDE Hooks Static Scanner (`9` rules):** added
-  `MCP-SKILL-001`..`006` and `MCP-HOOK-001`..`003` auditing `.claude/skills`,
-  `.agents/skills`, `.cursor/rules`, `.cursorrules`, `CLAUDE.md`, `AGENTS.md`,
-  `.github/copilot-instructions.md`, `.claude/settings*.json`, and
-  `.cursor/hooks.json` with fail-closed `512 KiB` / `250` file limits.
-- **Full OWASP MCP Top 10, MITRE ATLAS & CWE Compliance Engine:** mapped all
-  **`40`** deterministic rules in `mcpsheriff/compliance.py`, surfacing tags
-  in `mcpsheriff list-checks`, `--compliance owasp-mcp`, JSON, SARIF 2.1.0,
-  and HTML reports.
-- **Safe Auto-Fix (`--fix`, `--dry-run`):** automatically rewrites plaintext
-  credentials (`MCP-CFG-001`) to `${ENV_VAR}` placeholders and upgrades remote
-  cleartext `http://` endpoints (`MCP-CFG-003`) to `https://` with `0600`
-  `.mcpsheriff.bak` backups and secret-redacted unified diffs.
-- **Custom Organizational YAML/JSON/TOML Policies (`--rules`, `MCP-POLICY-001`)
-  & Expiring SHA-256 Baseline Suppression (`--baseline`, `--write-baseline`):**
-  supports `deny_servers`, `deny_tools`, `allow_hosts`, custom regex rules,
-  and date-bound baseline exceptions (`expires: YYYY-MM-DD`).
-- **Opt-In OSV.dev Supply-Chain CVE Lookup (`--check-cve`, `MCP-SUPPLY-001`):**
-  queries OSV.dev batch vulnerability API for pinned `npx`/`uvx`/`pipx` MCP
-  server packages without running any external package code.
-- **Offline Interactive HTML Security Dashboard (`--html`):** self-contained
-  single-file dark/light HTML report with live search, severity/status filters,
-  and OWASP/ATLAS/CWE tags.
-- **Built-in Read-Only MCP Server (`mcpsheriff mcp-serve`) & Claude Code
-  Plugin:** exposes 4 read-only annotated MCP tools (`audit_local_configs`,
-  `audit_mcp_server`, `audit_skill_file`, `list_security_rules`), passing
-  its own live wire-protocol audit.
-- **GitHub Action v2 with Sticky PR Comment Bot (`comment-pr: 'true'`),
-  `mode: scan | run`, `rules`, `baseline`, and `html-file`.**
-- **Tier-1 Repository, Trust & Distribution Ecosystem:** added `README.zh-CN.md`,
-  `CODE_OF_CONDUCT.md`, `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md`, `Makefile`,
-  7 verified recipes under `examples/`, 20-case empirical `evals/` precision
-  harness + `docs/FALSE_POSITIVE_AUDIT.md`, OpenSSF Scorecard, CodeQL,
-  `self-scan.yml`, weekly ecosystem refresh workflow, `.pre-commit-hooks.yaml`,
-  `docs/install.sh`, Homebrew tap formula, Official MCP Registry `server.json`,
-  SLSA build provenance attestations, and `docs/reports/state-of-mcp-security-2026.pdf`.
+- **AI Agent Skills, Rules & IDE Hooks Static Scanner (`9` rules):** `MCP-SKILL-001`..`006`
+  and `MCP-HOOK-001`..`003` with fail-closed `512 KiB` / `250` file limits.
+- **OWASP MCP Top 10, MITRE ATLAS & CWE Compliance Engine** across CLI, JSON, SARIF
+  2.1.0, and HTML reports.
+- **Safe Auto-Fix (`--fix`, `--dry-run`)**, **Custom Policy Engine (`--rules`)**,
+  **Expiring Baseline (`--baseline`)**, **Opt-In OSV.dev CVE Lookup (`--check-cve`)**,
+  **Offline HTML Dashboard (`--html`)**, **Built-in MCP Server (`mcpsheriff mcp-serve`)**,
+  **Claude Code Plugin**, and **GitHub Action v2**.
+- **Repository, Trust & Benchmark Artifacts:** `README.zh-CN.md`, `CODE_OF_CONDUCT.md`,
+  `ROADMAP.md`, `CLAUDE.md`, `AGENTS.md`, `Makefile`, `examples/`, 20-case `evals/`
+  corpus + `docs/FALSE_POSITIVE_AUDIT.md`, OpenSSF Scorecard, CodeQL, `self-scan.yml`,
+  `.pre-commit-hooks.yaml`, `docs/install.sh`, Homebrew formula, `server.json`, SLSA
+  provenance, and `docs/reports/state-of-mcp-security-2026.pdf`.
 
 ### Fixed
 
-- **`MCP-CFG-001` false positive on benign non-secret env vars & placeholders:**
-  separated pattern-based secret detection from `SecretRedactor` literal
-  collection so benign values such as `NODE_ENV=production`, `TZ=America/New_York`,
-  and `API_KEY=changeme` produce `0.0%` false positives across `evals/benign/`.
-- **`list-checks` OWASP column width:** widened column so dual OWASP tags
-  (e.g. `MCP01,MCP07`) render without truncation.
+- **Benign env/placeholder false positives (`MCP-CFG-001`)** and **`list-checks` column
+  width** (`MCP01,MCP07`).
 
 ## [1.2.0] — 2026-12-06
 
 ### Added
 
-- **Offline static-first local audit (`mcpsheriff scan`):** discovers MCP
-  configs for Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, OpenCode,
-  and Codex CLI (`JSON`/`JSONC`/`TOML`) without executing child servers unless
-  `--live` is explicitly supplied.
-- **Config security rules (`MCP-CFG-001`..`005`) & cross-server shadowing
-  (`MCP-SEC-004`):** detects hardcoded secrets, unpinned `npx`/`uvx`/`docker`
-  runners, cleartext remote `http://`, inline shell wrappers, duplicate server
-  names, and active cross-server tool collisions or shadowing directives.
-- **Ergonomic rug-pull lockfiles:** `mcpsheriff lock` and `mcpsheriff verify`
-  subcommands wrapping schema & description hash pinning.
-- **MCP `2026-07-28` & OAuth `RFC 9728` coverage:** added protocol version
-  negotiation support for `2026-07-28`, `MCP-PROTO-009` (`tools/list` order
-  determinism), `MCP-HTTP-006` (local/private `Host` header DNS-rebinding
-  guard), and `MCP-AUTH-001` (`WWW-Authenticate` + Protected Resource Metadata
-  audit on HTTP `401` servers).
-- **0–100 Score & `A+..F` Grade + `--style score` badge mode:** added overall
-  health scoring to terminal, JSON, Markdown, badge CLI, and GitHub Action
-  outputs (`score`, `grade`, `verdict`).
-- **`action.yml`, GHCR container & trust docs:** added `headers`, `pass-env`,
-  `config`, `only`, `ignore`, `timeout`, `badge-svg`, and optional
-  `upload-sarif` inputs, `Dockerfile` + GHCR workflow, `docs/rules.md`,
-  `SECURITY.md`, `CONTRIBUTING.md`, and issue templates.
+- **Offline static-first local audit (`mcpsheriff scan`)**, **Config security rules
+  (`MCP-CFG-001`..`005`, `MCP-SEC-004`)**, **`mcpsheriff lock`/`verify`**, **MCP
+  `2026-07-28` & OAuth RFC 9728**, **0–100 Score & `A+..F` Grade**, and **GitHub Action
+  v1**.
 
 ### Fixed
 
-- **`MCP-HTTP-001` public keyless CORS classification:** stopped marking public
-  unauthenticated HTTPS servers with `Access-Control-Allow-Origin: *` (and no
-  credentials) as `CRITICAL`; reserved `critical` for credentialed CORS,
-  loopback/private DNS rebinding, and authenticated endpoints.
-- **`HttpSession.notify()` `202`/`204` hang:** avoid blocking on response body
-  reading after HTTP `202 Accepted` or `204 No Content`.
-- **`MCP-PROTO-001` empty `serverInfo.version`:** treat empty or null version
-  strings as a non-fatal advisory so the remaining checks still execute.
-- **`mcpsheriff badge` denominator:** count `passed/applicable` (`total -
-  skipped`) instead of showing `13/19` on compliant `stdio` servers.
-- **Broken SARIF `helpUri`:** linked every rule to its exact anchor in
-  `docs/rules.md`.
+- Public keyless `MCP-HTTP-001` CORS classification, HTTP `202`/`204` notification
+  handling, empty `serverInfo.version`, badge denominator, and SARIF `helpUri` anchors.
 
 ## [1.0.0] — 2026-12-05
 
-### Breaking Changes
+### Changed
 
-- Dropped Python 3.9 (requires Python `>=3.10`).
-- Rebuilt transports on async `asyncio` subprocesses and `httpx` with strict
-  `http://`/`https://` URL validation (`file://` and HTTP redirects refused).
-- Default stdio environment is sanitized (`--pass-env` / `--inherit-env`
-  opt-in) instead of inheriting parent secrets.
-- Removed `normahub.cc/mcpsheriff` badge default link in favor of the GitHub
-  project URL.
+- **Breaking:** dropped Python 3.9 (requires `>= 3.10`), rebuilt async transports on
+  `asyncio` + `httpx` with strict URL validation, and sanitized default stdio environments.
 
 ### Added
 
-- `MCP-HTTP-001`..`005`: Streamable HTTP security checks (`Origin` DNS
-  rebinding, `MCP-Protocol-Version`, `202 Accepted` notifications,
-  `Mcp-Session-Id` hygiene/`404`, remote TLS).
-- `MCP-SCHEMA-001`..`003`: full `jsonschema` Draft 2020-12 / Draft-07 validation
-  for `inputSchema` + `outputSchema`, LLM provider compatibility (missing array
-  `items`, top-level combinators), and `ToolAnnotations` contradictions.
-- `MCP-SEC-001`..`003`: OWASP tool poisoning / invisible Unicode scanner,
-  credential & traceback leak detection, and `--active-security` resource
-  traversal probes.
-- `MCP-DRIFT-001` v2 snapshot format keyed by resource `uri` with SHA-256
-  rug-pull detection.
-- SARIF 2.1.0 reporter (`--sarif`), Markdown PR summary (`--markdown`),
-  `mcpsheriff.toml` config support, Shields.io JSON output (`--shields-json`),
-  composite GitHub `action.yml`, and PyPI OIDC Trusted Publishing workflow.
-
-### Fixed
-
-- Adopted SEP-986 tool naming (`^[A-Za-z0-9_.\-/]{1,128}$`), removed false
-  failures on dynamic `listChanged` empty tool lists or optional descriptions,
-  caught `capabilities: null` and non-dict `serverInfo`, fixed unreachable
-  `except RpcError:` branch in `errors.recovery`, made `stdout.hygiene` return
-  `SKIP` on HTTP and flag non-JSON-RPC JSON dicts on stdio.
-- Fixed subprocess EOF hang (now fails immediately), PGID child cleanup on POSIX,
-  WHATWG streaming SSE parser, auth/`MCP-Protocol-Version` on HTTP `DELETE`,
-  ANSI/OSC terminal stripping, XML 1.0 JUnit stripping, `--help` on subcommands,
-  and `0/0` false-green / `bool`-typed counts in `mcpsheriff-badge`.
+- Streamable HTTP checks (`MCP-HTTP-001`..`005`), JSON Schema checks
+  (`MCP-SCHEMA-001`..`003`), runtime tool security (`MCP-SEC-001`..`003`), `MCP-DRIFT-001`
+  v2, SARIF/Markdown/Shields reporters, and PyPI OIDC Trusted Publishing.
 
 ## [0.2.0] — 2025-11-01
 
 Initial protocol conformance CLI and SVG badge generator.
+
+[Unreleased]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.2...v2.0.3
+[2.0.2]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.1...v2.0.2
+[2.0.1]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/normahubcc/mcpsheriff/compare/v1.2.0...v2.0.0
+[1.2.0]: https://github.com/normahubcc/mcpsheriff/compare/v1.0.0...v1.2.0
+[1.0.0]: https://github.com/normahubcc/mcpsheriff/compare/v0.2.0...v1.0.0
+[0.2.0]: https://github.com/normahubcc/mcpsheriff/releases/tag/v0.2.0

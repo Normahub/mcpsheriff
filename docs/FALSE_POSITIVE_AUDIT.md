@@ -4,7 +4,7 @@ Deterministic security scanners earn trust only when their false-positive rate i
 workspaces — not assumed. Every pull request in `mcpsheriff` executes our reproducible evaluation harness
 ([evals/run_evals.py](../evals/run_evals.py)) against benign and malicious fixtures in CI.
 
-## Summary Results (`v2.0.2`)
+## Summary Results (`v2.0.3`)
 
 | Metric | Value | Gate |
 | :--- | :---: | :---: |

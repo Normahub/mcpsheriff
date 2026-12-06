@@ -36,7 +36,12 @@ def _schema_required(schema: Any) -> set[str]:
 
 def build_snapshot(ctx: RunContext) -> dict[str, Any]:
     tools_map: dict[str, Any] = {}
-    for tool in sorted(ctx.tools, key=lambda t: str(t.get("name", ""))):
+    valid_tools = [
+        t
+        for t in ctx.tools
+        if isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"].strip()
+    ]
+    for tool in sorted(valid_tools, key=lambda t: str(t.get("name", ""))):
         name = str(tool["name"])
         desc = str(tool.get("description") or "")
         in_schema = tool.get("inputSchema") or {}

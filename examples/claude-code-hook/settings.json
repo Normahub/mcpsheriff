@@ -4,7 +4,7 @@
       "Read",
       "Grep",
       "Glob",
-      "Bash(mcpsheriff scan *)"
+      "Bash(mcpsheriff scan --no-global --fail-on critical)"
     ],
     "deny": [
       "Bash(rm -rf *)",

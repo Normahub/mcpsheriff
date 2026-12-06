@@ -65,7 +65,7 @@ from mcpsheriff.supply_chain import (
     SUPPLY_CHAIN_RULES,
     PackageRef,
     check_osv_vulnerabilities,
-    extract_package_from_command,
+    extract_packages_from_command,
 )
 from mcpsheriff.transport.base import AsyncMcpSession
 from mcpsheriff.transport.http import HttpSession, validate_http_url
@@ -132,9 +132,36 @@ _SCAN_SCORE_DEDUCTION: dict[Severity, int] = {
 
 _URL_QUERY_SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|token|secret|password)=([^&\s]+)")
 _SHELL_EXECUTABLES = frozenset(
-    {"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh"}
+    {
+        "sh",
+        "bash",
+        "zsh",
+        "dash",
+        "ash",
+        "ksh",
+        "cmd",
+        "cmd.exe",
+        "powershell",
+        "powershell.exe",
+        "pwsh",
+    }
 )
 _SHELL_INLINE_FLAGS = frozenset({"-c", "/c", "-command", "/command"})
+_POSIX_SHELL_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
+_POWERSHELL_ENCODED_RE = re.compile(
+    r"^[-/](?:c|cmd|command|e|en|enc|encodedcommand)$", re.IGNORECASE
+)
+
+
+def _is_inline_shell_flag(exe_name: str, arg: str) -> bool:
+    low = arg.lower()
+    if low in _SHELL_INLINE_FLAGS:
+        return True
+    if exe_name in {"sh", "bash", "zsh", "dash", "ash", "ksh"} and _POSIX_SHELL_RE.match(arg):
+        return True
+    if exe_name in {"powershell", "powershell.exe", "pwsh"} and _POWERSHELL_ENCODED_RE.match(arg):
+        return True
+    return False
 _BROAD_FS_PATHS = frozenset(
     {"/", "/*", "~", "~/", "$HOME", "${HOME}", "C:\\", "C:/", "c:\\", "c:/"}
 )
@@ -282,10 +309,27 @@ class ScanReport:
             return True
         return any(rep.should_fail(fail_on) for rep in self.live_reports.values())
 
-    def to_dict(self) -> dict[str, Any]:
+    def verdict_for(
+        self,
+        fail_on: Literal["critical", "high", "medium", "low"] = "high",
+    ) -> str:
+        if not self.has_scanned_targets:
+            return "NO TARGETS"
+        if self.should_fail(fail_on) or any(
+            r.summary["errors"] > 0 for r in self.live_reports.values()
+        ):
+            return "FAIL"
+        return "PASS"
+
+    def to_dict(
+        self,
+        *,
+        fail_on: Literal["critical", "high", "medium", "low"] = "high",
+    ) -> dict[str, Any]:
         return {
             "schema_version": "2",
             "mode": "live" if self.live_mode else "static-safe",
+            "verdict": self.verdict_for(fail_on),
             "duration_ms": round(self.duration_ms, 2),
             "score": self.score,
             "grade": self.grade,
@@ -294,7 +338,7 @@ class ScanReport:
             "hooks_scanned": list(self.hooks_scanned),
             "suppressed_count": self.suppressed_count,
             "expired_baseline_count": self.expired_baseline_count,
-            "warnings": list(self.warnings),
+            "warnings": [self.redactor.safe_terminal_text(w) for w in self.warnings],
             "servers": [
                 {
                     "source_client": srv.source_client,
@@ -313,7 +357,10 @@ class ScanReport:
                 for srv in self.servers
             ],
             "findings": [f.to_dict(self.redactor) for f in self.all_findings],
-            "live_reports": {k: rep.to_dict() for k, rep in self.live_reports.items()},
+            "live_reports": {
+                self.redactor.safe_terminal_text(k): self.redactor.scrub_obj(rep.to_dict())
+                for k, rep in self.live_reports.items()
+            },
         }
 
 
@@ -342,12 +389,24 @@ def discover_config_paths(
     cwd: Path | None = None,
     include_global: bool = True,
     home: Path | None = None,
+    restrict_root: Path | None = None,
 ) -> list[tuple[str, Path]]:
     """Discovers existing MCP config files across IDEs and coding agents."""
     found: list[tuple[str, Path]] = []
     seen: set[Path] = set()
+    restrict = restrict_root.resolve() if restrict_root is not None else None
+
+    def _within_restrict(path: Path) -> bool:
+        if restrict is None:
+            return True
+        try:
+            return path.resolve().is_relative_to(restrict)
+        except OSError:
+            return False
 
     def add_if_exists(label: str, path: Path) -> None:
+        if restrict is not None and (path.is_symlink() or not _within_restrict(path)):
+            return
         if not path.is_file():
             return
         resolved = path.resolve()
@@ -358,6 +417,8 @@ def discover_config_paths(
     if explicit_paths:
         for raw in explicit_paths:
             candidate = Path(raw)
+            if restrict is not None and not _within_restrict(candidate):
+                raise ValueError(f"Path {raw!r} escapes allowed workspace root '{restrict}'.")
             if not candidate.is_file():
                 raise FileNotFoundError(f"MCP config file not found: {raw}")
             add_if_exists(_infer_client_label(candidate), candidate)
@@ -645,7 +706,6 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
         val_flags = {
             "--python",
             "-p",
-            "--with",
             "--from",
             "--spec",
             "--index-url",
@@ -658,6 +718,8 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
         }
         idx = 1 if (exe.startswith("pipx") and args and args[0] == "run") else 0
         from_pkg: str | None = None
+        with_pkgs: list[str] = []
+        target_pkg: str | None = None
         i = idx
         while i < len(args):
             arg = args[i]
@@ -669,6 +731,14 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
                 from_pkg = arg.split("=", 1)[1]
                 i += 1
                 continue
+            if arg == "--with" and i + 1 < len(args):
+                with_pkgs.extend(p.strip() for p in args[i + 1].split(",") if p.strip())
+                i += 2
+                continue
+            if arg.startswith("--with="):
+                with_pkgs.extend(p.strip() for p in arg.split("=", 1)[1].split(",") if p.strip())
+                i += 1
+                continue
             if arg in val_flags and i + 1 < len(args):
                 i += 2
                 continue
@@ -676,17 +746,25 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
                 i += 1
                 continue
             target_pkg = from_pkg or arg
-            if not _is_py_pinned(target_pkg):
-                pin_hint = (
-                    "pkg@version (or --from pkg==version)"
-                    if exe.startswith("uvx")
-                    else "pkg==version"
-                )
-                return (
-                    f"Unpinned {exe} package {target_pkg!r} "
-                    f"(pin with {pin_hint} to prevent supply-chain drift)"
-                )
             break
+        if target_pkg is None and from_pkg:
+            target_pkg = from_pkg
+        if target_pkg is not None and not _is_py_pinned(target_pkg):
+            pin_hint = (
+                "pkg@version (or --from pkg==version)"
+                if exe.startswith("uvx")
+                else "pkg==version"
+            )
+            return (
+                f"Unpinned {exe} package {target_pkg!r} "
+                f"(pin with {pin_hint} to prevent supply-chain drift)"
+            )
+        for wpkg in with_pkgs:
+            if not _is_py_pinned(wpkg):
+                return (
+                    f"Unpinned {exe} --with package {wpkg!r} "
+                    "(pin with pkg==version to prevent supply-chain drift)"
+                )
 
     elif exe in {"docker", "docker.exe"} and args and args[0] == "run":
         docker_val_flags = {
@@ -845,6 +923,7 @@ def audit_static_servers(
             parsed = urlsplit(srv.url)
             host = (parsed.hostname or "").strip("[]").lower()
             if parsed.scheme == "http" and host and not is_loopback_host(host):
+                safe_url = redactor.safe_terminal_text(srv.url)
                 findings.append(
                     ScanFinding(
                         rule_id="MCP-CFG-003",
@@ -853,7 +932,7 @@ def audit_static_servers(
                         server=srv.name,
                         config_path=srv.config_path,
                         message=(
-                            f"Remote MCP endpoint {srv.url!r} uses cleartext http:// instead of https://."
+                            f"Remote MCP endpoint {safe_url!r} uses cleartext http:// instead of https://."
                         ),
                     )
                 )
@@ -861,8 +940,8 @@ def audit_static_servers(
         # MCP-CFG-004: Inline shell wrapper or overly broad filesystem access.
         if srv.transport == "stdio" and srv.command:
             exe_name = Path(srv.command[0]).name.lower()
-            lower_args = [a.lower() for a in srv.command[1:]]
-            if exe_name in _SHELL_EXECUTABLES and any(a in _SHELL_INLINE_FLAGS for a in lower_args):
+            inline_hits = [a for a in srv.command[1:] if _is_inline_shell_flag(exe_name, a)]
+            if exe_name in _SHELL_EXECUTABLES and inline_hits:
                 findings.append(
                     ScanFinding(
                         rule_id="MCP-CFG-004",
@@ -871,7 +950,8 @@ def audit_static_servers(
                         server=srv.name,
                         config_path=srv.config_path,
                         message=(
-                            f"Server launches via inline shell wrapper ({exe_name} -c); "
+                            f"Server launches via inline shell wrapper "
+                            f"({exe_name} {inline_hits[0]}); "
                             "prefer direct executable invocation."
                         ),
                     )
@@ -1039,15 +1119,24 @@ async def run_config_scan(
     baseline: dict[str, BaselineEntry] | None = None,
     check_cve: bool = False,
     osv_transport: httpx.AsyncBaseTransport | None = None,
+    restrict_root: Path | None = None,
 ) -> ScanReport:
     """Discovers IDE/agent MCP configs, skills, and hooks and performs static (or --live) audits."""
     t0 = time.perf_counter()
+    restrict = restrict_root.resolve() if restrict_root is not None else None
 
     explicit_dirs: list[Path] = []
     explicit_config_paths: list[str] = []
     explicit_skill_files: list[str] = []
     for raw in explicit_paths:
         expanded = Path(raw).expanduser()
+        if restrict is not None:
+            try:
+                resolved_cand = expanded.resolve()
+            except OSError as exc:
+                raise ValueError(f"Invalid path {raw!r}: {exc}") from exc
+            if not resolved_cand.is_relative_to(restrict):
+                raise ValueError(f"Path {raw!r} escapes allowed workspace root '{restrict}'.")
         if not expanded.exists():
             raise FileNotFoundError(f"Scan path not found: {raw}")
         if expanded.is_dir():
@@ -1063,12 +1152,22 @@ async def run_config_scan(
     def _add_cfg(items: Sequence[tuple[str, Path]]) -> None:
         for label, cfg_path in items:
             resolved = cfg_path.resolve()
+            if restrict is not None and not resolved.is_relative_to(restrict):
+                continue
             if resolved not in seen_cfg_resolved:
                 seen_cfg_resolved.add(resolved)
                 discovered_files.append((label, cfg_path))
 
     if not explicit_paths:
-        _add_cfg(discover_config_paths((), cwd=cwd, include_global=include_global, home=home))
+        _add_cfg(
+            discover_config_paths(
+                (),
+                cwd=cwd,
+                include_global=include_global and restrict is None,
+                home=home,
+                restrict_root=restrict,
+            )
+        )
     else:
         if explicit_config_paths:
             _add_cfg(
@@ -1077,10 +1176,19 @@ async def run_config_scan(
                     cwd=cwd,
                     include_global=False,
                     home=home,
+                    restrict_root=restrict,
                 )
             )
         for target_dir in explicit_dirs:
-            _add_cfg(discover_config_paths((), cwd=target_dir, include_global=False, home=home))
+            _add_cfg(
+                discover_config_paths(
+                    (),
+                    cwd=target_dir,
+                    include_global=False,
+                    home=home,
+                    restrict_root=restrict,
+                )
+            )
 
     configs_scanned = [str(p) for _, p in discovered_files]
     all_servers: list[DiscoveredServer] = []
@@ -1126,11 +1234,12 @@ async def run_config_scan(
             _merge_skills_hooks(
                 *discover_skill_and_hook_files(
                     cwd=cwd,
-                    include_global=include_global,
+                    include_global=include_global and restrict is None,
                     home=home,
                     extra_dirs=skill_paths,
                     include_cwd=True,
                     truncated_roots_out=truncated_skill_roots,
+                    restrict_root=restrict,
                 )
             )
         else:
@@ -1144,6 +1253,7 @@ async def run_config_scan(
                         extra_dirs=combined_explicit_skills,
                         include_cwd=False,
                         truncated_roots_out=truncated_skill_roots,
+                        restrict_root=restrict,
                     )
                 )
             for target_dir in explicit_dirs:
@@ -1155,6 +1265,7 @@ async def run_config_scan(
                             home=home,
                             include_cwd=True,
                             truncated_roots_out=truncated_skill_roots,
+                            restrict_root=restrict,
                         )
                     )
                 elif _is_flat_skill_dir(target_dir):
@@ -1166,6 +1277,7 @@ async def run_config_scan(
                             extra_dirs=[str(target_dir)],
                             include_cwd=False,
                             truncated_roots_out=truncated_skill_roots,
+                            restrict_root=restrict,
                         )
                     )
         static_findings.extend(
@@ -1253,14 +1365,14 @@ async def run_config_scan(
         pkg_refs: list[PackageRef] = []
         for srv in all_servers:
             if srv.transport == "stdio":
-                ref = extract_package_from_command(
-                    srv.command,
-                    client=srv.source_client,
-                    server=srv.name,
-                    config_path=srv.config_path,
+                pkg_refs.extend(
+                    extract_packages_from_command(
+                        srv.command,
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                    )
                 )
-                if ref is not None:
-                    pkg_refs.append(ref)
         static_findings.extend(
             ScanFinding(
                 rule_id=cve_hit.rule_id,
@@ -1392,6 +1504,18 @@ async def run_config_scan(
     )
 
 
+def _truncate_who(text: str, width: int = 29) -> str:
+    clean = strip_terminal_escapes(text)
+    if len(clean) <= width:
+        return clean
+    if "/" in clean:
+        head, tail = clean.split("/", 1)
+        if len(tail) + 5 <= width:
+            keep_head = width - len(tail) - 4
+            return f"{head[:keep_head]}.../{tail}"
+    return f"{clean[: width - 3]}..."
+
+
 def render_scan_table(
     report: ScanReport,
     *,
@@ -1443,7 +1567,7 @@ def render_scan_table(
         for f in report.all_findings:
             sev_col = red if f.severity in {"critical", "high"} else amber
             sev_cell = f"{sev_col}{bold}{f.severity.upper():<10}{reset}"
-            who = strip_terminal_escapes(f"{f.client}/{f.server}")[:29]
+            who = _truncate_who(f"{f.client}/{f.server}", 29)
             msg = strip_terminal_escapes(report.redactor.redact(f.message)).replace("\n", " ")
             lines.append(f"{sev_cell} {dim}{f.rule_id:<13}{reset} {who:<30} {msg}")
     else:
@@ -1455,7 +1579,7 @@ def render_scan_table(
             s = rep.summary
             st_col = green if (s["failed"] == 0 and s["errors"] == 0) else red
             lines.append(
-                f"  - {strip_terminal_escapes(label)}: "
+                f"  - {strip_terminal_escapes(report.redactor.redact(label))}: "
                 f"{st_col}{rep.score}/100 ({rep.grade}){reset} · "
                 f"{s['passed']}/{rep.applicable_count} passed, {s['failed']} failed"
             )
@@ -1478,7 +1602,8 @@ def render_scan_table(
         verdict_word = "PASS"
 
     lines.extend(
-        f"{amber}warning: {strip_terminal_escapes(warn)}{reset}" for warn in report.warnings
+        f"{amber}warning: {strip_terminal_escapes(report.redactor.redact(warn))}{reset}"
+        for warn in report.warnings
     )
 
     supp_note = f", {report.suppressed_count} suppressed" if report.suppressed_count else ""
@@ -1486,6 +1611,7 @@ def render_scan_table(
         f"Summary: {len(report.configs_scanned)} config(s), "
         f"{len(report.servers)} server(s), "
         f"{len(report.skills_scanned)} skill(s), "
+        f"{len(report.hooks_scanned)} hook(s), "
         f"{len(report.all_findings)} finding(s){supp_note} "
         f"({report.duration_ms:.0f}ms)"
     )
@@ -1505,21 +1631,22 @@ def render_scan_markdown(
     *,
     fail_on: Literal["critical", "high", "medium", "low"] = "high",
 ) -> str:
-    if not report.has_scanned_targets:
-        verdict = "NO TARGETS"
-    elif report.should_fail(fail_on) or any(
-        r.summary["errors"] > 0 for r in report.live_reports.values()
-    ):
-        verdict = "FAIL"
-    else:
-        verdict = "PASS"
+    verdict = report.verdict_for(fail_on)
+    live_fail_count = sum(
+        1
+        for rep in report.live_reports.values()
+        for res in rep.results
+        if res.status in ("fail", "error")
+    )
     lines = [
         "### mcpsheriff scan — Local MCP Security Audit",
         "",
         f"- **Mode:** `{'live' if report.live_mode else 'static-safe'}` · "
-        f"**Configs:** `{len(report.configs_scanned)}` · **Servers:** `{len(report.servers)}`",
+        f"**Configs:** `{len(report.configs_scanned)}` · **Servers:** `{len(report.servers)}` · "
+        f"**Skills:** `{len(report.skills_scanned)}` · **Hooks:** `{len(report.hooks_scanned)}`",
         f"- **Result:** `{verdict}` · **Score:** `{report.score}/100 ({report.grade})` · "
-        f"**Findings:** `{len(report.all_findings)}` (`{report.duration_ms:.0f}ms`)",
+        f"**Static Findings:** `{len(report.all_findings)}` · "
+        f"**Live Findings:** `{live_fail_count}` (`{report.duration_ms:.0f}ms`)",
         "",
     ]
     if report.all_findings:
@@ -1531,9 +1658,46 @@ def render_scan_markdown(
         )
         for f in report.all_findings:
             msg = escape_markdown(report.redactor.redact(f.message))
-            who = markdown_code_span(f"{f.client}/{f.server}")
+            who = markdown_code_span(report.redactor.redact(f"{f.client}/{f.server}"))
             lines.append(f"| {f.severity} | {markdown_code_span(f.rule_id)} | {who} | {msg} |")
         lines.append("")
+    if report.live_reports:
+        lines.extend(["#### Live Server Findings", ""])
+        any_live_rows = False
+        for srv_label, rep in sorted(report.live_reports.items()):
+            s = rep.summary
+            lines.append(
+                f"- {markdown_code_span(report.redactor.redact(srv_label))}: "
+                f"`{rep.score}/100 ({rep.grade})` · "
+                f"`{s['passed']}/{rep.applicable_count}` passed, `{s['failed']}` failed, "
+                f"`{s['errors']}` errors"
+            )
+        lines.append("")
+        live_rows = [
+            (srv_label, res)
+            for srv_label, rep in sorted(report.live_reports.items())
+            for res in rep.results
+            if res.status in ("fail", "error")
+        ]
+        if live_rows:
+            any_live_rows = True
+            lines.extend(
+                [
+                    "| Severity | Rule | Server / Check | Message |",
+                    "| --- | --- | --- | --- |",
+                ]
+            )
+            for srv_label, res in live_rows:
+                msg = escape_markdown(report.redactor.redact(res.message))
+                who = markdown_code_span(report.redactor.redact(f"{srv_label}/{res.name}"))
+                sev = "error" if res.status == "error" else res.severity
+                lines.append(
+                    f"| {sev} | {markdown_code_span(res.rule_id)} | {who} | {msg} |"
+                )
+            lines.append("")
+        if not any_live_rows:
+            lines.append("All live server checks passed.")
+            lines.append("")
     return "\n".join(lines)
 
 
@@ -1618,6 +1782,42 @@ def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
         }
         for f in report.all_findings
     ]
+    srv_config_by_label = {srv.label: srv.config_path for srv in report.servers}
+    for srv_label, live_rep in sorted(report.live_reports.items()):
+        cfg_path = srv_config_by_label.get(srv_label, "mcp-server")
+        for res in live_rep.results:
+            if res.status not in ("fail", "error"):
+                continue
+            level = (
+                "error"
+                if (res.status == "error" or res.severity in ("critical", "high"))
+                else "warning"
+            )
+            clean_msg = strip_terminal_escapes(
+                report.redactor.redact(f"[{srv_label}/{res.name}] {res.message}")
+            )
+            results.append(
+                {
+                    "ruleId": res.rule_id,
+                    "level": level,
+                    "message": {"text": clean_msg},
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": _sarif_artifact_location(cfg_path),
+                                "region": {"startLine": 1},
+                            }
+                        }
+                    ],
+                    "partialFingerprints": {
+                        "primaryLocationLineHash": finding_fingerprint(
+                            res.rule_id,
+                            f"{srv_label}/{res.name}",
+                            clean_msg,
+                        )
+                    },
+                }
+            )
     return {
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
@@ -1650,7 +1850,7 @@ def write_scan_reports(
     fail_on: Literal["critical", "high", "medium", "low"] = "high",
 ) -> None:
     if json_path:
-        rendered_json = json.dumps(report.to_dict(), indent=2) + "\n"
+        rendered_json = json.dumps(report.to_dict(fail_on=fail_on), indent=2) + "\n"
         if json_path == "-":
             sys.stdout.write(rendered_json)
             sys.stdout.flush()

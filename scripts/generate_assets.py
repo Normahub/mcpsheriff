@@ -7,16 +7,23 @@ import html
 import json
 import os
 import re
+import statistics
 import subprocess  # noqa: S404
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from PIL import Image
 from playwright.sync_api import Browser, sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcpsheriff.compliance import OWASP_MCP_CONTROLS, RULE_COMPLIANCE  # noqa: E402
+
 DATA_PATH = REPO_ROOT / "docs" / "data.json"
 ASSETS_DIR = REPO_ROOT / "docs" / "assets"
 REPORTS_DIR = REPO_ROOT / "docs" / "reports"
@@ -186,8 +193,48 @@ def _colorize_cli(text: str) -> str:
 def _term_css() -> str:
     return (
         ".c-red{color:#f87171;}.c-amber{color:#fbbf24;}.c-green{color:#34d399;}"
-        ".c-cyan{color:#22d3ee;}.c-muted{color:#64748b;}.b{font-weight:700;}"
+        ".c-cyan{color:#22d3ee;}.c-muted{color:#94a3b8;}.b{font-weight:700;}"
     )
+
+
+def _split_stats(data: dict[str, Any]) -> dict[str, Any]:
+    conf = data["conformance"]
+    stdio_lats = [
+        float(s["latency_ms"])
+        for s in conf
+        if s.get("ecosystem") in ("npm", "pypi") and s.get("latency_ms") is not None
+    ]
+    http_lats = [
+        float(s["latency_ms"])
+        for s in conf
+        if s.get("ecosystem") == "http" and s.get("latency_ms") is not None
+    ]
+    vendors: dict[str, bool] = {}
+    for srv in data["oauth_401"]:
+        host = (urlsplit(srv["target"]).hostname or "").lower()
+        parts = host.split(".")
+        vendor = "cloudflare.com" if host.endswith(".cloudflare.com") else ".".join(parts[-2:])
+        vendors[vendor] = vendors.get(vendor, True) and bool(srv.get("oauth_ready"))
+    return {
+        "stdio_p50_ms": round(statistics.median(stdio_lats), 1) if stdio_lats else 0.0,
+        "http_p50_ms": round(statistics.median(http_lats), 1) if http_lats else 0.0,
+        "oauth_unique_total": len(vendors),
+        "oauth_unique_ready": sum(1 for v in vendors.values() if v),
+    }
+
+
+def _render_logo_png(browser: Browser) -> None:
+    html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+    *{{box-sizing:border-box;margin:0;padding:0;}}
+    html,body{{width:256px;height:256px;background:transparent;display:grid;place-items:center;}}
+    .badge{{width:240px;height:240px;border-radius:56px;display:grid;place-items:center;
+      background:linear-gradient(145deg,#0f172a,#111c2d);
+      border:4px solid rgba(16,185,129,.52);}}
+    </style></head><body><div class="badge">{SHIELD_SVG.format(size=164)}</div></body></html>"""
+    page = browser.new_page(viewport={"width": 256, "height": 256}, device_scale_factor=1)
+    page.set_content(html_doc, wait_until="load")
+    page.screenshot(path=str(ASSETS_DIR / "logo.png"), omit_background=True)
+    page.close()
 
 
 def _render_heroes(browser: Browser, data: dict[str, Any], scan_out: str) -> None:
@@ -319,7 +366,7 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
     pre{{padding:14px 16px;font-family:ui-monospace,Menlo,monospace;font-size:10.6px;
       line-height:1.45;color:#e2e8f0;white-space:pre-wrap;word-break:break-word;}}
     .foot{{display:flex;justify-content:space-between;font-family:ui-monospace,Menlo,monospace;
-      font-size:12.5px;color:#64748b;border-top:1px solid #1e293b;padding-top:14px;}}
+      font-size:12.5px;color:#94a3b8;border-top:1px solid #1e293b;padding-top:14px;}}
     {_term_css()}
     </style></head><body>
       <div class="top">
@@ -376,10 +423,17 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
         is_dark = theme == "dark"
         bg = "#0b111c" if is_dark else "#f8fafc"
         card = "#131b2b" if is_dark else "#ffffff"
-        border = "#233047" if is_dark else "#e2e8f0"
+        border = "#233047" if is_dark else "#cbd5e1"
         text = "#f1f5f9" if is_dark else "#0f172a"
-        muted = "#94a3b8" if is_dark else "#475569"
+        muted = "#9aa4b2" if is_dark else "#475569"
         track = "#1e293b" if is_dark else "#e2e8f0"
+        kpi_ci = "#34d399" if is_dark else "#047857"
+        kpi_http = "#22d3ee" if is_dark else "#0e7490"
+        kpi_oauth = "#4ade80" if is_dark else "#15803d"
+        sev_palette = dict(SEV_COLORS)
+        if not is_dark:
+            sev_palette["medium"] = "#d97706"
+            sev_palette["low"] = "#475569"
 
         rows_html: list[str] = []
         for r in rules:
@@ -391,7 +445,7 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
                     continue
                 w_pct = 100.0 * cnt / max(max_fail, 1)
                 segs.append(
-                    f'<div class="seg" style="width:{w_pct:.2f}%;background:{SEV_COLORS[sev]}" '
+                    f'<div class="seg" style="width:{w_pct:.2f}%;background:{sev_palette[sev]}" '
                     f'title="{sev}: {cnt}"></div>'
                 )
             parts = ", ".join(
@@ -454,31 +508,33 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
             <div class="kpi"><div class="kv">{stats['total_audited']}</div>
               <div class="kl">{stats['audited_handshake_ok']} handshake +
                 {stats['oauth_401_count']} OAuth 401</div></div>
-            <div class="kpi"><div class="kv" style="color:#10b981">{stats['ci_pass_rate_pct']}%
+            <div class="kpi"><div class="kv" style="color:{kpi_ci}">{stats['ci_pass_rate_pct']}%
               </div><div class="kl">CI Pass (--fail-on high:
                 {stats['ci_pass_count']}/{stats['audited_handshake_ok']})</div></div>
-            <div class="kpi"><div class="kv" style="color:#06b6d4">
+            <div class="kpi"><div class="kv" style="color:{kpi_http}">
               {stats['http_ci_pass_count']}/{stats['http_count']}</div>
               <div class="kl">HTTP CI Pass (0 crit/high Origin bugs)</div></div>
-            <div class="kpi"><div class="kv" style="color:#22c55e">{stats['oauth_ready_pct']}%
+            <div class="kpi"><div class="kv" style="color:{kpi_oauth}">{stats['oauth_ready_pct']}%
               </div><div class="kl">OAuth RFC 9728
                 ({stats['oauth_ready_count']}/{stats['oauth_401_count']})</div></div>
           </div>
           <div class="chart">
             <div class="ch-head">
               <strong style="font-size:14px">Top Failing Rules by Severity Breakdown
-                (Cohort 1, n={stats['audited_handshake_ok']})</strong>
+                (Cohort 1, n={stats['audited_handshake_ok']}; HTTP n={stats['http_count']},
+                Stdio n={stats['stdio_count']})</strong>
               <div class="legend">
                 <span class="leg-item">
-                  <span class="sw" style="background:#ef4444"></span>Critical</span>
+                  <span class="sw" style="background:{sev_palette['critical']}"></span>Critical</span>
+                <span class="sw" style="display:none"></span>
                 <span class="leg-item">
-                  <span class="sw" style="background:#f97316"></span>High</span>
+                  <span class="sw" style="background:{sev_palette['high']}"></span>High</span>
                 <span class="leg-item">
-                  <span class="sw" style="background:#eab308"></span>Medium</span>
+                  <span class="sw" style="background:{sev_palette['medium']}"></span>Medium</span>
                 <span class="leg-item">
-                  <span class="sw" style="background:#64748b"></span>Low</span>
+                  <span class="sw" style="background:{sev_palette['low']}"></span>Low</span>
                 <span class="leg-item">
-                  <span class="sw" style="background:#a855f7"></span>Error</span>
+                  <span class="sw" style="background:{sev_palette['error']}"></span>Error</span>
               </div>
             </div>
             {"".join(rows_html)}
@@ -504,28 +560,58 @@ def _render_dashboard_preview(browser: Browser, dashboard_html: str) -> None:
     page.close()
 
 
+def _focus_scene_lines(raw: str, *, mode: str, limit: int = 34) -> list[str]:
+    lines = [ln for ln in raw.splitlines() if ln.strip()]
+    if mode == "scan":
+        # Preserve banner, header, top findings, VERDICT, and full OWASP matrix
+        try:
+            owasp_idx = next(i for i, ln in enumerate(lines) if "OWASP MCP Top 10" in ln)
+        except StopIteration:
+            return lines[:limit]
+        tail = lines[owasp_idx:]
+        verdict_idx = next((i for i, ln in enumerate(lines) if ln.startswith("VERDICT:")), owasp_idx - 1)
+        head_budget = max(8, limit - len(tail) - 3)
+        head = lines[:head_budget]
+        if verdict_idx >= head_budget:
+            verdict_block = [lines[verdict_idx - 1], lines[verdict_idx]]
+            return [*head, "  ...", *verdict_block, *tail][:limit]
+        return [*lines[:owasp_idx], *tail][:limit]
+    if mode == "verify":
+        # Preserve banner, header, passing summary, and ensure MCP-DRIFT-001 + VERDICT: FAIL fit
+        fail_lines = [ln for ln in lines if "FAIL" in ln or "MCP-DRIFT-001" in ln or ln.startswith(("◆ ", "STATUS", "---", "Remediation:", "  - ", "Summary:", "VERDICT:"))]
+        if len(fail_lines) <= limit:
+            return fail_lines
+        return [*fail_lines[:6], *fail_lines[-(limit - 6):]]
+    # fix dry-run: keep header + unified diff + summary
+    if len(lines) <= limit:
+        return lines
+    diff_start = next((i for i, ln in enumerate(lines) if ln.startswith("--- ")), 0)
+    tail = lines[max(diff_start, len(lines) - (limit - 4)):]
+    return [*lines[:3], "...", *tail][:limit]
+
+
 def _render_demo_gif(browser: Browser, outputs: dict[str, str]) -> None:
     scenes = [
         (
             "1/3 · Offline Workspace Scan + OWASP Top 10",
             "uvx mcpsheriff scan --compliance owasp-mcp examples/vulnerable-mcp-demo",
-            outputs["scan"].splitlines()[:19],
+            _focus_scene_lines(outputs["scan"], mode="scan", limit=34),
         ),
         (
             "2/3 · Secret-Redacted Safe Auto-Fix Dry Run",
             "uvx mcpsheriff scan --fix --dry-run examples/vulnerable-mcp-demo",
-            outputs["fix"].splitlines()[:20],
+            _focus_scene_lines(outputs["fix"], mode="fix", limit=34),
         ),
         (
             "3/3 · SHA-256 Rug-Pull Lockfile Verification",
             "uvx mcpsheriff verify --file mcp.lock.json -- python billing_mcp.py",
-            outputs["verify"].splitlines()[:18],
+            _focus_scene_lines(outputs["verify"], mode="verify", limit=34),
         ),
     ]
 
     frames: list[Image.Image] = []
     durations: list[int] = []
-    page = browser.new_page(viewport={"width": 960, "height": 540}, device_scale_factor=1)
+    page = browser.new_page(viewport={"width": 1040, "height": 680}, device_scale_factor=1)
 
     with tempfile.TemporaryDirectory(prefix="ms-gif-") as td:
         tmp = Path(td)
@@ -543,7 +629,7 @@ def _render_demo_gif(browser: Browser, outputs: dict[str, str]) -> None:
                 )
                 doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
                 *{{box-sizing:border-box;margin:0;padding:0;}}
-                body{{width:960px;height:540px;overflow:hidden;background:#080d16;color:#e2e8f0;
+                body{{width:1040px;height:680px;overflow:hidden;background:#080d16;color:#e2e8f0;
                   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:18px;}}
                 .win{{width:100%;height:100%;background:#0c1322;border:1px solid #1e293b;
                   border-radius:12px;overflow:hidden;display:flex;flex-direction:column;}}
@@ -552,11 +638,11 @@ def _render_demo_gif(browser: Browser, outputs: dict[str, str]) -> None:
                   border-bottom:1px solid #1e293b;font-size:12px;color:#94a3b8;}}
                 .dots{{display:flex;gap:6px;}}
                 .dot{{width:10px;height:10px;border-radius:50%;}}
-                .cmd{{padding:14px 18px 8px;font-size:13px;color:#34d399;}}
+                .cmd{{padding:12px 18px 6px;font-size:13px;color:#34d399;}}
                 .prompt{{color:#06b6d4;font-weight:700;margin-right:8px;}}
                 .cursor{{display:inline-block;width:8px;height:14px;background:#34d399;
                   vertical-align:middle;margin-left:3px;}}
-                pre{{padding:4px 18px 16px;font-size:10.9px;line-height:1.45;white-space:pre-wrap;
+                pre{{padding:4px 18px 14px;font-size:10.4px;line-height:1.35;white-space:pre-wrap;
                   word-break:break-word;flex:1;overflow:hidden;}}
                 {_term_css()}
                 </style></head><body><div class="win">
@@ -599,6 +685,7 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     stats = data["stats"]
     ev = data["evals"]
     ver = data["mcpsheriff_version"]
+    split = _split_stats(data)
     conformance = sorted(
         data["conformance"],
         key=lambda r: (-(r.get("score") or 0), r.get("latency_ms") or 99999.0),
@@ -607,16 +694,34 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     low_servers = sorted(conformance, key=lambda r: (r.get("score") or 999, r["slug"]))[:8]
     incomplete_oauth = [s for s in data["oauth_401"] if not s.get("oauth_ready")]
 
-    rule_rows = "".join(
-        f"<tr><td class='mono b'>{_esc(r['rule_id'])}</td>"
-        f"<td class='mono'>{_esc(r['name'])}</td>"
-        f"<td>{_esc(r['max_severity'])}</td>"
-        f"<td class='num'>{r['fail_count']} ({r['fail_pct']}%)</td>"
-        f"<td class='mono'>{r['severity_breakdown']['critical']}/"
-        f"{r['severity_breakdown']['high']}/{r['severity_breakdown']['medium']}/"
-        f"{r['severity_breakdown']['low']}/{r['severity_breakdown']['error']}</td></tr>"
-        for r in stats["rule_failures"]
-    )
+    app_denoms: dict[str, tuple[int, str]] = {
+        "MCP-HTTP-001": (29, "HTTP (29)"),
+        "MCP-PROTO-003": (80, "Cohort 1 (80)"),
+        "MCP-PROTO-007": (80, "Cohort 1 (80)"),
+        "MCP-HTTP-002": (29, "HTTP (29)"),
+        "MCP-PROTO-004": (37, "Resources (37)"),
+        "MCP-PROTO-006": (51, "Stdio (51)"),
+        "MCP-PROTO-009": (64, "Multi-tool (64)"),
+        "MCP-SCHEMA-003": (80, "Cohort 1 (80)"),
+        "MCP-HTTP-004": (29, "HTTP (29)"),
+        "MCP-SCHEMA-002": (80, "Cohort 1 (80)"),
+    }
+    rule_rows_list: list[str] = []
+    for r in stats["rule_failures"]:
+        rid = r["rule_id"]
+        denom, scope = app_denoms.get(rid, (80, "Cohort 1 (80)"))
+        pct_app = round(100.0 * r["fail_count"] / max(denom, 1), 1)
+        rule_rows_list.append(
+            f"<tr><td class='mono b'>{_esc(rid)}</td>"
+            f"<td class='mono'>{_esc(r['name'])}</td>"
+            f"<td>{_esc(r['max_severity'])}</td>"
+            f"<td class='num'>{r['fail_count']}/{denom} ({pct_app}%) [{_esc(scope)}]</td>"
+            f"<td class='mono'>{r['severity_breakdown']['critical']}/"
+            f"{r['severity_breakdown']['high']}/{r['severity_breakdown']['medium']}/"
+            f"{r['severity_breakdown']['low']}/{r['severity_breakdown']['error']}</td></tr>"
+        )
+    rule_rows = "".join(rule_rows_list)
+
     top_rows = "".join(
         f"<tr><td class='mono'>{_esc(s['target'])}</td><td>{_esc(s['ecosystem'])}</td>"
         f"<td class='num b'>{s['score']} ({_esc(s['grade'])})</td>"
@@ -634,12 +739,17 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     oauth_note = (
         ", ".join(_esc(s["target"]) for s in incomplete_oauth) or "None"
     )
+    owasp_table_rows = "".join(
+        f"<tr><td class='mono b'>{_esc(code)}</td><td>{_esc(title)}</td>"
+        f"<td class='mono'>{_esc(', '.join(sorted(rid for rid, m in RULE_COMPLIANCE.items() if code in m.owasp_mcp)))}</td></tr>"
+        for code, title in OWASP_MCP_CONTROLS.items()
+    )
 
     html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     @page{{size:A4;margin:14mm 15mm;}}
     *{{box-sizing:border-box;margin:0;padding:0;}}
     body{{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-      color:#0f172a;font-size:10.5pt;line-height:1.48;}}
+      color:#0f172a;font-size:10.3pt;line-height:1.46;}}
     .page{{page-break-after:always;padding-bottom:6px;}}
     .page:last-child{{page-break-after:auto;}}
     .cover-bar{{display:flex;align-items:center;justify-content:space-between;
@@ -648,26 +758,26 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     .logo{{width:40px;height:40px;border-radius:10px;background:#0f172a;display:grid;
       place-items:center;}}
     h1{{font-size:20pt;font-weight:900;letter-spacing:-0.02em;margin-bottom:6px;}}
-    h2{{font-size:13.5pt;font-weight:800;margin:16px 0 8px;border-bottom:1px solid #cbd5e1;
+    h2{{font-size:13pt;font-weight:800;margin:14px 0 7px;border-bottom:1px solid #cbd5e1;
       padding-bottom:4px;}}
-    p{{margin-bottom:10px;color:#334155;}}
+    p{{margin-bottom:9px;color:#334155;}}
     .meta{{font-size:9pt;color:#475569;font-family:ui-monospace,Menlo,monospace;}}
-    .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 18px;}}
+    .kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0 16px;}}
     .kpi{{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;}}
-    .kv{{font-size:15pt;font-weight:800;font-family:ui-monospace,Menlo,monospace;color:#0f172a;}}
+    .kv{{font-size:14pt;font-weight:800;font-family:ui-monospace,Menlo,monospace;color:#0f172a;}}
     .kl{{font-size:8.5pt;color:#475569;margin-top:2px;}}
     .callout{{background:#f0fdf4;border-left:4px solid #10b981;padding:10px 12px;
-      margin:10px 0 14px;border-radius:0 6px 6px 0;font-size:9.5pt;color:#1e293b;}}
-    table{{width:100%;border-collapse:collapse;font-size:9pt;margin:8px 0 12px;}}
-    th,td{{padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top;}}
-    table.compact{{font-size:8.4pt;margin:6px 0 10px;}}
-    table.compact th,table.compact td{{padding:4.2px 7px;}}
-    h2.compact-h{{margin:10px 0 6px;font-size:12.5pt;}}
-    th{{background:#f1f5f9;font-weight:700;text-transform:uppercase;font-size:8pt;color:#475569;}}
-    .mono{{font-family:ui-monospace,Menlo,monospace;font-size:8.5pt;}}
+      margin:10px 0 14px;border-radius:0 6px 6px 0;font-size:9.3pt;color:#1e293b;}}
+    table{{width:100%;border-collapse:collapse;font-size:8.8pt;margin:8px 0 12px;}}
+    th,td{{padding:5.5px 7.5px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top;}}
+    table.compact{{font-size:8.0pt;margin:5px 0 9px;}}
+    table.compact th,table.compact td{{padding:3.8px 6.5px;}}
+    h2.compact-h{{margin:9px 0 5px;font-size:12pt;}}
+    th{{background:#f1f5f9;font-weight:700;text-transform:uppercase;font-size:7.8pt;color:#475569;}}
+    .mono{{font-family:ui-monospace,Menlo,monospace;font-size:8.2pt;}}
     .b{{font-weight:700;}}
     .num{{text-align:right;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;}}
-    ul{{margin:6px 0 12px 18px;color:#334155;font-size:9.5pt;}}
+    ul{{margin:6px 0 10px 18px;color:#334155;font-size:9.3pt;}}
     li{{margin-bottom:4px;}}
     </style></head><body>
       <div class="page">
@@ -684,9 +794,8 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
         <h1>State of MCP Server Conformance &amp; Security (2026)</h1>
         <p>Empirical passive security and wire-protocol benchmark of
           <strong>{stats['total_audited']} live Model Context Protocol (MCP) servers</strong>
-          evaluated with <span class="mono">mcpsheriff v{_esc(ver)}</span> across npm stdio
-          packages, PyPI stdio packages, public Streamable HTTP endpoints, and enterprise
-          OAuth 2.1 RFC 9728 endpoints.
+          ({stats['candidates_total']} candidates probed, 14 excluded)
+          across npm stdio, PyPI stdio, keyless Streamable HTTP, and enterprise OAuth 2.1 endpoints.
         </p>
         <div class="kpis">
           <div class="kpi"><div class="kv">{stats['total_audited']}</div>
@@ -698,63 +807,62 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
           <div class="kpi"><div class="kv">{stats['http_ci_pass_count']}/{stats['http_count']}</div>
             <div class="kl">HTTP CI Pass ({stats['http_ci_pass_rate_pct']}%)</div></div>
           <div class="kpi"><div class="kv">{stats['oauth_ready_pct']}%</div>
-            <div class="kl">OAuth RFC 9728 Ready
-              ({stats['oauth_ready_count']}/{stats['oauth_401_count']})</div></div>
+            <div class="kl">OAuth RFC 9728 ({stats['oauth_ready_count']}/{stats['oauth_401_count']} ep ·
+              {split['oauth_unique_ready']}/{split['oauth_unique_total']} domains)</div></div>
         </div>
-        <h2>1. Methodology &amp; Deduplication Discipline</h2>
+        <h2>1. Methodology, Latency Splits &amp; Bias Disclosures</h2>
         <ul>
-          <li><strong>Zero-execution stdio isolation:</strong> packages were pre-installed in
-            isolated environments so reported latencies ({stats['latency_p50_ms']} ms median,
-            {stats['latency_p95_ms']} ms p95) reflect protocol initialization and
-            <span class="mono">tools/list</span> timing, not package manager network overhead.</li>
-          <li><strong>Strictly passive HTTP checks:</strong> remote endpoints were tested using
-            protocol handshake, CORS/Origin header checks, TLS enforcement, and RFC 9728 metadata
-            discovery only (<span class="mono">--active-security</span> was never enabled).</li>
-          <li><strong>Domain deduplication:</strong> repeated subdomains on identical worker hosts
-            were collapsed to one representative endpoint per domain ({stats['http_count']} unique
-            keyless HTTP endpoints in Cohort 1).</li>
-          <li><strong>OAuth separation:</strong> HTTP 401 endpoints are audited in Cohort 2 on TLS,
-            <span class="mono">Origin</span> rejection, and RFC 9728 metadata instead of failing for
-            requiring authentication.</li>
+          <li><strong>Zero-execution stdio isolation:</strong> pre-installed packages measured at
+            <span class="mono">{split['stdio_p50_ms']} ms</span> median <span class="mono">tools/list</span>
+            latency versus <span class="mono">{split['http_p50_ms']} ms</span> remote HTTP median
+            (<span class="mono">{stats['latency_p95_ms']} ms</span> p95).</li>
+          <li><strong>Alphabetical Registry slice &amp; OAuth dedup:</strong> remote HTTP candidates
+            past flagship servers come from the chronological <span class="mono">.a*</span> TLD slice
+            (<span class="mono">.ac/.ad/.ae/.aero/.africa/.ag</span>); Cohort 2 covers 37 endpoints
+            across {split['oauth_unique_total']} unique vendor domains (4 Cloudflare managed MCP services).</li>
+          <li><strong>Author reference control disclosure:</strong> <span class="mono">@normahub/mcp-server</span>
+            (100/100 A+) is maintained by the <span class="mono">mcpsheriff</span> authors and evaluated
+            in offline fixture mode (<span class="mono">NORMAHUB_OFFLINE=1</span>); excluding it shifts
+            Cohort 1 CI pass from 55/80 (68.8%) to 54/79 (68.4%).</li>
+          <li><strong>Timeout separation:</strong> <span class="mono">mcp.context7.com/mcp</span>
+            accounts for 15.0s timeouts on templates &amp; recovery; <span class="mono">mcp.firecrawl.dev/mcp</span>
+            emitted a POST transport error on Origin probe.</li>
         </ul>
         <div class="callout">
-          <strong>Key Streamable HTTP Finding:</strong> While only
-          {stats['http_pass_count']}/{stats['http_count']} ({stats['http_pass_rate_pct']}%)
-          keyless HTTP servers passed every strict check,
-          <strong>{stats['http_ci_pass_count']}/{stats['http_count']}
-          ({stats['http_ci_pass_rate_pct']}%)</strong> passed CI at
-          <span class="mono">--fail-on high</span>. Across the {stats['http_count']} endpoints,
-          <span class="mono">MCP-HTTP-001</span> recorded <strong>0 critical/high</strong> DNS
-          rebinding vulnerabilities, <strong>{stats['http_origin_medium_count']} medium</strong>
-          Fetch-blocked CORS misconfiguration,
-          <strong>{stats['http_origin_low_advisory_count']} low</strong> public stateless CORS
-          advisories, and <strong>{stats['http_origin_error_count']}</strong> transport error.
+          <strong>Key Streamable HTTP Finding (<code>MCP-HTTP-001</code>, n={stats['http_count']}):</strong>
+          <strong>{stats['http_origin_pass_count']}/29</strong> strictly passed Origin rejection,
+          <strong>0 critical/high</strong> DNS-rebinding vulnerabilities,
+          <strong>{stats['http_origin_medium_count']}</strong> medium Fetch-blocked CORS
+          (<span class="mono">mcp.pantheon.ad</span>),
+          <strong>{stats['http_origin_low_advisory_count']}</strong> low public stateless CORS
+          advisories, and <strong>{stats['http_origin_error_count']}</strong> POST error
+          (<span class="mono">mcp.firecrawl.dev</span>).
         </div>
       </div>
 
       <div class="page">
-        <h2>2. Rule Failure Breakdown (Cohort 1, n={stats['audited_handshake_ok']})</h2>
-        <p>Failing checks are tracked with full severity breakdowns
-          (<span class="mono">Critical / High / Medium / Low / Error</span>) so informational CORS
-          advisories never obscure high-severity protocol bugs.</p>
+        <h2>2. Rule Failure Breakdown by Applicable Denominator</h2>
+        <p>Percentages below divide by each rule's applicable server cohort (all 80 Cohort 1,
+          51 stdio, 29 HTTP, 37 resources-capable, or 64 multi-tool servers) rather than 80 uniformly.</p>
         <table>
           <thead><tr><th>Rule ID</th><th>Check</th><th>Max Severity</th>
-            <th class="num">Failures</th><th>Crit/High/Med/Low/Err</th></tr></thead>
+            <th class="num">Fail / Applicable</th><th>Crit/High/Med/Low/Err</th></tr></thead>
           <tbody>{rule_rows}</tbody>
         </table>
         <h2>3. Primary Engineering Takeaways</h2>
         <ul>
-          <li><strong>Unknown tool handling (<span class="mono">MCP-PROTO-003</span>):</strong>
-            17/80 servers (21.2%) returned unhandled <span class="mono">-32603</span> internal
-            errors or omitted <span class="mono">isError: true</span> when probed with a missing
-            tool name.</li>
-          <li><strong>Method error recovery (<span class="mono">MCP-PROTO-007</span>):</strong>
-            9/80 servers failed to return JSON-RPC <span class="mono">-32601</span> cleanly or broke
-            subsequent <span class="mono">ping</span> liveness.</li>
+          <li><strong>Unknown tool handling (<span class="mono">MCP-PROTO-003</span>, 17/80 = 21.2%):</strong>
+            9/51 stdio + 8/29 HTTP failed: 6 returned JSON-RPC <span class="mono">-32603</span>,
+            5 returned <span class="mono">-32601</span>, and 6 HTTP servers returned HTTP
+            <span class="mono">401/400/404</span> on <span class="mono">tools/call</span> despite
+            completing <span class="mono">initialize</span>/<span class="mono">tools/list</span>.</li>
+          <li><strong>Method error recovery &amp; resources:</strong> <span class="mono">MCP-PROTO-007</span>
+            hit 9/80 (4/51 stdio + 5/29 HTTP incl. 1 timeout); <span class="mono">MCP-PROTO-004</span>
+            hit 5/37 resources-declaring servers (3 stdio <span class="mono">-32601</span>, 1 timeout, 1 401).</li>
           <li><strong>Enterprise OAuth 2.1 maturity:</strong>
-            {stats['oauth_ready_count']}/{stats['oauth_401_count']} ({stats['oauth_ready_pct']}%)
-            HTTP 401 endpoints served HTTPS + Origin validation + RFC 9728 Protected Resource
-            Metadata cleanly (only incomplete target: <span class="mono">{oauth_note}</span>).</li>
+            {stats['oauth_ready_count']}/{stats['oauth_401_count']} endpoints
+            ({split['oauth_unique_ready']}/{split['oauth_unique_total']} unique vendor domains)
+            served valid RFC 9728 metadata (sole incomplete target: <span class="mono">{oauth_note}</span>).</li>
         </ul>
       </div>
 
@@ -776,9 +884,9 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
       <div class="page">
         <h2 class="compact-h">6. Rule Coverage, OWASP MCP Top 10 &amp; Empirical Evals</h2>
         <p><span class="mono">mcpsheriff v{_esc(ver)}</span> ships <strong>40 catalog rules</strong>
-          plus <span class="mono">MCP-CFG-000</span> config parse diagnostics, mapped to
-          <strong>OWASP MCP Top 10</strong>, <strong>MITRE ATLAS</strong> (strictly on attack
-          techniques), and <strong>CWE</strong>:</p>
+          plus <span class="mono">MCP-CFG-000</span> parse diagnostics; attack-relevant rules map to
+          <strong>OWASP MCP Top 10</strong>, <strong>MITRE ATLAS</strong>
+          (<span class="mono">AML.T0051</span>, <span class="mono">AML.T0010</span>), and <strong>CWE</strong>:</p>
         <table class="compact">
           <thead><tr><th>Domain</th><th>Rule Range</th><th>Count</th>
             <th>Primary Coverage</th></tr></thead>
@@ -796,40 +904,17 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
               <td class="mono" style="white-space:nowrap">MCP-SEC-001..004, MCP-DRIFT-001</td>
               <td class="num">5</td><td>Tool poisoning, shadowing, traversal, lockfiles</td></tr>
             <tr><td>IDE Configs, Skills &amp; Hooks</td>
-              <td class="mono" style="white-space:nowrap">MCP-CFG-000..005, SKILL, HOOK</td>
-              <td class="num">15</td><td>Secrets, unpinned runners, injection, wildcards</td></tr>
+              <td class="mono" style="white-space:nowrap">MCP-CFG-001..005, SKILL, HOOK (+CFG-000)</td>
+              <td class="num">14+1</td><td>Secrets, unpinned runners, injection, wildcards</td></tr>
             <tr><td>Supply Chain &amp; Policy</td>
               <td class="mono" style="white-space:nowrap">MCP-SUPPLY-001, MCP-POLICY-001</td>
               <td class="num">2</td><td>Opt-in OSV.dev CVEs, custom YAML/JSON/TOML</td></tr>
           </tbody>
         </table>
-        <h2 class="compact-h">7. OWASP MCP Top 10 Coverage</h2>
+        <h2 class="compact-h">7. OWASP MCP Top 10 Coverage (Generated from compliance.py)</h2>
         <table class="compact">
           <thead><tr><th>Control</th><th>Title</th><th>Mapped Rules</th></tr></thead>
-          <tbody>
-            <tr><td class="mono b">MCP01</td><td>Token Mismanagement &amp; Secret Exposure</td>
-              <td class="mono">MCP-CFG-001/003, MCP-HTTP-005, MCP-SEC-002, SKILL-003/004</td></tr>
-            <tr><td class="mono b">MCP02</td><td>Privilege Escalation via Scope Creep</td>
-              <td class="mono">MCP-CFG-004, MCP-HOOK-002, MCP-POLICY-001, MCP-SCHEMA-003</td></tr>
-            <tr><td class="mono b">MCP03</td><td>Tool Poisoning &amp; Metadata Manipulation</td>
-              <td class="mono">MCP-SEC-001/004, MCP-DRIFT-001, MCP-SCHEMA-003</td></tr>
-            <tr><td class="mono b">MCP04</td><td>Software Supply Chain Attacks &amp; Tampering</td>
-              <td class="mono">MCP-CFG-002, MCP-DRIFT-001, MCP-SKILL-005/006, SUPPLY-001</td></tr>
-            <tr><td class="mono b">MCP05</td><td>Command Injection &amp; Unsafe Execution</td>
-              <td class="mono">MCP-CFG-004, MCP-HOOK-001/003, MCP-SEC-003, MCP-SKILL-002</td></tr>
-            <tr><td class="mono b">MCP06</td><td>Prompt Injection via Contextual Payloads</td>
-              <td class="mono">MCP-SEC-001, MCP-SKILL-001, MCP-SKILL-005</td></tr>
-            <tr><td class="mono b">MCP07</td>
-              <td>Insufficient Authentication &amp; Origin Validation</td>
-              <td class="mono">MCP-AUTH-001, MCP-HTTP-001/004/005/006, MCP-CFG-003</td></tr>
-            <tr><td class="mono b">MCP08</td><td>Lack of Audit and Telemetry</td>
-              <td class="mono">MCP-PROTO-001..009, MCP-CFG-000, MCP-SCHEMA-001/002</td></tr>
-            <tr><td class="mono b">MCP09</td>
-              <td>Shadow MCP Servers &amp; Cross-Server Hijacking</td>
-              <td class="mono">MCP-CFG-005, MCP-SEC-004</td></tr>
-            <tr><td class="mono b">MCP10</td><td>Context Injection &amp; Resource Over-Sharing</td>
-              <td class="mono">MCP-PROTO-004, MCP-SEC-003, MCP-SKILL-001/003</td></tr>
-          </tbody>
+          <tbody>{owasp_table_rows}</tbody>
         </table>
         <div class="callout">
           <strong>Empirical Precision Gate (<span class="mono">evals/run_evals.py</span>):</strong>
@@ -864,6 +949,7 @@ def main() -> None:
             executable_path=CHROMIUM_PATH, headless=True, args=["--no-sandbox"]
         )
         try:
+            _render_logo_png(browser)
             _render_heroes(browser, data, outputs["scan"])
             _render_og_preview(browser, data, outputs["scan"])
             _render_benchmark_charts(browser, data)

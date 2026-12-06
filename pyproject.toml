@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcpsheriff"
-version = "2.0.2"
+version = "2.0.3"
 description = "Offline zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks, OAuth RFC 9728, and rug-pull lockfiles"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = { text = "MIT" }
 authors = [{ name = "Norma", email = "dev@normahub.cc" }]
 keywords = [
     "mcp",
@@ -106,3 +106,4 @@ select = ["E", "F", "W", "I", "B", "S", "UP", "PERF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106", "S314", "S603", "S607"]
+"scripts/*" = ["E501"]

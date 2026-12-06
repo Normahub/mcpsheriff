@@ -1,50 +1,55 @@
 # State of MCP Server Conformance, HTTP Security & OAuth 2.1 (2026 Ecosystem Audit)
 
-- **Generated:** `2026-12-06T15:23:03Z`
-- **Scanner:** `mcpsheriff v2.0.2` (passive protocol, schema, HTTP security, RFC 9728 OAuth, OWASP checks; `--timeout 15s`)
-- **Candidates Probed:** `131` (`npm`, `PyPI`, keyless & OAuth-gated Streamable HTTP endpoints)
-- **Total Evaluated Live Servers:** **`117`** (`80` Full Handshake + `37` Enterprise OAuth 2.1 `HTTP 401` endpoints)
+- **Generated:** `2026-12-06T15:23:03Z` (dataset; docs/pages refreshed on `mcpsheriff v2.0.3`)
+- **Scanner:** `mcpsheriff` passive audit (protocol, schema, HTTP security, RFC 9728 OAuth; `--timeout 15s`)
+- **Candidates Probed:** `131` (`npm`, `PyPI`, keyless & OAuth-gated Streamable HTTP endpoints; `14` excluded)
+- **Total Evaluated Live Servers:** **`117`** (`80` Full Handshake + `37` Enterprise OAuth 2.1 `HTTP 401` endpoints / `34` unique registered domains)
 
-> **Methodology Note:** Repeated subdomain endpoints from the same provider domain were deduplicated to one representative target per domain. Stdio packages were pre-installed in isolated temporary environments so reported latencies measure protocol initialization & `tools/list` response time rather than package download time. Remote HTTP endpoints received strictly passive checks (never `--active-security`). OAuth-gated `401` endpoints are evaluated separately on passive transport & RFC 9728 readiness rather than penalized for requiring authentication.
+> **Methodology, Scope & Bias Disclosures:**
+> 1. **Domain deduplication:** Repeated subdomains on identical worker hosts were collapsed to one representative endpoint in Cohort 1 (`29` unique keyless HTTP domains). Cohort 2 (`37` HTTP `401` endpoints) spans `34` unique registered domains because 4 distinct Cloudflare managed MCP services (`mcp`, `bindings`, `observability`, `radar` under `*.mcp.cloudflare.com`) expose separate servers and OAuth endpoints (`36/37 = 97.3%` endpoint-level; `33/34 = 97.1%` unique-domain RFC 9728 compliant).
+> 2. **Alphabetical Registry slice skew (`.a*` TLDs):** Remote public Streamable HTTP candidates beyond flagship providers were sampled from an alphabetical prefix slice of Registry entries (producing `.ac`, `.ad`, `.ae`, `.aero`, `.africa`, `.ag` domains in Cohort 1 & Cohort 2). Results reflect that slice rather than a weighted sample of all public HTTP MCP servers.
+> 3. **Author Reference Control (`@normahub/mcp-server`):** `@normahub/mcp-server` (`100/100 A+`) is authored by the `mcpsheriff` maintainers and was evaluated in offline snapshot mode (`NORMAHUB_OFFLINE=1`) to avoid external LLM API calls. It is disclosed transparently here so third parties can reproduce Cohort 1 with or without the reference server (`54/79` CI pass vs `55/80`).
+> 4. **Pre-installed stdio timing:** Stdio packages were pre-installed in isolated temporary environments so reported latencies measure protocol initialization & `tools/list` timing (`0.5 ms` stdio p50) rather than `npx`/`uvx` download time.
+> 5. **Strictly passive & timeout separation:** Remote endpoints never received `--active-security`. Transport timeouts (`mcp.context7.com/mcp` timing out at `15.0s` on `resources/templates/list` and unknown-method probes) and transport POST errors (`mcp.firecrawl.dev/mcp` failing the untrusted-Origin probe POST) are separated in mechanics analysis from deliberate CORS/Origin vulnerabilities.
 
 ## Headline Metrics
 
 | Metric | Result |
 | --- | --- |
-| Total Audited Servers (Conformance + OAuth 401) | **117** |
-| Cohort 1: Completed Full Handshake (`MCP-PROTO-001 PASS`) | **80** (51 stdio, 29 Streamable HTTP) |
+| Total Audited Servers (`131` candidates − `14` excluded) | **117** |
+| Cohort 1: Completed Full Handshake (`MCP-PROTO-001 PASS`) | **80** (`51` stdio + `29` keyless Streamable HTTP) |
 | Cohort 1 Strict Pass Rate (`0 failed`, `0 errors`) | **39/80 (48.8%)** |
 | Cohort 1 CI Pass Rate (`0 critical/high`, `--fail-on high`) | **55/80 (68.8%)** |
-| Stdio Strict Pass Rate | **66.7%** (34/51) |
-| Keyless HTTP Strict / CI Pass Rate | **17.2%** (5/29) / **69.0%** (20/29) |
+| Stdio Strict / CI Pass Rate | **34/51 (66.7%)** / **35/51 (68.6%)** |
+| Keyless HTTP Strict / CI Pass Rate | **5/29 (17.2%)** / **20/29 (69.0%)** |
 | Mean Cohort 1 Score (`0..100`) | **89.3 / 100** |
-| Median / p95 `tools/list` Latency | **1.3 ms** / **1318.5 ms** |
-| Cohort 2: Enterprise OAuth 2.1 (`HTTP 401`) Readiness | **36/37 (97.3%)** (`36/37` valid RFC 9728 metadata) |
+| Median `tools/list` Latency (Split vs Pooled) | **0.5 ms** (stdio p50) · **379.1 ms** (HTTP p50, p95 `1318.5 ms`) · *pooled `1.3 ms`* |
+| Cohort 2: Enterprise OAuth 2.1 (`HTTP 401`) Readiness | **36/37 endpoints (97.3%)** · **33/34 unique domains (97.1%)** |
 
-### Streamable HTTP Origin & CORS Breakdown (`MCP-HTTP-001`)
+### Streamable HTTP Origin & CORS Breakdown (`MCP-HTTP-001`, `n=29`)
 
 Out of **29** keyless Streamable HTTP endpoints completing `initialize`:
 
-- **Strict Pass (`Origin` check rejected arbitrary origins):** `12`
-- **Critical / High (`Origin` DNS-rebinding or credentialed CORS):** `0`
-- **Medium (`ACAO: *` + `ACAC: true` CORS misconfiguration, Fetch-blocked):** `1`
-- **Low Advisory (intentionally public stateless CORS `*` without credentials):** `15`
-- **Transport Error (connection/timeout/protocol error):** `1`
+- **Strict Pass (`Origin` check rejected arbitrary origins):** `12 / 29` (`41.4%`)
+- **Critical / High (`Origin` DNS-rebinding or credentialed CORS):** `0 / 29` (`0.0%`)
+- **Medium (`ACAO: *` + `ACAC: true` CORS misconfiguration, Fetch-blocked):** `1 / 29` (`https://mcp.pantheon.ad/mcp`)
+- **Low Advisory (intentionally public stateless CORS without credentials):** `15 / 29` (`12` `ACAO: *` + `3` `ACAO: none`)
+- **Transport Error (POST probe failure):** `1 / 29` (`https://mcp.firecrawl.dev/mcp`)
 
-## Failure Breakdown (Cohort 1: Full Handshake Servers)
+## Failure Breakdown by Applicable Denominator (Cohort 1)
 
-| Rule ID | Check Name | Max Severity | Fail Count | Crit/High/Med/Low/Err | % of Handshake-OK |
-| --- | --- | --- | ---: | --- | ---: |
-| `MCP-HTTP-001` | `http.origin` | medium | 17 | `0/0/1/15/1` | 21.2% |
-| `MCP-PROTO-003` | `tools.unknown` | high | 17 | `0/17/0/0/0` | 21.2% |
-| `MCP-PROTO-007` | `errors.recovery` | high | 9 | `0/9/0/0/0` | 11.2% |
-| `MCP-HTTP-002` | `http.protocol_version` | medium | 8 | `0/0/8/0/0` | 10.0% |
-| `MCP-PROTO-004` | `resources.list` | high | 5 | `0/5/0/0/0` | 6.2% |
-| `MCP-PROTO-006` | `stdout.hygiene` | high | 4 | `0/4/0/0/0` | 5.0% |
-| `MCP-PROTO-009` | `tools.determinism` | low | 2 | `0/0/0/2/0` | 2.5% |
-| `MCP-SCHEMA-003` | `tools.annotations` | medium | 2 | `0/0/2/0/0` | 2.5% |
-| `MCP-HTTP-004` | `http.session` | medium | 1 | `0/0/1/0/0` | 1.2% |
-| `MCP-SCHEMA-002` | `tools.provider_compat` | medium | 1 | `0/0/1/0/0` | 1.2% |
+| Rule ID | Check Name | Max Severity | Fail Count | Applicable Denominator | % of Applicable | Stdio / HTTP Split &amp; Mechanics |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| `MCP-HTTP-001` | `http.origin` | medium | 17 | 29 (HTTP) | 58.6% | `0` crit/high, `1` medium, `15` low, `1` POST error (`mcp.firecrawl.dev`) |
+| `MCP-PROTO-003` | `tools.unknown` | high | 17 | 80 (All) | 21.2% | `9/51` stdio + `8/29` HTTP (`6` `-32603`, `5` `-32601`, `4` HTTP `401`, `1` `400`, `1` `404`) |
+| `MCP-PROTO-007` | `errors.recovery` | high | 9 | 80 (All) | 11.2% | `4/51` stdio + `5/29` HTTP (incl. `1` 15s timeout on `mcp.context7.com`) |
+| `MCP-HTTP-002` | `http.protocol_version` | medium | 8 | 29 (HTTP) | 27.6% | Accepted invalid `MCP-Protocol-Version: 1999-01-01` (`200` instead of `400`/`403`) |
+| `MCP-PROTO-004` | `resources.list` | high | 5 | 37 (Resources) | 13.5% | `3` stdio (`-32601` despite capability), `1` HTTP timeout (`context7`), `1` HTTP `401` (`pantheon.ad`) |
+| `MCP-PROTO-006` | `stdout.hygiene` | high | 4 | 51 (Stdio) | 7.8% | `4/51` stdio servers wrote non-JSON-RPC logs/banners to stdout |
+| `MCP-PROTO-009` | `tools.determinism` | low | 2 | 64 (>1 Tool) | 3.1% | Nondeterministic `tools/list` ordering across repeated calls |
+| `MCP-SCHEMA-003` | `tools.annotations` | medium | 2 | 80 (All) | 2.5% | `readOnlyHint`/`destructiveHint` contradictions (`@ui5/mcp-server`, `begad.ae`) |
+| `MCP-HTTP-004` | `http.session` | medium | 1 | 29 (HTTP) | 3.4% | Unknown `Mcp-Session-Id` returned `HTTP 200` (`mcp.exa.ai/mcp`) |
+| `MCP-SCHEMA-002` | `tools.provider_compat` | medium | 1 | 80 (All) | 1.2% | Top-level `oneOf` in `clone_voice` `inputSchema` (`easyvoice.ae/api/mcp`) |
 
 ## Enterprise OAuth 2.1 (`HTTP 401`) Passive Security Audit
 

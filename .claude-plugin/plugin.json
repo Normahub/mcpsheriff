@@ -1,6 +1,6 @@
 {
   "name": "mcpsheriff",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Offline zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks, OAuth RFC 9728, and rug-pull lockfiles.",
   "author": {
     "name": "Norma",
@@ -13,7 +13,7 @@
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.2", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.3", "mcp-serve"]
     }
   }
 }

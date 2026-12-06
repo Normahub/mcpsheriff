@@ -1,6 +1,6 @@
 """mcpsheriff — MCP protocol conformance, security, and schema drift scanner."""
 
-__version__ = "2.0.2"
+__version__ = "2.0.3"
 DEFAULT_PROTOCOL_VERSION = "2025-11-25"
 SUPPORTED_PROTOCOL_VERSIONS = (
     "2026-07-28",

@@ -49,6 +49,10 @@ def load_summary(path: str) -> dict[str, Any]:
 
     skipped = summary.get("skipped", 0) if type(summary.get("skipped")) is int else 0
     errors = summary.get("errors", 0) if type(summary.get("errors")) is int else 0
+    if skipped < 0 or errors < 0:
+        raise ValueError(
+            f"{path} summary counts out of valid bounds (skipped={skipped}, errors={errors})"
+        )
     applicable = (
         summary["applicable"]
         if type(summary.get("applicable")) is int and summary["applicable"] >= 0
@@ -201,10 +205,11 @@ def render_shields_json(
         if color_hex == AMBER
         else "red"
     )
+    clean_value = strip_terminal_escapes(badge_text(summary, style=style))
     return {
         "schemaVersion": 1,
         "label": strip_terminal_escapes(label),
-        "message": badge_text(summary, style=style),
+        "message": clean_value,
         "color": color_name,
     }
 

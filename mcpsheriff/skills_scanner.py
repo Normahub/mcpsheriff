@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -10,7 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from mcpsheriff.models import RuleSpec, Severity, rule_help_uri
-from mcpsheriff.rules.tool_safety import _INVISIBLE_CHAR_RE, _POISONING_PATTERNS
+from mcpsheriff.rules.tool_safety import (
+    _INVISIBLE_CHAR_RE,
+    _POISONING_PATTERNS,
+    _has_suspicious_invisible_chars,
+)
 from mcpsheriff.security.sanitize import _SECRET_PATTERNS, strip_jsonc
 
 MAX_SKILL_FILE_BYTES = 512 * 1024  # Fail-closed 512 KiB per-file bound
@@ -215,23 +220,9 @@ _HOOK_TMP_OR_URL_RE = re.compile(
     re.IGNORECASE,
 )
 _WILDCARD_ALLOW_EXACT = frozenset({"*", "bash", "shell", "edit", "write", "webfetch"})
-_WILDCARD_DANGEROUS_SHELL_PREFIXES = (
-    "sh ",
-    "bash ",
-    "zsh ",
-    "dash ",
-    "python ",
-    "python3 ",
-    "node ",
-    "ruby ",
-    "perl ",
-    "curl ",
-    "wget ",
-    "nc ",
-    "rm ",
-    "sudo ",
-    "chmod ",
-    "eval ",
+_WILDCARD_DANGEROUS_SHELL_RE = re.compile(
+    r"^(?:sh|bash|zsh|dash|python\d*\*?|node\*?|ruby|perl|curl|wget|nc|rm|sudo|chmod|eval)"
+    r"(?:\s+|:).*?\*"
 )
 
 
@@ -249,9 +240,7 @@ def _is_wildcard_allow_entry(entry: str) -> bool:
     inner = m.group(2).strip()
     if inner in {"", "*", ":*", "* *"}:
         return True
-    if m.group(1) in {"bash", "shell"} and any(
-        inner.startswith(prefix) and "*" in inner for prefix in _WILDCARD_DANGEROUS_SHELL_PREFIXES
-    ):
+    if m.group(1) in {"bash", "shell"} and _WILDCARD_DANGEROUS_SHELL_RE.match(inner):
         return True
     return False
 _EXAMPLE_SECRET_MARKERS = (
@@ -334,10 +323,20 @@ def discover_skill_and_hook_files(
     extra_dirs: Sequence[str] = (),
     include_cwd: bool = True,
     truncated_roots_out: list[str] | None = None,
+    restrict_root: Path | None = None,
 ) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
     """Discovers agent skill/rule files and IDE hook/settings files without executing code."""
     base = (cwd or Path.cwd()).resolve()
     home_dir = (home or Path.home()).resolve()
+    restrict = restrict_root.resolve() if restrict_root is not None else None
+
+    def _within_restrict(cand: Path) -> bool:
+        if restrict is None:
+            return True
+        try:
+            return cand.resolve().is_relative_to(restrict)
+        except OSError:
+            return False
 
     skill_roots: list[tuple[str, Path]] = []
     single_instruction_files: list[tuple[str, Path]] = []
@@ -382,7 +381,10 @@ def discover_skill_and_hook_files(
         )
 
     for raw in extra_dirs:
-        p = Path(raw).expanduser().resolve()
+        p_raw = Path(raw).expanduser()
+        if restrict is not None and not _within_restrict(p_raw):
+            continue
+        p = p_raw.resolve()
         if p.is_file():
             if p.name in {"settings.json", "settings.local.json", "hooks.json"}:
                 hook_candidates.append(("Custom Hook Config", p))
@@ -395,34 +397,56 @@ def discover_skill_and_hook_files(
     discovered_skills: list[tuple[str, Path]] = []
 
     for label, fpath in single_instruction_files:
-        if fpath.is_file() and fpath.resolve() not in seen_skills:
-            seen_skills.add(fpath.resolve())
-            discovered_skills.append((label, fpath.resolve()))
+        if not _within_restrict(fpath):
+            continue
+        if fpath.is_file():
+            resolved = fpath.resolve()
+            if resolved not in seen_skills:
+                seen_skills.add(resolved)
+                discovered_skills.append((label, resolved))
 
     for label, root in skill_roots:
-        if not root.is_dir():
+        if restrict is not None and root.is_symlink():
             continue
-        for child in sorted(root.rglob("*")):
-            if len(discovered_skills) >= MAX_DISCOVERED_FILES:
-                if truncated_roots_out is not None and str(root) not in truncated_roots_out:
-                    truncated_roots_out.append(str(root))
+        if not root.is_dir() or not _within_restrict(root):
+            continue
+        stop_root = False
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            # Prune symlinked directories deterministically before descending.
+            dirnames[:] = sorted(
+                d for d in dirnames if not (Path(dirpath) / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                if len(discovered_skills) >= MAX_DISCOVERED_FILES:
+                    if truncated_roots_out is not None and str(root) not in truncated_roots_out:
+                        truncated_roots_out.append(str(root))
+                    stop_root = True
+                    break
+                child = Path(dirpath) / fname
+                if restrict is not None and child.is_symlink():
+                    continue
+                if child.suffix.lower() not in _SKILL_SCRIPT_EXTS:
+                    continue
+                if not _within_restrict(child) or not child.is_file():
+                    continue
+                resolved = child.resolve()
+                if resolved in seen_skills:
+                    continue
+                seen_skills.add(resolved)
+                discovered_skills.append((label, resolved))
+            if stop_root:
                 break
-            if not child.is_file():
-                continue
-            if child.suffix.lower() not in _SKILL_SCRIPT_EXTS:
-                continue
-            resolved = child.resolve()
-            if resolved in seen_skills:
-                continue
-            seen_skills.add(resolved)
-            discovered_skills.append((label, resolved))
 
     seen_hooks: set[Path] = set()
     discovered_hooks: list[tuple[str, Path]] = []
     for label, hpath in hook_candidates:
-        if hpath.is_file() and hpath.resolve() not in seen_hooks:
-            seen_hooks.add(hpath.resolve())
-            discovered_hooks.append((label, hpath.resolve()))
+        if not _within_restrict(hpath):
+            continue
+        if hpath.is_file():
+            resolved = hpath.resolve()
+            if resolved not in seen_hooks:
+                seen_hooks.add(resolved)
+                discovered_hooks.append((label, resolved))
 
     return discovered_skills, discovered_hooks
 
@@ -455,7 +479,7 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
     except OSError:
         return findings, ""
 
-    # MCP-SKILL-001: Invisible Unicode (ignoring leading UTF-8 BOM) / HTML directives / injection
+    # MCP-SKILL-001: Invisible Unicode (ignoring BOM & emoji ZWJ) / HTML / injection
     bom_offset = 1 if text.startswith("\ufeff") else 0
     inv_match = _INVISIBLE_CHAR_RE.search(text[bom_offset:])
     if inv_match:
@@ -470,6 +494,22 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
                 line=_line_for_offset(text, inv_match.start() + bom_offset),
                 message=(
                     f"Hidden/invisible Unicode character U+{ord(ch):04X} detected in "
+                    f"{path.name} (possible concealed prompt injection)."
+                ),
+            )
+        )
+    elif _has_suspicious_invisible_chars(text):
+        zwj_idx = text.find("\u200d", bom_offset)
+        findings.append(
+            SkillFinding(
+                rule_id="MCP-SKILL-001",
+                severity="critical",
+                client=label,
+                target=target_name,
+                file_path=str(path),
+                line=_line_for_offset(text, max(zwj_idx, bom_offset)),
+                message=(
+                    f"Hidden/invisible Unicode character U+200D detected in "
                     f"{path.name} (possible concealed prompt injection)."
                 ),
             )
@@ -579,8 +619,10 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
 
     # MCP-SKILL-004: Hardcoded secrets in skill / instruction files
     for pat_name, pat in _SECRET_PATTERNS:
-        m = pat.search(text)
-        if m and not _looks_like_example_secret(m.group(0)):
+        matched_secret = False
+        for m in pat.finditer(text):
+            if _looks_like_example_secret(m.group(0)):
+                continue
             findings.append(
                 SkillFinding(
                     rule_id="MCP-SKILL-004",
@@ -595,6 +637,9 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
                     ),
                 )
             )
+            matched_secret = True
+            break
+        if matched_secret:
             break
 
     # MCP-SKILL-005: Obfuscated execution payloads
@@ -678,10 +723,34 @@ def audit_hook_settings_file(label: str, path: Path) -> list[SkillFinding]:
             return findings
         raw = path.read_text(encoding="utf-8", errors="replace")
         data = json.loads(_strip_jsonc(raw))
-    except (OSError, json.JSONDecodeError):
+    except OSError:
+        return findings
+    except ValueError as exc:
+        findings.append(
+            SkillFinding(
+                rule_id="MCP-CFG-000",
+                severity="low",
+                client=label,
+                target=path.name,
+                file_path=str(path),
+                line=int(getattr(exc, "lineno", 1) or 1),
+                message=f"Could not parse {path.name}: {exc}",
+            )
+        )
         return findings
 
     if not isinstance(data, dict):
+        findings.append(
+            SkillFinding(
+                rule_id="MCP-CFG-000",
+                severity="low",
+                client=label,
+                target=path.name,
+                file_path=str(path),
+                line=1,
+                message=f"Could not parse {path.name}: expected a JSON object.",
+            )
+        )
         return findings
 
     # MCP-HOOK-002: Overly broad permissions / bypassPermissions

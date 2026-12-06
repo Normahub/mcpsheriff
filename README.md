@@ -25,6 +25,10 @@ One command exercises a live stdio or Streamable HTTP server, exports JSON,
 SARIF 2.1.0, JUnit XML, Markdown PR summaries, or matte SVG badges, and catches
 protocol bugs before release.
 
+## Live Demo (15s)
+
+![mcpsheriff 15s terminal demo](https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif)
+
 ## Installation
 
 ```bash

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "demo": {
+      "command": "uvx",
+      "args": [
+        "mcpsheriff==2.0.0",
+        "mcp-serve"
+      ],
+      "env": {
+        "API_KEY": "changeme"
+      }
+    }
+  }
+}

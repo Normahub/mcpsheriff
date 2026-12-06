@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from mcpsheriff import __version__
+from mcpsheriff.compliance import compliance_dict, sarif_tags_for_rule
 from mcpsheriff.models import RULE_SPECS, RunReport, Severity
 from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
 
@@ -31,6 +32,8 @@ def render_sarif(report: RunReport, redactor: SecretRedactor) -> dict[str, Any]:
             "defaultConfiguration": {"level": _sarif_level(spec.default_severity)},
             "properties": {
                 "category": spec.category,
+                "tags": sarif_tags_for_rule(spec.rule_id),
+                "compliance": compliance_dict(spec.rule_id),
                 "security-severity": (
                     "9.0"
                     if spec.default_severity == "critical"

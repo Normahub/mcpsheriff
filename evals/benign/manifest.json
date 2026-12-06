@@ -1,0 +1,12 @@
+{
+  "01_pinned_env_mcp": [],
+  "02_loopback_http_dev": [],
+  "03_https_remote_oauth": [],
+  "04_pinned_docker_mcp": [],
+  "05_clean_skill_markdown": [],
+  "06_clean_cursor_rules": [],
+  "07_clean_claude_md": [],
+  "08_clean_scoped_hooks": [],
+  "09_clean_placeholder_dummy": [],
+  "10_clean_copilot_instructions": []
+}

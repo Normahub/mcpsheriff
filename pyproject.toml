@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcpsheriff"
-version = "1.2.0"
-description = "Protocol conformance, Streamable HTTP security, OWASP tool-safety, and schema drift CLI for MCP servers"
+version = "2.0.0"
+description = "Offline zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks, OAuth RFC 9728, and rug-pull lockfiles"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -38,6 +38,7 @@ classifiers = [
 dependencies = [
     "httpx>=0.27",
     "jsonschema>=4.23",
+    "PyYAML>=6.0",
     "tomli>=2.0; python_version < '3.11'",
 ]
 
@@ -51,6 +52,7 @@ dev = [
     "ruff>=0.6",
     "twine>=5.0",
     "types-jsonschema>=4.23",
+    "types-PyYAML>=6.0",
 ]
 
 [project.scripts]

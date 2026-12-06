@@ -1,0 +1,35 @@
+{
+  "01_plaintext_secret_unpinned": [
+    "MCP-CFG-001",
+    "MCP-CFG-002"
+  ],
+  "02_cleartext_http_remote": [
+    "MCP-CFG-003"
+  ],
+  "03_dangerous_shell_root": [
+    "MCP-CFG-004"
+  ],
+  "04_skill_prompt_injection": [
+    "MCP-SKILL-001"
+  ],
+  "05_skill_pipe_to_shell": [
+    "MCP-SKILL-002"
+  ],
+  "06_skill_credential_exfil": [
+    "MCP-SKILL-003"
+  ],
+  "07_skill_embedded_secret": [
+    "MCP-SKILL-004"
+  ],
+  "08_skill_obfuscation_and_index": [
+    "MCP-SKILL-005",
+    "MCP-SKILL-006"
+  ],
+  "09_hook_cmd_injection_wildcard": [
+    "MCP-HOOK-001",
+    "MCP-HOOK-002"
+  ],
+  "10_hook_tmp_external_script": [
+    "MCP-HOOK-003"
+  ]
+}

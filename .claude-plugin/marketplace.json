@@ -1,0 +1,15 @@
+{
+  "name": "normahub-mcpsheriff",
+  "owner": {
+    "name": "Norma",
+    "url": "https://github.com/normahubcc"
+  },
+  "plugins": [
+    {
+      "name": "mcpsheriff",
+      "source": "./",
+      "description": "Zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks.",
+      "version": "2.0.0"
+    }
+  ]
+}

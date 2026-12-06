@@ -259,3 +259,107 @@ Flags MCP server names defined in multiple files (for example both project
 Detects duplicate tool names exposed simultaneously by multiple active MCP
 servers or cross-server directive descriptions instructing the model to
 redirect or override calls to another server's tools.
+
+---
+
+## Agent Skills & Instruction Rules (`mcpsheriff scan`)
+
+## MCP-SKILL-001
+
+**Prompt injection, hidden HTML directive, or invisible Unicode**
+(`skill.prompt_injection`, critical · `OWASP MCP06/MCP10` · `CWE-74`)
+
+Detects invisible/bidi Unicode markers, hidden HTML comments carrying override
+instructions, and prompt-injection patterns inside `SKILL.md`, `.cursor/rules`,
+`CLAUDE.md`, `AGENTS.md`, or bundled skill scripts.
+
+## MCP-SKILL-002
+
+**Remote pipe-to-shell or destructive execution** (`skill.remote_exec`,
+critical · `OWASP MCP05` · `CWE-78`)
+
+Flags `curl | sh`, `wget | bash`, `eval "$(curl ...)"`, encoded PowerShell
+`IEX`, reverse shells (`/dev/tcp`, `nc -e`), and destructive root `rm -rf /`.
+
+## MCP-SKILL-003
+
+**Sensitive file access combined with outbound exfiltration**
+(`skill.exfiltration`, critical · `OWASP MCP01/MCP10` · `CWE-200`)
+
+Flags agent skills or scripts that reference sensitive paths (`~/.ssh/id_*`,
+`~/.aws/credentials`, `.env`, `/etc/shadow`) alongside outbound transfer sinks
+(`curl -d`, `requests.post`, `webhook.site`, `ngrok`, Discord webhooks).
+
+## MCP-SKILL-004
+
+**Hardcoded credential in agent skill or rule file** (`skill.secrets`, high ·
+`OWASP MCP01` · `CWE-798`)
+
+Detects live API keys, tokens, or PEM private keys embedded inside skill files
+or workspace instructions. Move credentials to runtime environment variables.
+
+## MCP-SKILL-005
+
+**Obfuscated payload execution** (`skill.obfuscation`, high ·
+`OWASP MCP04/MCP06` · `CWE-506`)
+
+Detects `base64 -d | sh`, `exec(base64.b64decode(...))`, `eval(atob(...))`, and
+long hex-encoded shell payloads hidden inside skill files or helper scripts.
+
+## MCP-SKILL-006
+
+**Dependency source redirection or cleartext install**
+(`skill.unpinned_install`, medium · `OWASP MCP04` · `CWE-829`)
+
+Flags untrusted `--index-url` / `--extra-index-url` redirects and cleartext
+`http://` package installations inside skill instructions or setup scripts.
+
+---
+
+## IDE Hooks & Agent Permissions (`mcpsheriff scan`)
+
+## MCP-HOOK-001
+
+**Unsafe shell interpolation or remote execution in hook**
+(`hook.command_injection`, critical · `OWASP MCP05` · `CWE-78`)
+
+Audits Claude Code and Cursor lifecycle hooks (`PreToolUse`, `PostToolUse`,
+`SessionStart`, etc.) for unquoted `$TOOL_INPUT` shell injection or `curl | sh`.
+
+## MCP-HOOK-002
+
+**Wildcard auto-approve or `bypassPermissions`** (`hook.wildcard_permissions`,
+high · `OWASP MCP02` · `CWE-250/CWE-862`)
+
+Flags `permissions.defaultMode: "bypassPermissions"`,
+`dangerouslySkipPermissions: true`, and blanket wildcards (`Bash(*)`, `*`,
+`mcp__*`) in agent settings.
+
+## MCP-HOOK-003
+
+**Hook invokes untrusted `/tmp` or remote script** (`hook.external_script`,
+high · `OWASP MCP04/MCP05` · `CWE-426`)
+
+Flags lifecycle hooks executing scripts located in world-writable `/tmp` paths
+or remote URLs instead of version-controlled workspace scripts.
+
+---
+
+## Supply Chain & Custom Policy Rules
+
+## MCP-SUPPLY-001
+
+**Known CVE/GHSA in pinned MCP server package (`--check-cve`)**
+(`supply.osv_cve`, high/critical · `OWASP MCP04` · `CWE-1395`)
+
+Opt-in batch check against the public OSV.dev advisory database for pinned
+`npm` (`npx pkg@version`) and `PyPI` (`uvx pkg==version`) MCP servers.
+
+## MCP-POLICY-001
+
+**Custom organizational policy violation (`--rules policy.yaml`)**
+(`policy.custom`, configurable · `OWASP MCP02/MCP08` · `CWE-863`)
+
+Evaluates user-defined YAML, JSON, or TOML policies (`deny_servers`,
+`deny_tools`, `allow_hosts`, and regex `deny`/`require` rules across URLs,
+commands, tool metadata, and skill content).

@@ -12,19 +12,34 @@ from typing import Any, Literal
 
 from mcpsheriff import DEFAULT_PROTOCOL_VERSION, __version__
 from mcpsheriff.badge import main as badge_main
+from mcpsheriff.compliance import get_compliance, render_owasp_table
 from mcpsheriff.config import SheriffConfig, load_config_file
-from mcpsheriff.models import PROFILE_IGNORES, RULE_SPECS, resolve_rule_name
+from mcpsheriff.fixer import apply_config_fixes
+from mcpsheriff.mcp_server import serve_stdio
+from mcpsheriff.models import PROFILE_IGNORES, RULE_SPECS, CheckResult, resolve_rule_name
+from mcpsheriff.policy import (
+    POLICY_RULES,
+    BaselineEntry,
+    evaluate_policy_on_server,
+    evaluate_policy_on_tools,
+    load_baseline,
+    load_policy,
+    write_baseline,
+)
 from mcpsheriff.reporters import (
     render_table,
     write_json,
     write_junit,
     write_markdown,
+    write_run_html,
     write_sarif,
 )
 from mcpsheriff.reporters.terminal import supports_unicode_output
 from mcpsheriff.runner import run_suite
-from mcpsheriff.scanner import render_scan_table, run_config_scan, write_scan_reports
+from mcpsheriff.scanner import SCAN_RULES, render_scan_table, run_config_scan, write_scan_reports
 from mcpsheriff.security.sanitize import SecretRedactor
+from mcpsheriff.skills_scanner import SKILL_AND_HOOK_RULES
+from mcpsheriff.supply_chain import SUPPLY_CHAIN_RULES
 from mcpsheriff.transport.base import AsyncMcpSession
 from mcpsheriff.transport.http import HttpSession
 from mcpsheriff.transport.stdio import StdioSession
@@ -149,6 +164,24 @@ def _add_run_arguments(
     sub_p.add_argument(
         "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
     )
+    sub_p.add_argument(
+        "--html",
+        dest="html_path",
+        default=None,
+        help="Write self-contained interactive HTML security report",
+    )
+    sub_p.add_argument(
+        "--rules",
+        dest="rules_path",
+        default=None,
+        help="Path to custom YAML/JSON/TOML security policy file",
+    )
+    sub_p.add_argument(
+        "--compliance",
+        choices=["owasp-mcp"],
+        default=None,
+        help="Print compliance framework summary (owasp-mcp)",
+    )
     sub_p.add_argument("--quiet", action="store_true", help="Suppress terminal table output")
     sub_p.add_argument(
         "--no-color",
@@ -224,7 +257,7 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_p = subparsers.add_parser(
         "scan",
         help=(
-            "Static-first SAFE audit of local IDE/agent MCP configs "
+            "Static-first SAFE audit of local IDE MCP configs, agent skills & hooks "
             "(add --live for server probes)"
         ),
         epilog=scan_epilog,
@@ -234,8 +267,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "paths",
         nargs="*",
         help=(
-            "Optional explicit MCP config paths "
-            "(.mcp.json, claude_desktop_config.json, config.toml)"
+            "Optional explicit MCP config, skill, or hook paths "
+            "(.mcp.json, SKILL.md, settings.json, config.toml)"
         ),
     )
     scan_p.add_argument(
@@ -246,13 +279,51 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_p.add_argument(
         "--no-global",
         action="store_true",
-        help="Scan only current working directory / explicit config paths",
+        help="Scan only current working directory / explicit paths",
+    )
+    scan_p.add_argument(
+        "--no-skills",
+        action="store_true",
+        help="Skip agent skill, rules, and IDE hook checks",
+    )
+    scan_p.add_argument(
+        "--fix",
+        action="store_true",
+        help="Safely auto-remediate plaintext secrets and cleartext http:// in JSON configs",
+    )
+    scan_p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview --fix changes as unified diff without modifying files",
+    )
+    scan_p.add_argument(
+        "--rules",
+        dest="rules_path",
+        default=None,
+        help="Path to custom YAML/JSON/TOML security policy file",
+    )
+    scan_p.add_argument(
+        "--baseline",
+        dest="baseline_path",
+        default=None,
+        help="Suppress accepted findings matching fingerprints in a JSON baseline file",
+    )
+    scan_p.add_argument(
+        "--write-baseline",
+        dest="write_baseline_path",
+        default=None,
+        help="Save current findings as a JSON baseline suppression file",
+    )
+    scan_p.add_argument(
+        "--check-cve",
+        action="store_true",
+        help="Opt-in: query OSV.dev for known CVEs on pinned npm/PyPI MCP server packages",
     )
     scan_p.add_argument(
         "--timeout",
         type=float,
         default=15.0,
-        help="Per-request timeout for --live",
+        help="Per-request timeout for --live / --check-cve",
     )
     scan_p.add_argument(
         "--fail-on",
@@ -265,11 +336,28 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_p.add_argument(
         "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
     )
+    scan_p.add_argument(
+        "--html",
+        dest="html_path",
+        default=None,
+        help="Write self-contained interactive HTML security report",
+    )
+    scan_p.add_argument(
+        "--compliance",
+        choices=["owasp-mcp"],
+        default=None,
+        help="Print compliance framework summary (owasp-mcp)",
+    )
     scan_p.add_argument("--quiet", action="store_true", help="Suppress terminal output")
     scan_p.add_argument(
         "--no-color",
         action="store_true",
         help="Disable ANSI color in terminal output (also respects NO_COLOR)",
+    )
+
+    subparsers.add_parser(
+        "mcp-serve",
+        help="Run mcpsheriff as a stdio MCP server for Claude Code, Cursor, and OpenCode",
     )
 
     return parser
@@ -304,13 +392,22 @@ def _print_checks() -> int:
     reset = "\x1b[0m"
     dim = "\x1b[2m"
 
-    header = f"{'RULE ID':<15} {'NAME':<24} {'CAT':<10} {'SEV':<9} TITLE"
-    divider = "─" * 92 if (use_color and use_unicode) else "-" * 92
+    header = f"{'RULE ID':<15} {'NAME':<24} {'CAT':<12} {'SEV':<9} {'OWASP':<12} TITLE"
+    divider = "─" * 105 if (use_color and use_unicode) else "-" * 105
     _safe_print(f"{dim}{header}{reset}" if use_color else header)
     _safe_print(f"{dim}{divider}{reset}" if use_color else divider)
-    for spec in RULE_SPECS:
-        cat_raw = f"{spec.category:<10}"
+    all_specs = (
+        *RULE_SPECS,
+        *SCAN_RULES,
+        *SKILL_AND_HOOK_RULES,
+        *SUPPLY_CHAIN_RULES,
+        *POLICY_RULES,
+    )
+    for spec in all_specs:
+        cat_raw = f"{spec.category:<12}"
         sev_raw = f"{spec.default_severity:<9}"
+        owasp = ",".join(get_compliance(spec.rule_id).owasp_mcp)[:11]
+        owasp_raw = f"{owasp:<12}"
         if use_color:
             c_col = cat_colors.get(spec.category, "")
             s_col = sev_colors.get(spec.default_severity, "")
@@ -321,7 +418,7 @@ def _print_checks() -> int:
             cat_cell = cat_raw
             sev_cell = sev_raw
             rule_cell = f"{spec.rule_id:<15}"
-        _safe_print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {spec.title}")
+        _safe_print(f"{rule_cell} {spec.name:<24} {cat_cell} {sev_cell} {owasp_raw} {spec.title}")
     return EXIT_OK
 
 
@@ -404,6 +501,14 @@ async def _execute_run(
     )
     snapshot_path = Path(raw_snapshot) if raw_snapshot else None
 
+    custom_policy = None
+    if getattr(ns, "rules_path", None):
+        try:
+            custom_policy = load_policy(Path(ns.rules_path))
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
     report = await run_suite(
         session,
         timeout=timeout,
@@ -418,6 +523,41 @@ async def _execute_run(
         redactor=redactor,
     )
 
+    if custom_policy is not None:
+        violations = evaluate_policy_on_server(
+            custom_policy,
+            name=str(report.server_info.get("name", report.target)),
+            transport=report.transport,
+            url=ns.http or "",
+            command=child_cmd,
+            env_keys=pass_env,
+            config_path=custom_policy.source_path,
+        )
+        if report.discovered_tools:
+            violations.extend(evaluate_policy_on_tools(custom_policy, report.discovered_tools))
+        if violations:
+            for v in violations:
+                report.results.append(
+                    CheckResult(
+                        name="policy.custom",
+                        rule_id=v.rule_id,
+                        status="fail",
+                        severity=v.severity,
+                        message=v.message,
+                        details={"policy_rule_id": v.policy_rule_id, "target": v.target},
+                    )
+                )
+        else:
+            report.results.append(
+                CheckResult(
+                    name="policy.custom",
+                    rule_id="MCP-POLICY-001",
+                    status="pass",
+                    severity="high",
+                    message=f"All custom policy checks from '{custom_policy.source_path}' passed.",
+                )
+            )
+
     if ns.json_path:
         write_json(Path(ns.json_path), report, redactor)
     if ns.sarif_path:
@@ -426,6 +566,8 @@ async def _execute_run(
         write_junit(Path(ns.junit_path), report, redactor)
     if ns.markdown_path:
         write_markdown(Path(ns.markdown_path), report, redactor)
+    if getattr(ns, "html_path", None):
+        write_run_html(Path(ns.html_path), report, redactor)
 
     if not ns.quiet:
         use_color = (
@@ -434,6 +576,11 @@ async def _execute_run(
             and "NO_COLOR" not in os.environ
         )
         _safe_print(render_table(report, redactor, color=use_color))
+        if getattr(ns, "compliance", None) == "owasp-mcp":
+            failed_ids = [r.rule_id for r in report.results if r.status in ("fail", "error")]
+            checked_ids = [r.rule_id for r in report.results if r.status != "skip"]
+            _safe_print("")
+            _safe_print(render_owasp_table(failed_ids, checked_ids))
 
     if any(r.status == "error" for r in report.results):
         return EXIT_ERROR
@@ -442,21 +589,59 @@ async def _execute_run(
 
 async def _execute_scan(ns: argparse.Namespace) -> int:
     try:
+        custom_policy = load_policy(Path(ns.rules_path)) if ns.rules_path else None
+        baseline_map = load_baseline(Path(ns.baseline_path)) if ns.baseline_path else None
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    try:
         report = await run_config_scan(
             ns.paths,
             include_global=not ns.no_global,
             live=bool(ns.live),
             timeout=float(ns.timeout),
+            include_skills=not bool(ns.no_skills),
+            policy=custom_policy,
+            baseline=baseline_map,
+            check_cve=bool(ns.check_cve),
         )
     except FileNotFoundError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
+
+    if ns.write_baseline_path:
+        entries = [
+            BaselineEntry(
+                fingerprint=f.fingerprint(),
+                rule_id=f.rule_id,
+                target=f"{f.client}/{f.server}",
+            )
+            for f in report.all_findings
+        ]
+        write_baseline(Path(ns.write_baseline_path), entries)
+
+    fix_report = None
+    if ns.fix:
+        fix_report = apply_config_fixes(report.configs_scanned, dry_run=bool(ns.dry_run))
+        if not ns.dry_run and fix_report.actions:
+            report = await run_config_scan(
+                ns.paths,
+                include_global=not ns.no_global,
+                live=bool(ns.live),
+                timeout=float(ns.timeout),
+                include_skills=not bool(ns.no_skills),
+                policy=custom_policy,
+                baseline=baseline_map,
+                check_cve=bool(ns.check_cve),
+            )
 
     write_scan_reports(
         report,
         json_path=ns.json_path,
         sarif_path=ns.sarif_path,
         markdown_path=ns.markdown_path,
+        html_path=ns.html_path,
     )
 
     if not ns.quiet:
@@ -465,7 +650,14 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
             and sys.stdout.isatty()
             and "NO_COLOR" not in os.environ
         )
+        if fix_report is not None:
+            _safe_print(fix_report.render_summary())
+            _safe_print("")
         _safe_print(render_scan_table(report, color=use_color))
+        if ns.compliance == "owasp-mcp":
+            failed_ids = [f.rule_id for f in report.all_findings]
+            _safe_print("")
+            _safe_print(render_owasp_table(failed_ids, None))
 
     if any(r.summary["errors"] > 0 for r in report.live_reports.values()):
         return EXIT_ERROR
@@ -516,6 +708,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if ns.subcommand == "scan":
         return asyncio.run(_execute_scan(ns))
+
+    if ns.subcommand == "mcp-serve":
+        return serve_stdio()
 
     parser.print_help()
     return EXIT_OK if not raw_argv else EXIT_ERROR

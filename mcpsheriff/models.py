@@ -53,11 +53,25 @@ def compute_grade(score: int, *, applicable: int, failed: int, errors: int) -> s
     return "F"
 
 
+RuleCategory = Literal[
+    "protocol",
+    "schema",
+    "http",
+    "security",
+    "drift",
+    "auth",
+    "skills",
+    "hooks",
+    "supply-chain",
+    "policy",
+]
+
+
 @dataclass(frozen=True, slots=True)
 class RuleSpec:
     name: str
     rule_id: str
-    category: Literal["protocol", "schema", "http", "security", "drift", "auth"]
+    category: RuleCategory
     default_severity: Severity
     title: str
     prerequisites: tuple[str, ...] = ()

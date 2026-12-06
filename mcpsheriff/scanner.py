@@ -13,12 +13,15 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+import httpx
+
 if sys.version_info >= (3, 11):
     import tomllib
 else:
     import tomli as tomllib
 
 from mcpsheriff import __version__
+from mcpsheriff.compliance import compliance_dict, sarif_tags_for_rule
 from mcpsheriff.models import (
     FAIL_THRESHOLD_RANK,
     SEVERITY_RANK,
@@ -28,6 +31,16 @@ from mcpsheriff.models import (
     compute_grade,
     rule_help_uri,
 )
+from mcpsheriff.policy import (
+    POLICY_RULES,
+    BaselineEntry,
+    CustomPolicy,
+    evaluate_policy_on_server,
+    evaluate_policy_on_skill,
+    evaluate_policy_on_tools,
+    finding_fingerprint,
+)
+from mcpsheriff.reporters.html_report import write_scan_html
 from mcpsheriff.reporters.sarif import SARIF_SCHEMA
 from mcpsheriff.reporters.terminal import supports_unicode_output
 from mcpsheriff.rules.transport_sec import is_loopback_host
@@ -37,6 +50,18 @@ from mcpsheriff.security.sanitize import (
     escape_markdown,
     markdown_code_span,
     strip_terminal_escapes,
+)
+from mcpsheriff.skills_scanner import (
+    SKILL_AND_HOOK_RULES,
+    audit_hook_settings_file,
+    audit_skill_file,
+    discover_skill_and_hook_files,
+)
+from mcpsheriff.supply_chain import (
+    SUPPLY_CHAIN_RULES,
+    PackageRef,
+    check_osv_vulnerabilities,
+    extract_package_from_command,
 )
 from mcpsheriff.transport.base import AsyncMcpSession
 from mcpsheriff.transport.http import HttpSession, validate_http_url
@@ -149,6 +174,9 @@ class ScanFinding:
     config_path: str
     message: str
 
+    def fingerprint(self) -> str:
+        return finding_fingerprint(self.rule_id, f"{self.client}/{self.server}", self.message)
+
     def to_dict(self, redactor: SecretRedactor) -> dict[str, Any]:
         return {
             "rule_id": self.rule_id,
@@ -157,6 +185,8 @@ class ScanFinding:
             "server": self.server,
             "config_path": self.config_path,
             "message": strip_terminal_escapes(redactor.redact(self.message)),
+            "fingerprint": self.fingerprint(),
+            "compliance": compliance_dict(self.rule_id),
         }
 
 
@@ -170,6 +200,19 @@ class ScanReport:
     duration_ms: float
     live_mode: bool = False
     redactor: SecretRedactor = field(default_factory=SecretRedactor)
+    skills_scanned: list[str] = field(default_factory=list)
+    hooks_scanned: list[str] = field(default_factory=list)
+    suppressed_count: int = 0
+    expired_baseline_count: int = 0
+
+    @property
+    def has_scanned_targets(self) -> bool:
+        return bool(
+            self.configs_scanned
+            or self.servers
+            or self.skills_scanned
+            or self.hooks_scanned
+        )
 
     @property
     def all_findings(self) -> list[ScanFinding]:
@@ -177,7 +220,7 @@ class ScanReport:
 
     @property
     def score(self) -> int:
-        if not self.configs_scanned and not self.servers:
+        if not self.has_scanned_targets:
             return 0
         static_penalty = sum(_SCAN_SCORE_DEDUCTION.get(f.severity, 0) for f in self.all_findings)
         live_penalty = 0
@@ -189,7 +232,7 @@ class ScanReport:
 
     @property
     def grade(self) -> str:
-        if not self.configs_scanned and not self.servers:
+        if not self.has_scanned_targets:
             return "N/A"
         failed = len(self.all_findings) + sum(
             rep.summary["failed"] for rep in self.live_reports.values()
@@ -211,6 +254,10 @@ class ScanReport:
             "score": self.score,
             "grade": self.grade,
             "configs_scanned": list(self.configs_scanned),
+            "skills_scanned": list(self.skills_scanned),
+            "hooks_scanned": list(self.hooks_scanned),
+            "suppressed_count": self.suppressed_count,
+            "expired_baseline_count": self.expired_baseline_count,
             "servers": [
                 {
                     "source_client": srv.source_client,
@@ -538,12 +585,12 @@ def _looks_like_plaintext_secret(key: str, value: str, redactor: SecretRedactor)
     stripped = value.strip()
     if not stripped or _PLACEHOLDER_RE.match(stripped):
         return False
+    lower = stripped.lower()
+    if any(word in lower for word in _DUMMY_SECRET_WORDS):
+        return False
     if redactor.detect_secret_leaks(stripped):
         return True
     if _SENSITIVE_KEY_RE.search(key) and len(stripped) >= 12:
-        lower = stripped.lower()
-        if any(word in lower for word in _DUMMY_SECRET_WORDS):
-            return False
         if stripped.startswith(("http://", "https://", "/", "./")):
             return False
         return True
@@ -676,13 +723,12 @@ def audit_static_servers(
     collect_secrets: list[str] | None = None,
 ) -> tuple[list[ScanFinding], SecretRedactor]:
     """Runs zero-execution static security rules (MCP-CFG-001..005) over discovered configs."""
+    pattern_redactor = SecretRedactor()
     candidate_secrets: list[str] = list(collect_secrets or ())
     for srv in servers:
-        candidate_secrets.extend(
-            val.strip()
-            for val in (*srv.env.values(), *srv.headers.values())
-            if len(val.strip()) >= 8 and not _PLACEHOLDER_RE.match(val.strip())
-        )
+        for key, val in (*srv.env.items(), *srv.headers.items()):
+            if _looks_like_plaintext_secret(key, val, pattern_redactor):
+                candidate_secrets.append(val.strip())
     redactor = SecretRedactor(candidate_secrets)
 
     findings: list[ScanFinding] = []
@@ -693,7 +739,7 @@ def audit_static_servers(
 
         # MCP-CFG-001: Hardcoded secrets in env, headers, args, or URL query params.
         for key, val in srv.env.items():
-            if _looks_like_plaintext_secret(key, val, redactor):
+            if _looks_like_plaintext_secret(key, val, pattern_redactor):
                 findings.append(
                     ScanFinding(
                         rule_id="MCP-CFG-001",
@@ -708,7 +754,7 @@ def audit_static_servers(
                     )
                 )
         for key, val in srv.headers.items():
-            if _looks_like_plaintext_secret(key, val, redactor):
+            if _looks_like_plaintext_secret(key, val, pattern_redactor):
                 findings.append(
                     ScanFinding(
                         rule_id="MCP-CFG-001",
@@ -905,6 +951,20 @@ def detect_cross_server_shadowing(
     return findings
 
 
+_EXPLICIT_SKILL_FILENAMES = frozenset(
+    {"settings.json", "settings.local.json", "hooks.json", ".cursorrules", "CLAUDE.md", "AGENTS.md"}
+)
+
+
+def _is_skill_or_hook_explicit(raw_path: str) -> bool:
+    p = Path(raw_path).expanduser()
+    if p.is_dir():
+        return True
+    if p.name in _EXPLICIT_SKILL_FILENAMES:
+        return True
+    return p.suffix.lower() in {".md", ".mdc", ".sh", ".bash", ".py", ".js", ".ts", ".ps1"}
+
+
 async def run_config_scan(
     explicit_paths: Sequence[str] = (),
     *,
@@ -913,14 +973,33 @@ async def run_config_scan(
     home: Path | None = None,
     live: bool = False,
     timeout: float = 15.0,
+    include_skills: bool = True,
+    skill_paths: Sequence[str] = (),
+    policy: CustomPolicy | None = None,
+    baseline: dict[str, BaselineEntry] | None = None,
+    check_cve: bool = False,
+    osv_transport: httpx.AsyncBaseTransport | None = None,
 ) -> ScanReport:
-    """Discovers IDE/agent MCP configs and performs static (and optional --live) audits."""
+    """Discovers IDE/agent MCP configs, skills, and hooks and performs static (or --live) audits."""
     t0 = time.perf_counter()
-    discovered_files = discover_config_paths(
-        explicit_paths,
-        cwd=cwd,
-        include_global=include_global,
-        home=home,
+
+    explicit_config_paths: list[str] = []
+    explicit_skill_paths: list[str] = list(skill_paths)
+    for raw in explicit_paths:
+        if _is_skill_or_hook_explicit(raw):
+            explicit_skill_paths.append(raw)
+        else:
+            explicit_config_paths.append(raw)
+
+    discovered_files = (
+        discover_config_paths(
+            explicit_config_paths,
+            cwd=cwd,
+            include_global=include_global,
+            home=home,
+        )
+        if (explicit_config_paths or not explicit_paths)
+        else []
     )
 
     configs_scanned = [str(p) for _, p in discovered_files]
@@ -934,6 +1013,108 @@ async def run_config_scan(
 
     cfg_findings, redactor = audit_static_servers(all_servers)
     static_findings.extend(cfg_findings)
+
+    # Skills & IDE Hooks static security audit (v2.0)
+    skills_scanned: list[str] = []
+    hooks_scanned: list[str] = []
+    if include_skills and (not explicit_paths or explicit_skill_paths):
+        disc_skills, disc_hooks = discover_skill_and_hook_files(
+            cwd=cwd,
+            include_global=include_global if not explicit_skill_paths else False,
+            home=home,
+            extra_dirs=explicit_skill_paths,
+        )
+        for slabel, spath in disc_skills:
+            skills_scanned.append(str(spath))
+            sfindings, content = audit_skill_file(slabel, spath)
+            static_findings.extend(
+                ScanFinding(
+                    rule_id=sf.rule_id,
+                    severity=sf.severity,
+                    client=sf.client,
+                    server=f"{sf.target}:L{sf.line}",
+                    config_path=sf.file_path,
+                    message=sf.message,
+                )
+                for sf in sfindings
+            )
+            if policy and content:
+                static_findings.extend(
+                    ScanFinding(
+                        rule_id=pv.rule_id,
+                        severity=pv.severity,
+                        client=slabel,
+                        server=pv.target,
+                        config_path=pv.location,
+                        message=pv.message,
+                    )
+                    for pv in evaluate_policy_on_skill(
+                        policy, target=spath.name, file_path=str(spath), content=content
+                    )
+                )
+        for hlabel, hpath in disc_hooks:
+            hooks_scanned.append(str(hpath))
+            static_findings.extend(
+                ScanFinding(
+                    rule_id=hf.rule_id,
+                    severity=hf.severity,
+                    client=hf.client,
+                    server=hf.target,
+                    config_path=hf.file_path,
+                    message=hf.message,
+                )
+                for hf in audit_hook_settings_file(hlabel, hpath)
+            )
+
+    # Custom YAML/JSON/TOML Policy evaluation on discovered MCP servers
+    if policy:
+        for srv in all_servers:
+            static_findings.extend(
+                ScanFinding(
+                    rule_id=pv.rule_id,
+                    severity=pv.severity,
+                    client=srv.source_client,
+                    server=pv.target,
+                    config_path=pv.location,
+                    message=pv.message,
+                )
+                for pv in evaluate_policy_on_server(
+                    policy,
+                    name=srv.name,
+                    transport=srv.transport,
+                    url=srv.url,
+                    command=srv.command,
+                    env_keys=list(srv.env.keys()),
+                    config_path=srv.config_path,
+                )
+            )
+
+    # Opt-in Supply-Chain CVE lookup via OSV.dev (--check-cve)
+    if check_cve and all_servers:
+        pkg_refs: list[PackageRef] = []
+        for srv in all_servers:
+            if srv.transport == "stdio":
+                ref = extract_package_from_command(
+                    srv.command,
+                    client=srv.source_client,
+                    server=srv.name,
+                    config_path=srv.config_path,
+                )
+                if ref is not None:
+                    pkg_refs.append(ref)
+        static_findings.extend(
+            ScanFinding(
+                rule_id=cve_hit.rule_id,
+                severity=cve_hit.severity,
+                client=cve_hit.client,
+                server=cve_hit.server,
+                config_path=cve_hit.config_path,
+                message=cve_hit.message,
+            )
+            for cve_hit in await check_osv_vulnerabilities(
+                pkg_refs, timeout=timeout, transport=osv_transport
+            )
+        )
 
     live_reports: dict[str, RunReport] = {}
     shadow_findings: list[ScanFinding] = []
@@ -997,6 +1178,50 @@ async def run_config_scan(
                 )
 
         shadow_findings = detect_cross_server_shadowing(all_servers, live_reports)
+        if policy:
+            for srv_label, rep in live_reports.items():
+                if rep.discovered_tools:
+                    shadow_findings.extend(
+                        ScanFinding(
+                            rule_id=pv.rule_id,
+                            severity=pv.severity,
+                            client=srv_label,
+                            server=pv.target,
+                            config_path="tools/list",
+                            message=pv.message,
+                        )
+                        for pv in evaluate_policy_on_tools(policy, rep.discovered_tools)
+                    )
+
+    # Apply fingerprint baseline suppression (respecting expiry dates)
+    suppressed_count = 0
+    expired_baseline_count = 0
+    if baseline:
+        kept_static: list[ScanFinding] = []
+        for f in static_findings:
+            entry = baseline.get(f.fingerprint())
+            if entry is not None:
+                if entry.is_expired():
+                    expired_baseline_count += 1
+                    kept_static.append(f)
+                else:
+                    suppressed_count += 1
+            else:
+                kept_static.append(f)
+        static_findings = kept_static
+
+        kept_shadow: list[ScanFinding] = []
+        for f in shadow_findings:
+            entry = baseline.get(f.fingerprint())
+            if entry is not None:
+                if entry.is_expired():
+                    expired_baseline_count += 1
+                    kept_shadow.append(f)
+                else:
+                    suppressed_count += 1
+            else:
+                kept_shadow.append(f)
+        shadow_findings = kept_shadow
 
     return ScanReport(
         configs_scanned=configs_scanned,
@@ -1007,6 +1232,10 @@ async def run_config_scan(
         duration_ms=(time.perf_counter() - t0) * 1000,
         live_mode=live,
         redactor=redactor,
+        skills_scanned=skills_scanned,
+        hooks_scanned=hooks_scanned,
+        suppressed_count=suppressed_count,
+        expired_baseline_count=expired_baseline_count,
     )
 
 
@@ -1025,20 +1254,29 @@ def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
     mode_tag = "live + cross-server" if report.live_mode else "static-safe (no code executed)"
     hdr_info = (
         f"({mode_tag}, {len(report.configs_scanned)} config(s), "
-        f"{len(report.servers)} server(s))"
+        f"{len(report.servers)} server(s), {len(report.skills_scanned)} skill(s), "
+        f"{len(report.hooks_scanned)} hook config(s))"
     )
     lines = [
         f"{brand} {dim}{hdr_info}{reset}",
         f"{dim}{divider}{reset}",
     ]
 
-    if not report.configs_scanned:
-        lines.append("No MCP client configurations found.")
+    if not report.has_scanned_targets:
+        lines.append("No MCP client configurations, skills, or hook configs found.")
     else:
         lines.extend(
             f"  {dim}config:{reset} {strip_terminal_escapes(cfg)}"
             for cfg in report.configs_scanned
         )
+        if report.skills_scanned:
+            scnt = len(report.skills_scanned)
+            lines.append(f"  {dim}skills/rules scanned:{reset} {scnt} file(s)")
+        if report.hooks_scanned:
+            lines.extend(
+                f"  {dim}hooks:{reset} {strip_terminal_escapes(hk)}"
+                for hk in report.hooks_scanned
+            )
 
     lines.append("")
     if report.all_findings:
@@ -1069,10 +1307,12 @@ def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
     )
     verdict_col = green if verdict_ok else red
     verdict_word = "PASS" if verdict_ok else "FAIL"
+    supp_note = f", {report.suppressed_count} suppressed" if report.suppressed_count else ""
     summary_msg = (
         f"Summary: {len(report.configs_scanned)} config(s), "
         f"{len(report.servers)} server(s), "
-        f"{len(report.all_findings)} static/shadowing finding(s) "
+        f"{len(report.skills_scanned)} skill(s), "
+        f"{len(report.all_findings)} finding(s){supp_note} "
         f"({report.duration_ms:.0f}ms)"
     )
     verdict_msg = f"VERDICT: {verdict_word}  |  Score: {report.score}/100 ({report.grade})"
@@ -1113,6 +1353,7 @@ def render_scan_markdown(report: ScanReport) -> str:
 
 
 def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
+    all_static_specs = (*SCAN_RULES, *SKILL_AND_HOOK_RULES, *SUPPLY_CHAIN_RULES, *POLICY_RULES)
     rules = [
         {
             "id": spec.rule_id,
@@ -1122,8 +1363,20 @@ def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
             "defaultConfiguration": {
                 "level": "error" if spec.default_severity in ("critical", "high") else "warning"
             },
+            "properties": {
+                "category": spec.category,
+                "tags": sarif_tags_for_rule(spec.rule_id),
+                "compliance": compliance_dict(spec.rule_id),
+                "security-severity": (
+                    "9.0"
+                    if spec.default_severity == "critical"
+                    else "7.5"
+                    if spec.default_severity == "high"
+                    else "5.0"
+                ),
+            },
         }
-        for spec in SCAN_RULES
+        for spec in all_static_specs
     ]
     results = [
         {
@@ -1142,6 +1395,7 @@ def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
                     }
                 }
             ],
+            "partialFingerprints": {"primaryLocationLineHash": f.fingerprint()},
         }
         for f in report.all_findings
     ]
@@ -1170,6 +1424,7 @@ def write_scan_reports(
     json_path: str | None = None,
     sarif_path: str | None = None,
     markdown_path: str | None = None,
+    html_path: str | None = None,
 ) -> None:
     if json_path:
         p = Path(json_path)
@@ -1183,3 +1438,5 @@ def write_scan_reports(
         p = Path(markdown_path)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(render_scan_markdown(report), encoding="utf-8")
+    if html_path:
+        write_scan_html(Path(html_path), report)

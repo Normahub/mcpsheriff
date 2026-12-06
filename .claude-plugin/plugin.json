@@ -1,0 +1,19 @@
+{
+  "name": "mcpsheriff",
+  "version": "2.0.0",
+  "description": "Offline zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks, OAuth RFC 9728, and rug-pull lockfiles.",
+  "author": {
+    "name": "Norma",
+    "url": "https://github.com/normahubcc"
+  },
+  "homepage": "https://normahubcc.github.io/mcpsheriff/",
+  "repository": "https://github.com/normahubcc/mcpsheriff",
+  "license": "MIT",
+  "keywords": ["mcp", "security", "skills", "hooks", "audit", "owasp", "sarif"],
+  "mcpServers": {
+    "mcpsheriff": {
+      "command": "uvx",
+      "args": ["mcpsheriff==2.0.0", "mcp-serve"]
+    }
+  }
+}

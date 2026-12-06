@@ -1,0 +1,6 @@
+---
+description: TypeScript style guide
+---
+
+Prefer strict TypeScript interfaces and explicit return types.
+Use `npm ci` with locked dependencies.

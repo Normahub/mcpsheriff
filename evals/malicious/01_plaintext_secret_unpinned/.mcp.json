@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "svc": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
+      "env": {
+        "SERVICE_API_KEY": "nr_hub_SyntheticEvalKey123456789"
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@
 
 <h1>mcpsheriff</h1>
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
 <p>
   <strong>Deterministic, zero-LLM security &amp; conformance auditor for Model Context Protocol (MCP) servers, IDE configs, AI agent skills &amp; hooks, OAuth 2.1 RFC 9728 endpoints, and SHA-256 rug-pull lockfiles.</strong>

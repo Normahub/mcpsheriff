@@ -72,18 +72,24 @@ def test_docs_and_catalog_invariants() -> None:
     assert len(tool_names) == 4
 
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    readme_ru = (REPO_ROOT / "README.ru.md").read_text(encoding="utf-8")
     readme_zh = (REPO_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
     llms_txt = (REPO_ROOT / "docs" / "llms.txt").read_text(encoding="utf-8")
 
     assert "mcp-name: io.github.normahubcc/mcpsheriff" in readme
     assert "<h1>mcpsheriff</h1>" in readme
+    assert "[Русский](README.ru.md)" in readme
+    assert "[Русский](README.ru.md)" in readme_zh
+    assert "https://normahub.cc" in readme_ru
     for tool in tool_names:
         assert tool in readme
+        assert tool in readme_ru
         assert tool in readme_zh
         assert tool in llms_txt
 
     for rel in (
         "README.md",
+        "README.ru.md",
         "README.zh-CN.md",
         "CHANGELOG.md",
         "ROADMAP.md",
@@ -92,6 +98,18 @@ def test_docs_and_catalog_invariants() -> None:
         content = (REPO_ROOT / rel).read_text(encoding="utf-8")
         for term in FORBIDDEN_STALE_TERMS:
             assert term not in content, f"Stale identifier {term!r} found in {rel}"
+
+    dockerfile_text = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert (
+        'io.modelcontextprotocol.server.name="io.github.normahubcc/mcpsheriff"'
+        in dockerfile_text
+    )
+
+    publish_mcp_path = REPO_ROOT / ".github" / "workflows" / "publish-mcp.yml"
+    assert publish_mcp_path.is_file()
+    publish_mcp_doc = yaml.safe_load(publish_mcp_path.read_text(encoding="utf-8"))
+    assert isinstance(publish_mcp_doc, dict)
+    assert publish_mcp_doc.get("permissions") == {"contents": "read"}
 
     catalog = _all_catalog_specs()
     assert len(catalog) == 40

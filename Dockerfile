@@ -3,7 +3,8 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 LABEL org.opencontainers.image.title="mcpsheriff" \
       org.opencontainers.image.description="Offline Zero-LLM MCP security config scanner, conformance & drift CLI" \
       org.opencontainers.image.source="https://github.com/normahubcc/mcpsheriff" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      io.modelcontextprotocol.server.name="io.github.normahubcc/mcpsheriff"
 
 WORKDIR /app
 

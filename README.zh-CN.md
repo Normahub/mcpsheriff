@@ -8,7 +8,7 @@
 
 <h1>mcpsheriff</h1>
 
-[English](README.md) · **简体中文**
+[English](README.md) · [Русский](README.ru.md) · **简体中文**
 
 <p>
   <strong>面向 Model Context Protocol (MCP) 服务器、IDE 配置、AI Agent Skills 与 Hooks、OAuth 2.1 RFC 9728 端点以及 SHA-256 防 Rug-Pull 锁文件的确定性、零 LLM 安全与合规审计工具。</strong>

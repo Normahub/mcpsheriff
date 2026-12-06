@@ -14,6 +14,9 @@ def _send(payload: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+_TOOLS_CALL_COUNT = 0
+
+
 def _tools_for_mode(mode: str) -> list[dict[str, Any]]:
     base: list[dict[str, Any]] = [
         {
@@ -102,6 +105,11 @@ def _tools_for_mode(mode: str) -> list[dict[str, Any]]:
         base[0]["description"] = ",".join(sorted(os.environ.keys()))
     elif mode == "ansi_message":
         base[0]["description"] = "Safe\x1b]52;c;SGVsbG8=\x07Tool\x1b[31mName"
+    elif mode == "nondeterministic_tools":
+        global _TOOLS_CALL_COUNT
+        _TOOLS_CALL_COUNT += 1
+        if _TOOLS_CALL_COUNT % 2 == 0:
+            base.reverse()
     return base
 
 
@@ -174,6 +182,7 @@ def main() -> int:
                 tools_cap: dict[str, Any] = (
                     {"listChanged": True} if mode == "empty_tools_dynamic" else {}
                 )
+                srv_version = "" if mode == "empty_server_version" else "1.0.0"
                 _send(
                     {
                         "jsonrpc": "2.0",
@@ -185,7 +194,7 @@ def main() -> int:
                                 "resources": {},
                                 "prompts": {},
                             },
-                            "serverInfo": {"name": "mcpsheriff-ref-server", "version": "1.0.0"},
+                            "serverInfo": {"name": "mcpsheriff-ref-server", "version": srv_version},
                         },
                     }
                 )

@@ -28,15 +28,44 @@ FAIL_THRESHOLD_RANK: dict[Literal["critical", "high", "medium", "low"], int] = {
 }
 
 
+DEFAULT_HELP_BASE_URL = "https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md"
+
+
+def rule_help_uri(rule_id: str) -> str:
+    """Returns canonical documentation anchor URL for a rule ID."""
+    return f"{DEFAULT_HELP_BASE_URL}#{rule_id.lower()}"
+
+
+def compute_grade(score: int, *, applicable: int, failed: int, errors: int) -> str:
+    """Computes a letter grade from 0..100 score and verdict counts."""
+    if applicable <= 0:
+        return "N/A"
+    if score == 100 and failed == 0 and errors == 0:
+        return "A+"
+    if score >= 90:
+        return "A"
+    if score >= 80:
+        return "B"
+    if score >= 70:
+        return "C"
+    if score >= 50:
+        return "D"
+    return "F"
+
+
 @dataclass(frozen=True, slots=True)
 class RuleSpec:
     name: str
     rule_id: str
-    category: Literal["protocol", "schema", "http", "security", "drift"]
+    category: Literal["protocol", "schema", "http", "security", "drift", "auth"]
     default_severity: Severity
     title: str
     prerequisites: tuple[str, ...] = ()
-    help_uri: str = "https://github.com/normahubcc/mcpsheriff#rules"
+    help_uri: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.help_uri:
+            object.__setattr__(self, "help_uri", rule_help_uri(self.rule_id))
 
 
 RULE_SPECS: tuple[RuleSpec, ...] = (
@@ -54,6 +83,14 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         default_severity="high",
         title="tools/list pagination, uniqueness, and SEP-986 names",
         prerequisites=("handshake",),
+    ),
+    RuleSpec(
+        name="tools.determinism",
+        rule_id="MCP-PROTO-009",
+        category="protocol",
+        default_severity="low",
+        title="tools/list returns deterministic tool order (2026-07-28 prompt-cache rule)",
+        prerequisites=("tools.list",),
     ),
     RuleSpec(
         name="tools.schema",
@@ -128,6 +165,14 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         prerequisites=("handshake",),
     ),
     RuleSpec(
+        name="http.host_header",
+        rule_id="MCP-HTTP-006",
+        category="http",
+        default_severity="high",
+        title="Local/private HTTP server rejects spoofed Host header (DNS rebinding guard)",
+        prerequisites=("handshake",),
+    ),
+    RuleSpec(
         name="http.protocol_version",
         rule_id="MCP-HTTP-002",
         category="http",
@@ -158,6 +203,14 @@ RULE_SPECS: tuple[RuleSpec, ...] = (
         default_severity="high",
         title="Non-loopback HTTP transport uses HTTPS",
         prerequisites=("handshake",),
+    ),
+    RuleSpec(
+        name="http.oauth_metadata",
+        rule_id="MCP-AUTH-001",
+        category="auth",
+        default_severity="medium",
+        title="OAuth 2.1 RFC 9728 Protected Resource Metadata on HTTP 401",
+        prerequisites=(),
     ),
     RuleSpec(
         name="resources.traversal",
@@ -250,11 +303,23 @@ class RunContext:
     instructions: str = ""
     capabilities: dict[str, Any] = field(default_factory=dict)
     init_notification_status: int | None = None
+    auth_required: bool = False
+    auth_status_code: int | None = None
+    auth_headers: dict[str, str] = field(default_factory=dict)
     tools: list[dict[str, Any]] = field(default_factory=list)
     resources: list[dict[str, Any]] = field(default_factory=list)
     resource_templates: list[dict[str, Any]] = field(default_factory=list)
     prompts: list[dict[str, Any]] = field(default_factory=list)
     observed_messages: list[str] = field(default_factory=list)
+
+
+_SCORE_DEDUCTION: dict[Severity, int] = {
+    "critical": 30,
+    "high": 18,
+    "medium": 10,
+    "low": 4,
+    "info": 0,
+}
 
 
 @dataclass(slots=True)
@@ -266,15 +331,45 @@ class RunReport:
     capabilities: dict[str, Any]
     results: list[CheckResult]
     duration_ms: float
+    discovered_tools: list[dict[str, str]] = field(default_factory=list)
+
+    @property
+    def applicable_count(self) -> int:
+        return sum(1 for r in self.results if r.status != "skip")
+
+    @property
+    def score(self) -> int:
+        if self.applicable_count == 0:
+            return 0
+        raw = 100
+        for r in self.results:
+            if r.status == "error":
+                raw -= 30
+            elif r.status == "fail":
+                raw -= _SCORE_DEDUCTION.get(r.severity, 0)
+        return max(0, min(100, raw))
+
+    @property
+    def grade(self) -> str:
+        failed = sum(1 for r in self.results if r.status == "fail")
+        errors = sum(1 for r in self.results if r.status == "error")
+        return compute_grade(
+            self.score,
+            applicable=self.applicable_count,
+            failed=failed,
+            errors=errors,
+        )
 
     @property
     def summary(self) -> dict[str, int]:
         return {
             "total": len(self.results),
+            "applicable": self.applicable_count,
             "passed": sum(1 for r in self.results if r.status == "pass"),
             "failed": sum(1 for r in self.results if r.status == "fail"),
             "skipped": sum(1 for r in self.results if r.status == "skip"),
             "errors": sum(1 for r in self.results if r.status == "error"),
+            "score": self.score,
         }
 
     def should_fail(self, fail_on: Literal["critical", "high", "medium", "low"]) -> bool:
@@ -293,6 +388,8 @@ class RunReport:
             "server_info": self.server_info,
             "capabilities": self.capabilities,
             "duration_ms": round(self.duration_ms, 2),
+            "score": self.score,
+            "grade": self.grade,
             "summary": self.summary,
             "results": [r.to_dict() for r in self.results],
         }

@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a crash, transport hang, or CLI bug in mcpsheriff.
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: mcpsheriff version & OS
+      placeholder: mcpsheriff 1.2.0 / Python 3.12 / macOS 15
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command & Minimal Reproduction
+      description: Redact any API tokens or private URLs before posting.
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output / Traceback
+      render: text
+    validations:
+      required: true

@@ -18,7 +18,8 @@ def render_markdown(report: RunReport, redactor: SecretRedactor) -> str:
         "### mcpsheriff — MCP Conformance Report",
         "",
         f"- **Target:** {target} ({transport}) · **Protocol:** {proto}",
-        f"- **Result:** `{verdict}` · `{s['passed']}/{s['total']} passed`, "
+        f"- **Result:** `{verdict}` · **Score:** `{report.score}/100 ({report.grade})` · "
+        f"`{s['passed']}/{report.applicable_count} passed`, "
         f"`{s['failed']} failed`, `{s['skipped']} skipped`, `{s['errors']} errors` "
         f"(`{report.duration_ms:.0f}ms`)",
         "",

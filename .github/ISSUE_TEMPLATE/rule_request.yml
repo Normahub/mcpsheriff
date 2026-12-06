@@ -1,0 +1,17 @@
+name: New Rule or Client Config Request
+description: Propose a new MCP 2026 conformance/security rule or IDE config format.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Rule or Client Summary
+    validations:
+      required: true
+  - type: textarea
+    id: spec_ref
+    attributes:
+      label: Spec / Threat Reference
+      description: Link to MCP specification section, RFC, or threat scenario.
+    validations:
+      required: false

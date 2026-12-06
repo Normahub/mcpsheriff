@@ -1,0 +1,24 @@
+name: Rule False Positive
+description: Report a rule that falsely flagged a spec-compliant MCP server or config.
+labels: ["false-positive"]
+body:
+  - type: input
+    id: rule_id
+    attributes:
+      label: Rule ID (e.g. MCP-HTTP-001, MCP-CFG-002)
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: MCP Server / SDK Name & Spec Version
+      placeholder: "@modelcontextprotocol/sdk 1.x / 2026-07-28"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Observed HTTP Headers / JSON-RPC Payload (secrets redacted)
+      render: json
+    validations:
+      required: true

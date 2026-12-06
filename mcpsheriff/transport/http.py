@@ -13,7 +13,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from mcpsheriff.security.sanitize import SecretRedactor
-from mcpsheriff.transport.base import AsyncMcpSession, ProtocolError, RawHttpResponse, RpcError
+from mcpsheriff.transport.base import (
+    AsyncMcpSession,
+    HttpAuthRequiredError,
+    ProtocolError,
+    RawHttpResponse,
+    RpcError,
+)
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 
@@ -269,6 +275,17 @@ class HttpSession(AsyncMcpSession):
                         )
                     )
 
+                if response.status_code == 401:
+                    body = await self._read_bounded_body(response)
+                    snippet = self._safe_text(body.decode("utf-8", errors="replace")[:300])
+                    lowered = {k.lower(): v for k, v in response.headers.items()}
+                    raise HttpAuthRequiredError(
+                        401,
+                        lowered,
+                        snippet,
+                        f"HTTP 401 from {self.url} on {method}: {snippet}",
+                    )
+
                 if response.status_code >= 400:
                     body = await self._read_bounded_body(response)
                     snippet = self._safe_text(body.decode("utf-8", errors="replace")[:300])
@@ -344,6 +361,18 @@ class HttpSession(AsyncMcpSession):
                     raise ProtocolError(
                         f"Refusing HTTP {response.status_code} redirect on notify {method}"
                     )
+                if response.status_code in (202, 204):
+                    with contextlib.suppress(
+                        TimeoutError,
+                        asyncio.TimeoutError,
+                        ProtocolError,
+                        httpx.HTTPError,
+                    ):
+                        await asyncio.wait_for(
+                            self._read_bounded_body(response),
+                            timeout=min(0.25, effective_timeout),
+                        )
+                    return response.status_code
                 body = await self._read_bounded_body(response)
                 if response.status_code >= 400:
                     snippet = self._safe_text(body.decode("utf-8", errors="replace")[:300])
@@ -364,6 +393,24 @@ class HttpSession(AsyncMcpSession):
         body: bytes | None = None,
         timeout: float | None = None,
     ) -> RawHttpResponse:
+        return await self.raw_probe_url(
+            method,
+            self.url,
+            headers=headers,
+            body=body,
+            timeout=timeout,
+        )
+
+    async def raw_probe_url(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout: float | None = None,
+    ) -> RawHttpResponse:
+        safe_url = validate_http_url(url)
         client = await self._require_client()
 
         req_timeout = httpx.Timeout(timeout if timeout is not None else self._timeout)
@@ -371,7 +418,7 @@ class HttpSession(AsyncMcpSession):
         try:
             async with client.stream(
                 method,
-                self.url,
+                safe_url,
                 headers=hdrs,
                 content=body,
                 timeout=req_timeout,

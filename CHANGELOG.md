@@ -4,6 +4,48 @@ All notable changes to `mcpsheriff` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [SemVer](https://semver.org/).
 
+## [1.2.0] — 2026-12-06
+
+### Added
+
+- **Offline static-first local audit (`mcpsheriff scan`):** discovers MCP
+  configs for Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, OpenCode,
+  and Codex CLI (`JSON`/`JSONC`/`TOML`) without executing child servers unless
+  `--live` is explicitly supplied.
+- **Config security rules (`MCP-CFG-001`..`005`) & cross-server shadowing
+  (`MCP-SEC-004`):** detects hardcoded secrets, unpinned `npx`/`uvx`/`docker`
+  runners, cleartext remote `http://`, inline shell wrappers, duplicate server
+  names, and active cross-server tool collisions or shadowing directives.
+- **Ergonomic rug-pull lockfiles:** `mcpsheriff lock` and `mcpsheriff verify`
+  subcommands wrapping schema & description hash pinning.
+- **MCP `2026-07-28` & OAuth `RFC 9728` coverage:** added protocol version
+  negotiation support for `2026-07-28`, `MCP-PROTO-009` (`tools/list` order
+  determinism), `MCP-HTTP-006` (local/private `Host` header DNS-rebinding
+  guard), and `MCP-AUTH-001` (`WWW-Authenticate` + Protected Resource Metadata
+  audit on HTTP `401` servers).
+- **0–100 Score & `A+..F` Grade + `--style score` badge mode:** added overall
+  health scoring to terminal, JSON, Markdown, badge CLI, and GitHub Action
+  outputs (`score`, `grade`, `verdict`).
+- **`action.yml`, GHCR container & trust docs:** added `headers`, `pass-env`,
+  `config`, `only`, `ignore`, `timeout`, `badge-svg`, and optional
+  `upload-sarif` inputs, `Dockerfile` + GHCR workflow, `docs/rules.md`,
+  `SECURITY.md`, `CONTRIBUTING.md`, and issue templates.
+
+### Fixed
+
+- **`MCP-HTTP-001` public keyless CORS classification:** stopped marking public
+  unauthenticated HTTPS servers with `Access-Control-Allow-Origin: *` (and no
+  credentials) as `CRITICAL`; reserved `critical` for credentialed CORS,
+  loopback/private DNS rebinding, and authenticated endpoints.
+- **`HttpSession.notify()` `202`/`204` hang:** avoid blocking on response body
+  reading after HTTP `202 Accepted` or `204 No Content`.
+- **`MCP-PROTO-001` empty `serverInfo.version`:** treat empty or null version
+  strings as a non-fatal advisory so the remaining checks still execute.
+- **`mcpsheriff badge` denominator:** count `passed/applicable` (`total -
+  skipped`) instead of showing `13/19` on compliant `stdio` servers.
+- **Broken SARIF `helpUri`:** linked every rule to its exact anchor in
+  `docs/rules.md`.
+
 ## [1.0.0] — 2026-12-05
 
 ### Breaking Changes

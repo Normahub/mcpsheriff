@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mcpsheriff — 2026 MCP Server Security &amp; Conformance Leaderboard</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2322c55e'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='36' font-weight='800' fill='%230b0e14' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <meta name="description" content="Live empirical security, OAuth 2.1 RFC 9728, and protocol conformance audit of 119 MCP servers scanned with mcpsheriff v1.2.0.">
+  <meta property="og:title" content="mcpsheriff — 2026 MCP Server Security &amp; Conformance Leaderboard">
+  <meta property="og:description" content="119 live MCP servers audited across 29 conformance and security rules. Zero LLM calls.">
+  <meta property="og:image" content="https://normahubcc.github.io/mcpsheriff/assets/og-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #19202d;
+      --border: #252e3f;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #7b48e8;
+      --accent-soft: rgba(123, 72, 232, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #6d28d9;
+      --accent-soft: rgba(109, 40, 217, 0.1);
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, #7b48e8, #22c55e);
+      display: grid; place-items: center; color: #fff; font-weight: 700;
+    }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-family: var(--mono); font-size: 11px; padding: 2px 8px;
+      border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+      border: 1px solid rgba(123,72,232,0.3); font-weight: 600;
+    }
+    .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .cmd-copy {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--mono); font-size: 12px;
+      padding: 8px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .cmd-copy:hover { border-color: var(--accent); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { text-decoration: none; opacity: 0.92; }
+
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin: 22px 0;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 28px; font-weight: 700; margin: 4px 0; letter-spacing: -0.02em; font-family: var(--mono); }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    .rules-bar-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px; margin-top: 12px;
+    }
+    .rule-bar-btn {
+      display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; color: var(--text); cursor: pointer;
+    }
+    .rule-bar-btn:hover, .rule-bar-btn.active { border-color: var(--accent); }
+    .rule-bar-top { display: flex; justify-content: space-between; font-size: 12px; font-family: var(--mono); }
+    .bar-track { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--red); }
+
+    .tabs { display: flex; gap: 6px; margin: 24px 0 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab-btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(123,72,232,0.35); }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: center; }
+    input[type="search"], input[type="text"], select {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 11px; border-radius: 8px; font-size: 13px; outline: none;
+    }
+    input[type="search"] { min-width: 240px; flex: 1; }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .table-wrap {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+    tr.data-row { cursor: pointer; }
+    tr.data-row:hover td { background: var(--surface-2); }
+    .mono { font-family: var(--mono); }
+    .tag {
+      display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 6px; white-space: nowrap;
+    }
+    .tag-pass { background: var(--green-soft); color: var(--green); }
+    .tag-warn { background: var(--amber-soft); color: var(--amber); }
+    .tag-fail { background: var(--red-soft); color: var(--red); }
+    .tag-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .detail-row td { background: var(--surface-2); padding: 14px 18px; }
+    .detail-list { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
+    .detail-list li { margin-bottom: 4px; }
+    .hidden { display: none !important; }
+    pre {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; overflow-x: auto; font-family: var(--mono); font-size: 12px; margin: 8px 0;
+    }
+    footer {
+      margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">M</div>
+        <div>
+          <h1>mcpsheriff <span class="pill" id="version-pill">v1.2.0</span></h1>
+          <p class="subtitle">Offline Zero-LLM MCP Security &amp; Conformance Audit · Live Ecosystem Benchmark</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="cmd-copy" id="copy-cmd-btn" type="button" title="Copy quick scan command">
+          <span>uvx mcpsheriff scan</span>
+          <span class="pill" id="copy-state">Copy</span>
+        </button>
+        <button class="btn" id="theme-btn" type="button">Light theme</button>
+        <a class="btn" href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md" target="_blank" rel="noopener">Rules (29)</a>
+        <a class="btn btn-primary" href="https://github.com/normahubcc/mcpsheriff" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid" id="kpi-grid">
+      <div class="card"><div class="kpi-label">Loading</div><div class="kpi-val">...</div></div>
+    </section>
+
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <strong>Top Failing Rules (Click a rule to filter Cohort 1)</strong>
+        <span class="kpi-sub" id="audit-meta">Reproducible strictly passive checks (--timeout 15s)</span>
+      </div>
+      <div class="rules-bar-grid" id="rule-bars"></div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">0</span>)</button>
+      <button class="tab-btn" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">0</span>)</button>
+      <button class="tab-btn" data-tab="rules" type="button">Rule Reference (<span id="cnt-rules">0</span>)</button>
+      <button class="tab-btn" data-tab="builder" type="button">CI &amp; Badge Builder</button>
+    </nav>
+
+    <section id="tab-conformance">
+      <div class="toolbar">
+        <input type="search" id="search-conf" placeholder="Filter servers (e.g. firecrawl, context7, playwright, excel)...">
+        <select id="eco-filter">
+          <option value="all">All ecosystems</option>
+          <option value="npm">npm (stdio)</option>
+          <option value="pypi">PyPI (stdio)</option>
+          <option value="http">Streamable HTTP</option>
+        </select>
+        <select id="grade-filter">
+          <option value="all">All grades</option>
+          <option value="A+">Grade A+ (100)</option>
+          <option value="A">Grade A (90-99)</option>
+          <option value="B">Grade B (80-89)</option>
+          <option value="C">Grade C (70-79)</option>
+          <option value="DF">Grade D / F (&lt;70)</option>
+        </select>
+        <select id="rule-filter">
+          <option value="all">Any failing rule</option>
+        </select>
+        <select id="sort-conf">
+          <option value="score_desc">Sort: Score (high → low)</option>
+          <option value="score_asc">Sort: Score (low → high)</option>
+          <option value="lat_asc">Sort: Latency (fastest)</option>
+          <option value="tools_desc">Sort: Tool count</option>
+          <option value="name_asc">Sort: Name A → Z</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Server / Package</th>
+              <th>Ecosystem</th>
+              <th>Score</th>
+              <th>Checks</th>
+              <th>Tools</th>
+              <th>Latency</th>
+              <th>Failing Rules</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-conf"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-oauth" class="hidden">
+      <div class="toolbar">
+        <input type="search" id="search-oauth" placeholder="Filter OAuth 401 endpoints (e.g. linear, stripe, figma, cloudflare)...">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Enterprise MCP Endpoint (HTTP 401)</th>
+              <th>HTTPS (<code>MCP-HTTP-005</code>)</th>
+              <th>Origin Guard (<code>MCP-HTTP-001</code>)</th>
+              <th>RFC 9728 Metadata (<code>MCP-AUTH-001</code>)</th>
+              <th>OAuth 2.1 Status</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-oauth"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-rules" class="hidden">
+      <div class="toolbar">
+        <input type="search" id="search-rules" placeholder="Filter rules by ID, name, or title...">
+        <select id="cat-filter">
+          <option value="all">All categories</option>
+          <option value="protocol">protocol</option>
+          <option value="http">http</option>
+          <option value="auth">auth</option>
+          <option value="schema">schema</option>
+          <option value="security">security</option>
+          <option value="drift">drift</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Rule ID</th>
+              <th>Check Name</th>
+              <th>Category</th>
+              <th>Default Severity</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-rules"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-builder" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0;font-size:16px;">GitHub Actions &amp; Score Badge Generator</h2>
+        <div class="toolbar">
+          <select id="b-mode">
+            <option value="stdio">Stdio server command</option>
+            <option value="http">Streamable HTTP URL</option>
+          </select>
+          <input type="text" id="b-target" style="flex:1;min-width:260px;" value="python server.py">
+          <select id="b-failon">
+            <option value="high">fail-on: high (recommended)</option>
+            <option value="critical">fail-on: critical</option>
+            <option value="medium">fail-on: medium</option>
+            <option value="low">fail-on: low</option>
+          </select>
+        </div>
+        <div class="kpi-label">Workflow snippet (.github/workflows/mcpsheriff.yml)</div>
+        <pre id="b-yaml"></pre>
+        <div class="kpi-label" style="margin-top:12px;">Local CLI &amp; SVG Score Badge</div>
+        <pre id="b-cli"></pre>
+      </div>
+    </section>
+
+    <footer>
+      <span>Maintained by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a> · MIT License</span>
+      <span>Raw dataset &amp; reproducible runner: <a href="https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">benchmarks/ecosystem-audit-2026/</a></span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const RULES_DOC = "https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md#";
+      let DATA = null;
+      let activeRuleFilter = "all";
+      let expandedSlug = null;
+
+      function esc(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function gradeTagClass(grade) {
+        if (grade === "A+" || grade === "A") return "tag-pass";
+        if (grade === "B" || grade === "C") return "tag-warn";
+        return "tag-fail";
+      }
+
+      function renderKPIs(stats, genAt, ver) {
+        document.getElementById("version-pill").textContent = "v" + ver;
+        document.getElementById("audit-meta").textContent =
+          "Generated " + genAt + " · Candidates probed: " + stats.candidates_total;
+        document.getElementById("cnt-conf").textContent = stats.audited_handshake_ok;
+        document.getElementById("cnt-oauth").textContent = stats.oauth_401_count;
+        document.getElementById("cnt-rules").textContent = DATA.rules.length;
+
+        const cards = [
+          {
+            label: "Total Live Servers Audited",
+            val: stats.total_audited,
+            sub: stats.audited_handshake_ok + " full handshake + " + stats.oauth_401_count + " OAuth 401"
+          },
+          {
+            label: "CI Pass Rate (0 Critical/High)",
+            val: stats.ci_pass_rate_pct + "%",
+            sub: stats.ci_pass_count + "/" + stats.audited_handshake_ok + " passing (--fail-on high) · " + stats.pass_rate_pct + "% strict"
+          },
+          {
+            label: "Keyless HTTP Strict vs CI",
+            val: stats.http_pass_rate_pct + "% / " + stats.http_ci_pass_rate_pct + "%",
+            sub: stats.http_pass_count + "/" + stats.http_count + " strict vs " + stats.http_ci_pass_count + "/" + stats.http_count + " at high threshold"
+          },
+          {
+            label: "Enterprise OAuth RFC 9728",
+            val: stats.oauth_ready_pct + "%",
+            sub: stats.oauth_ready_count + "/" + stats.oauth_401_count + " HTTP 401 endpoints compliant"
+          },
+          {
+            label: "Median tools/list Latency",
+            val: stats.latency_p50_ms + " ms",
+            sub: "p95: " + stats.latency_p95_ms + " ms · Avg Score: " + stats.avg_score + "/100"
+          }
+        ];
+        document.getElementById("kpi-grid").innerHTML = cards.map((c) => (
+          `<div class="card"><div class="kpi-label">${esc(c.label)}</div>` +
+          `<div class="kpi-val">${esc(c.val)}</div><div class="kpi-sub">${esc(c.sub)}</div></div>`
+        )).join("");
+      }
+
+      function renderRuleBars(ruleFailures) {
+        const container = document.getElementById("rule-bars");
+        const sel = document.getElementById("rule-filter");
+        ruleFailures.forEach((rf) => {
+          const opt = document.createElement("option");
+          opt.value = rf.rule_id;
+          opt.textContent = rf.rule_id + " (" + rf.fail_count + ")";
+          sel.appendChild(opt);
+        });
+        const maxPct = Math.max(...ruleFailures.map((x) => x.fail_pct), 1);
+        container.innerHTML = ruleFailures.slice(0, 6).map((rf) => (
+          `<button type="button" class="rule-bar-btn" data-rule="${esc(rf.rule_id)}">` +
+          `<div class="rule-bar-top"><span><strong>${esc(rf.rule_id)}</strong> · ${esc(rf.name)}</span>` +
+          `<span>${esc(rf.fail_count)} (${esc(rf.fail_pct)}%)</span></div>` +
+          `<div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.round(100 * rf.fail_pct / maxPct))}%"></div></div>` +
+          `</button>`
+        )).join("");
+
+        container.querySelectorAll(".rule-bar-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const r = btn.getAttribute("data-rule");
+            activeRuleFilter = activeRuleFilter === r ? "all" : r;
+            document.getElementById("rule-filter").value = activeRuleFilter;
+            container.querySelectorAll(".rule-bar-btn").forEach((b) =>
+              b.classList.toggle("active", b.getAttribute("data-rule") === activeRuleFilter)
+            );
+            switchTab("conformance");
+            renderConformanceTable();
+          });
+        });
+      }
+
+      function renderConformanceTable() {
+        const q = document.getElementById("search-conf").value.trim().toLowerCase();
+        const eco = document.getElementById("eco-filter").value;
+        const gr = document.getElementById("grade-filter").value;
+        const rf = document.getElementById("rule-filter").value;
+        const sort = document.getElementById("sort-conf").value;
+        activeRuleFilter = rf;
+
+        let rows = DATA.conformance.filter((srv) => {
+          if (q && !srv.target.toLowerCase().includes(q) && !srv.slug.toLowerCase().includes(q)) return false;
+          if (eco !== "all" && srv.ecosystem !== eco) return false;
+          if (gr === "DF") {
+            if (srv.grade !== "D" && srv.grade !== "F") return false;
+          } else if (gr !== "all" && srv.grade !== gr) {
+            return false;
+          }
+          if (rf !== "all" && !srv.failing_rules.some((f) => f.rule_id === rf)) return false;
+          return true;
+        });
+
+        rows = rows.slice().sort((a, b) => {
+          if (sort === "score_desc") return (b.score ?? -1) - (a.score ?? -1) || (a.latency_ms ?? 99999) - (b.latency_ms ?? 99999);
+          if (sort === "score_asc") return (a.score ?? 999) - (b.score ?? 999);
+          if (sort === "lat_asc") return (a.latency_ms ?? 999999) - (b.latency_ms ?? 999999);
+          if (sort === "tools_desc") return (b.tools_count ?? -1) - (a.tools_count ?? -1);
+          return a.target.localeCompare(b.target);
+        });
+
+        const tbody = document.getElementById("tbody-conf");
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No servers match current filters.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rows.map((srv) => {
+          const s = srv.summary || {};
+          const rulesBadges = srv.failing_rules.length
+            ? srv.failing_rules.map((f) => {
+                const cls = (f.severity === "critical" || f.severity === "high") ? "tag-fail" : "tag-warn";
+                return `<a class="tag ${cls}" href="${RULES_DOC + esc(f.rule_id.toLowerCase())}" target="_blank" rel="noopener">${esc(f.rule_id)}</a>`;
+              }).join(" ")
+            : '<span class="tag tag-pass">0 failures</span>';
+
+          const noteHtml = srv.note ? `<div style="font-size:11px;color:var(--muted);">${esc(srv.note)}</div>` : "";
+          const verHtml = srv.version ? ` <span style="color:var(--muted);font-size:12px;">(${esc(srv.version)})</span>` : "";
+          const latText = srv.latency_ms !== null && srv.latency_ms !== undefined ? srv.latency_ms.toFixed(1) + " ms" : "—";
+          const toolText = srv.tools_count !== null && srv.tools_count !== undefined ? String(srv.tools_count) : "—";
+          let html =
+            `<tr class="data-row" data-slug="${esc(srv.slug)}">` +
+            `<td><span class="mono">${esc(srv.target)}</span>${verHtml}${noteHtml}</td>` +
+            `<td><span class="tag tag-muted">${esc(srv.ecosystem)}</span></td>` +
+            `<td><span class="tag ${gradeTagClass(srv.grade)}">${esc(srv.grade)} · ${esc(srv.score)}/100</span></td>` +
+            `<td class="mono">${esc(s.passed || 0)}/${esc(s.applicable || s.total || 0)}</td>` +
+            `<td class="mono">${esc(toolText)}</td>` +
+            `<td class="mono">${esc(latText)}</td>` +
+            `<td>${rulesBadges}</td></tr>`;
+
+          if (expandedSlug === srv.slug) {
+            const details = srv.failing_rules.length
+              ? `<ul class="detail-list">${srv.failing_rules.map((f) =>
+                  `<li><a href="${RULES_DOC + esc(f.rule_id.toLowerCase())}" target="_blank" rel="noopener"><strong>${esc(f.rule_id)}</strong></a> (${esc(f.severity)}): ${esc(f.message)}</li>`
+                ).join("")}</ul>`
+              : `<div style="font-size:12px;color:var(--green);">All ${esc(s.applicable || s.passed)} applicable checks passed cleanly.</div>`;
+            html += `<tr class="detail-row"><td colspan="7"><strong>Protocol:</strong> <span class="mono">${esc(srv.protocol_version || "n/a")}</span> · <strong>Summary:</strong> ${esc(s.passed)} passed, ${esc(s.failed)} failed, ${esc(s.skipped)} skipped${details}</td></tr>`;
+          }
+          return html;
+        }).join("");
+
+        tbody.querySelectorAll("tr.data-row").forEach((tr) => {
+          tr.addEventListener("click", (ev) => {
+            if (ev.target && ev.target.closest("a")) return;
+            const slug = tr.getAttribute("data-slug");
+            expandedSlug = expandedSlug === slug ? null : slug;
+            renderConformanceTable();
+          });
+        });
+      }
+
+      function renderOAuthTable() {
+        const q = document.getElementById("search-oauth").value.trim().toLowerCase();
+        const rows = DATA.oauth_401.filter((s) => !q || s.target.toLowerCase().includes(q));
+        const badge = (st) => {
+          if (st === "pass") return '<span class="tag tag-pass">PASS</span>';
+          if (st === "fail") return '<span class="tag tag-fail">FAIL</span>';
+          return '<span class="tag tag-muted">SKIP</span>';
+        };
+        document.getElementById("tbody-oauth").innerHTML = rows.map((srv) => {
+          const chk = srv.oauth_checks || {};
+          const readyTag = srv.oauth_ready
+            ? '<span class="tag tag-pass">READY</span>'
+            : '<span class="tag tag-warn">INCOMPLETE</span>';
+          return (
+            `<tr><td class="mono">${esc(srv.target)}</td>` +
+            `<td>${badge(chk.tls)}</td><td>${badge(chk.origin)}</td>` +
+            `<td>${badge(chk.rfc9728)}</td><td>${readyTag}</td></tr>`
+          );
+        }).join("");
+      }
+
+      function renderRulesTable() {
+        const q = document.getElementById("search-rules").value.trim().toLowerCase();
+        const cat = document.getElementById("cat-filter").value;
+        const rows = DATA.rules.filter((r) => {
+          if (cat !== "all" && r.category !== cat) return false;
+          if (q && !r.rule_id.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        document.getElementById("tbody-rules").innerHTML = rows.map((r) => (
+          `<tr><td><a class="mono" href="${esc(r.help_uri)}" target="_blank" rel="noopener"><strong>${esc(r.rule_id)}</strong></a></td>` +
+          `<td class="mono">${esc(r.name)}</td><td><span class="tag tag-muted">${esc(r.category)}</span></td>` +
+          `<td>${esc(r.severity)}</td><td>${esc(r.title)}</td></tr>`
+        )).join("");
+      }
+
+      function updateBuilder() {
+        const mode = document.getElementById("b-mode").value;
+        const target = document.getElementById("b-target").value.trim() || (mode === "stdio" ? "python server.py" : "https://mcp.example.com/mcp");
+        const failOn = document.getElementById("b-failon").value;
+        const inputLine = mode === "stdio" ? `          command: ${target}` : `          http-url: ${target}`;
+        document.getElementById("b-yaml").textContent =
+          `name: MCP Security & Conformance\non: [push, pull_request]\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v1\n        with:\n${inputLine}\n          fail-on: ${failOn}\n          badge-svg: mcpsheriff-badge.svg\n          badge-style: score`;
+        const flag = mode === "stdio" ? `-- ${target}` : `--http ${target}`;
+        document.getElementById("b-cli").textContent =
+          `uvx mcpsheriff scan\nuvx mcpsheriff run --fail-on ${failOn} --json report.json ${flag}\nuvx mcpsheriff badge --report report.json --style score --out badge.svg`;
+      }
+
+      function switchTab(tabId) {
+        document.querySelectorAll(".tab-btn").forEach((b) =>
+          b.classList.toggle("active", b.getAttribute("data-tab") === tabId)
+        );
+        ["conformance", "oauth", "rules", "builder"].forEach((id) => {
+          document.getElementById("tab-" + id).classList.toggle("hidden", id !== tabId);
+        });
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) =>
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")))
+      );
+      ["search-conf", "eco-filter", "grade-filter", "rule-filter", "sort-conf"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", renderConformanceTable)
+      );
+      document.getElementById("search-oauth").addEventListener("input", renderOAuthTable);
+      ["search-rules", "cat-filter"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", renderRulesTable)
+      );
+      ["b-mode", "b-target", "b-failon"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", updateBuilder)
+      );
+
+      document.getElementById("copy-cmd-btn").addEventListener("click", () => {
+        navigator.clipboard?.writeText("uvx mcpsheriff scan");
+        document.getElementById("copy-state").textContent = "Copied";
+        setTimeout(() => (document.getElementById("copy-state").textContent = "Copy"), 1500);
+      });
+      document.getElementById("theme-btn").addEventListener("click", () => {
+        const html = document.documentElement;
+        const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+        document.getElementById("theme-btn").textContent = next === "dark" ? "Light theme" : "Dark theme";
+      });
+
+      updateBuilder();
+      fetch("data.json")
+        .then((r) => r.json())
+        .then((d) => {
+          DATA = d;
+          renderKPIs(d.stats, d.generated_at, d.mcpsheriff_version);
+          renderRuleBars(d.stats.rule_failures);
+          renderConformanceTable();
+          renderOAuthTable();
+          renderRulesTable();
+        })
+        .catch((err) => {
+          document.getElementById("kpi-grid").innerHTML =
+            `<div class="card"><strong>Failed to load data.json:</strong> ${esc(err)}</div>`;
+        });
+    })();
+  </script>
+</body>
+</html>

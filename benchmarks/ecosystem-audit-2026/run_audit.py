@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible 2026 MCP ecosystem conformance & security audit using mcpsheriff."""
+"""Reproducible 2026 MCP ecosystem conformance, HTTP & OAuth 2.1 audit using mcpsheriff."""
 
 from __future__ import annotations
 
@@ -13,14 +13,17 @@ import statistics
 import subprocess  # noqa: S404
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 OUT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = OUT_DIR.parent.parent
 RESULTS_PATH = OUT_DIR / "results.json"
 REPORT_PATH = OUT_DIR / "REPORT.md"
+PAGES_DATA_PATH = REPO_ROOT / "docs" / "data.json"
 
 
 @dataclass(frozen=True)
@@ -38,12 +41,18 @@ TARGETS: tuple[AuditTarget, ...] = (
     AuditTarget("server-everything", "npm", "@modelcontextprotocol/server-everything"),
     AuditTarget("server-memory", "npm", "@modelcontextprotocol/server-memory"),
     AuditTarget(
-        "server-sequential-thinking", "npm", "@modelcontextprotocol/server-sequential-thinking"
+        "server-sequential-thinking",
+        "npm",
+        "@modelcontextprotocol/server-sequential-thinking",
     ),
     AuditTarget(
-        "server-filesystem", "npm", "@modelcontextprotocol/server-filesystem", ("{sandbox_files}",)
+        "server-filesystem",
+        "npm",
+        "@modelcontextprotocol/server-filesystem",
+        ("{sandbox_files}",),
     ),
     AuditTarget("server-puppeteer", "npm", "@modelcontextprotocol/server-puppeteer"),
+    AuditTarget("server-pdf", "npm", "@modelcontextprotocol/server-pdf", ("--stdio",)),
     AuditTarget("context7-mcp-stdio", "npm", "@upstash/context7-mcp"),
     AuditTarget("playwright-mcp", "npm", "@playwright/mcp", ("--headless",)),
     AuditTarget("chrome-devtools-mcp", "npm", "chrome-devtools-mcp"),
@@ -54,47 +63,96 @@ TARGETS: tuple[AuditTarget, ...] = (
         note="Reference server (Norma, offline snapshot mode)",
         extra_env=(("NORMAHUB_OFFLINE", "1"),),
     ),
-    AuditTarget("antv-mcp-chart", "npm", "@antv/mcp-server-chart"),
     AuditTarget("duckduckgo-mcp-npm", "npm", "duckduckgo-mcp-server"),
     AuditTarget("mcp-server-commands", "npm", "mcp-server-commands"),
     AuditTarget("executeautomation-playwright", "npm", "@executeautomation/playwright-mcp-server"),
     AuditTarget("sequential-thinking-alt", "npm", "sequential-thinking-mcp"),
-    AuditTarget("svelte-mcp", "npm", "@sveltejs/mcp"),
     AuditTarget(
         "mcp-knowledge-graph", "npm", "mcp-knowledge-graph", ("--memory-path", "{kg_file}")
     ),
-    AuditTarget("kubernetes-mcp-server", "npm", "kubernetes-mcp-server"),
     AuditTarget("excel-mcp-npm", "npm", "excel-mcp-server"),
     AuditTarget("mcp-mermaid", "npm", "mcp-mermaid"),
     AuditTarget("pretrip-mcp", "npm", "pretrip-mcp"),
+    AuditTarget("hisma-puppeteer", "npm", "@hisma/server-puppeteer"),
+    AuditTarget("puppeteer-mcp-alt", "npm", "puppeteer-mcp-server"),
+    AuditTarget("ifconfig-mcp", "npm", "ifconfig-mcp"),
+    AuditTarget("jsonresume-mcp", "npm", "jsonresume-mcp"),
+    AuditTarget("jsonresume-mcp-org", "npm", "@jsonresume/mcp"),
+    AuditTarget("bounded-fs-mcp", "npm", "bounded-filesystem-mcp", ("{sandbox_files}",)),
+    AuditTarget("weather-mcp", "npm", "@mcp-monorepo/weather"),
+    AuditTarget("ui5-mcp-server", "npm", "@ui5/mcp-server"),
+    AuditTarget("fiori-mcp-server", "npm", "@sap-ux/fiori-mcp-server"),
+    AuditTarget("filesystem-mcp-alt", "npm", "filesystem-mcp", ("{sandbox_files}",)),
+    AuditTarget("fetch-mcp-node", "npm", "fetch-mcp"),
+    AuditTarget("mcp-fetch-node", "npm", "mcp-fetch-node"),
+    AuditTarget("mcp-shell-node", "npm", "mcp-shell"),
+    AuditTarget("mcp-obsidian", "npm", "mcp-obsidian", ("{sandbox_files}",)),
+    AuditTarget("desktop-commander", "npm", "@wonderwhy-er/desktop-commander"),
+    AuditTarget("iflow-mcp-starter", "npm", "@iflow-mcp/mcp-starter"),
+    AuditTarget("iflow-matthew-starter", "npm", "@iflow-mcp/matthewdailey-mcp-starter"),
+    AuditTarget("ignitionai-template", "npm", "@ignitionai/mcp-template"),
+    AuditTarget("thunder-element-ui", "npm", "@thunder_ai/mcp-element-ui"),
+    AuditTarget("szjc-mcp-server", "npm", "@szjc/szjc-mcp-server"),
+    AuditTarget("mcp-starter", "npm", "mcp-starter"),
+    AuditTarget("terry-mcp", "npm", "terry-mcp"),
+    AuditTarget("tea-color-mcp", "npm", "tea-color-to-vars-mcp-server"),
+    AuditTarget("learn-mcp", "npm", "learn-mcp"),
+    AuditTarget("hyper-mcp-shell", "npm", "hyper-mcp-shell"),
     # --- PyPI stdio servers ---
     AuditTarget("mcp-server-fetch", "pypi", "mcp-server-fetch"),
     AuditTarget("mcp-server-time", "pypi", "mcp-server-time"),
     AuditTarget("mcp-server-git", "pypi", "mcp-server-git", ("--repository", "{git_repo}")),
-    AuditTarget("mcp-server-sqlite", "pypi", "mcp-server-sqlite", ("--db-path", "{sqlite_db}")),
     AuditTarget("markitdown-mcp", "pypi", "markitdown-mcp"),
     AuditTarget("wikipedia-mcp", "pypi", "wikipedia-mcp"),
     AuditTarget("duckduckgo-mcp-pypi", "pypi", "duckduckgo-mcp-server"),
     AuditTarget("arxiv-mcp-server", "pypi", "arxiv-mcp-server", ("--storage-path", "{arxiv_dir}")),
     AuditTarget("mcp-server-calculator", "pypi", "mcp-server-calculator"),
-    AuditTarget("mcp-server-tree-sitter", "pypi", "mcp-server-tree-sitter"),
-    AuditTarget("yfinance-mcp", "pypi", "yfinance-mcp"),
     AuditTarget("mcp-yahoo-finance", "pypi", "mcp-yahoo-finance"),
     AuditTarget("excel-mcp-pypi", "pypi", "excel-mcp-server", ("stdio",)),
+    AuditTarget("sqlite-mcp-alt", "pypi", "sqlite-mcp-server", ("--db-path", "{sqlite_db}")),
+    AuditTarget("mcp-shell-py", "pypi", "mcp-shell-server"),
+    AuditTarget("mcp-python-interpreter", "pypi", "mcp-python-interpreter"),
+    AuditTarget("mcp-server-reddit", "pypi", "mcp-server-reddit"),
+    AuditTarget("mcp-pandas", "pypi", "mcp-pandas"),
+    AuditTarget("mcp-markdown", "pypi", "mcp-markdown"),
+    AuditTarget("shipready-mcp", "pypi", "shipready-mcp"),
+    AuditTarget("adeu-mcp", "pypi", "adeu"),
+    AuditTarget("ddg-mcp-alt", "pypi", "ddg-mcp"),
+    AuditTarget("paper-search-mcp", "pypi", "paper-search-mcp"),
+    AuditTarget("awslabs-aws-docs", "pypi", "awslabs-aws-documentation-mcp-server"),
     # --- Public keyless Streamable HTTP endpoints (passive checks only) ---
     AuditTarget("deepwiki-http", "http", "https://mcp.deepwiki.com/mcp"),
     AuditTarget("context7-http", "http", "https://mcp.context7.com/mcp"),
     AuditTarget("cloudflare-docs-http", "http", "https://docs.mcp.cloudflare.com/mcp"),
+    AuditTarget("exa-http", "http", "https://mcp.exa.ai/mcp"),
+    AuditTarget("firecrawl-http", "http", "https://mcp.firecrawl.dev/mcp"),
     AuditTarget("gitmcp-spec-http", "http", "https://gitmcp.io/modelcontextprotocol/specification"),
-    AuditTarget("inference-sh-http", "http", "https://api.inference.sh/mcp"),
     AuditTarget("compare-ac-http", "http", "https://compare.ac/api/mcp"),
     AuditTarget("mizan-ac-http", "http", "https://mizan.ac/mcp"),
-    AuditTarget("snag-ac-http", "http", "https://mcp.snag.ac/mcp"),
     AuditTarget("tandem-ac-http", "http", "https://tandem.ac/mcp"),
+    AuditTarget("apexai-http", "http", "https://apexai.academy/mcp"),
+    AuditTarget("ase-academy-http", "http", "https://ase.academy/mcp"),
+    AuditTarget("getle-ad-http", "http", "https://mcp.getle.ad/mcp"),
     AuditTarget("pantheon-ad-http", "http", "https://mcp.pantheon.ad/mcp"),
-    AuditTarget("spiral-ad-http", "http", "https://public-api.spiral.ad/mcp"),
-    AuditTarget("framerfy-ae-http", "http", "https://mcp.framerfy.ae/mcp"),
-    AuditTarget("nineloops-ae-http", "http", "https://mcp.nineloops.ae/mcp"),
+    AuditTarget("tide-ad-http", "http", "https://api.tide.ad/mcp"),
+    AuditTarget("begad-ae-http", "http", "https://begad.ae/api/agent/mcp"),
+    AuditTarget("tax-brainy-http", "http", "https://tax.brainy.ae/mcp"),
+    AuditTarget("tipline-brainy-http", "http", "https://tipline.brainy.ae/mcp"),
+    AuditTarget("brainy-48-http", "http", "https://48.brainy.ae/mcp"),
+    AuditTarget("prices-brainy-http", "http", "https://prices.brainy.ae/mcp"),
+    AuditTarget("discond-ae-http", "http", "https://mcp.discond.ae/mcp"),
+    AuditTarget("easyvoice-ae-http", "http", "https://easyvoice.ae/api/mcp"),
+    AuditTarget("employer-ae-http", "http", "https://employerofrecord.ae/mcp"),
+    AuditTarget("fenlight-waggle-http", "http", "https://fenlight.waggle.ae/mcp"),
+    AuditTarget("vera-waggle-http", "http", "https://vera.waggle.ae/v1/mcp"),
+    AuditTarget("hood-ag-http", "http", "https://www.hood.ag/api/mcp"),
+    AuditTarget("almostimp-http", "http", "https://www.almostimpossible.agency/mcp"),
+    AuditTarget("plantguide-ae-http", "http", "https://plantguide.ae/mcp"),
+    AuditTarget("beachclubs-ae-http", "http", "https://www.beachclubs.ae/mcp"),
+    AuditTarget("mrk-ae-http", "http", "https://mrk.ae/api/mcp"),
+    AuditTarget("projectory-ae-http", "http", "https://mcp.projectory.ae/mcp"),
+    AuditTarget("events-aero-http", "http", "https://events.aero/mcp/events"),
+    AuditTarget("goji-agency-http", "http", "https://mcp.goji.agency/mcp"),
     AuditTarget(
         "contact-finder-http",
         "http",
@@ -105,6 +163,47 @@ TARGETS: tuple[AuditTarget, ...] = (
         "http",
         "https://license-changes-mcp.ottobot2025.workers.dev/mcp",
     ),
+    # --- Enterprise OAuth 2.1 (HTTP 401) Streamable HTTP endpoints (passive checks only) ---
+    AuditTarget("linear-oauth", "http", "https://mcp.linear.app/mcp"),
+    AuditTarget("sentry-oauth", "http", "https://mcp.sentry.dev/mcp"),
+    AuditTarget("notion-oauth", "http", "https://mcp.notion.com/mcp"),
+    AuditTarget("stripe-oauth", "http", "https://mcp.stripe.com"),
+    AuditTarget("vercel-oauth", "http", "https://mcp.vercel.com"),
+    AuditTarget("supabase-oauth", "http", "https://mcp.supabase.com/mcp"),
+    AuditTarget("atlassian-oauth", "http", "https://mcp.atlassian.com/v1/mcp"),
+    AuditTarget("asana-oauth", "http", "https://mcp.asana.com/v2/mcp"),
+    AuditTarget("paypal-oauth", "http", "https://mcp.paypal.com/mcp"),
+    AuditTarget("figma-oauth", "http", "https://mcp.figma.com/mcp"),
+    AuditTarget("neon-oauth", "http", "https://mcp.neon.tech/mcp"),
+    AuditTarget("intercom-oauth", "http", "https://mcp.intercom.com/mcp"),
+    AuditTarget("webflow-oauth", "http", "https://mcp.webflow.com/mcp"),
+    AuditTarget("posthog-oauth", "http", "https://mcp.posthog.com/mcp"),
+    AuditTarget("mux-oauth", "http", "https://mcp.mux.com"),
+    AuditTarget("cloudflare-oauth", "http", "https://mcp.cloudflare.com/mcp"),
+    AuditTarget("cloudflare-bindings-oauth", "http", "https://bindings.mcp.cloudflare.com/mcp"),
+    AuditTarget(
+        "cloudflare-observability-oauth", "http", "https://observability.mcp.cloudflare.com/mcp"
+    ),
+    AuditTarget("cloudflare-radar-oauth", "http", "https://radar.mcp.cloudflare.com/mcp"),
+    AuditTarget("tavily-oauth", "http", "https://mcp.tavily.com/mcp"),
+    AuditTarget("box-oauth", "http", "https://mcp.box.com"),
+    AuditTarget("hubspot-oauth", "http", "https://mcp.hubspot.com"),
+    AuditTarget("zapier-oauth", "http", "https://mcp.zapier.com/api/mcp/mcp"),
+    AuditTarget("inference-sh-oauth", "http", "https://api.inference.sh/mcp"),
+    AuditTarget("snag-ac-oauth", "http", "https://mcp.snag.ac/mcp"),
+    AuditTarget("serviceeng-oauth", "http", "https://api.serviceengineer.academy/mcp"),
+    AuditTarget("apogee-ad-oauth", "http", "https://app.apogee.ad/mcp"),
+    AuditTarget("spiral-ad-oauth", "http", "https://public-api.spiral.ad/mcp"),
+    AuditTarget("tributs-ad-oauth", "http", "https://mcp.tributs.ad/mcp"),
+    AuditTarget("framerfy-ae-oauth", "http", "https://mcp.framerfy.ae/mcp"),
+    AuditTarget("nineloops-ae-oauth", "http", "https://mcp.nineloops.ae/mcp"),
+    AuditTarget("propick-ae-oauth", "http", "https://propick.ae/mcp"),
+    AuditTarget("begad-account-oauth", "http", "https://begad.ae/api/agent/mcp/account"),
+    AuditTarget("googleads-academy-oauth", "http", "https://googleads-mcp.mycontent.academy/mcp"),
+    AuditTarget("avioverse-oauth", "http", "https://mcp.avioverse.aero/mcp"),
+    AuditTarget("lomi-africa-oauth", "http", "https://mcp.lomi.africa/mcp"),
+    AuditTarget("ugc-africa-oauth", "http", "https://api.ugc.africa/mcp"),
+    AuditTarget("granek-oauth", "http", "https://signal.granek.agency/mcp"),
 )
 
 
@@ -151,13 +250,12 @@ def _resolve_pypi_bin(venv_dir: Path, pkg_name: str) -> tuple[list[str], str] | 
     for dist_info in venv_dir.glob("lib/python*/site-packages/*.dist-info"):
         meta_file = dist_info / "METADATA"
         if meta_file.is_file():
-            for ln in meta_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            meta_txt = meta_file.read_text(encoding="utf-8", errors="ignore")
+            for ln in meta_txt.splitlines():
                 if ln.startswith("Name:"):
                     dist_name = ln.split(":", 1)[1].strip().lower().replace("_", "-")
                     if dist_name == pkg_name.lower().replace("_", "-"):
-                        for vln in meta_file.read_text(
-                            encoding="utf-8", errors="ignore"
-                        ).splitlines():
+                        for vln in meta_txt.splitlines():
                             if vln.startswith("Version:"):
                                 version = vln.split(":", 1)[1].strip()
                                 break
@@ -208,24 +306,77 @@ def _extract_metrics(results: list[dict[str, Any]]) -> tuple[float | None, int |
     return latency_ms, tools_count
 
 
+def _classify_record(rec: dict[str, Any]) -> None:
+    if rec.get("status") != "evaluated":
+        rec["cohort"] = "excluded"
+        return
+
+    results = rec.get("results", [])
+    by_id = {r["rule_id"]: r for r in results}
+    hs = by_id.get("MCP-PROTO-001", {})
+    auth_req = bool((hs.get("details") or {}).get("auth_required")) or "HTTP 401" in str(
+        hs.get("message", "")
+    )
+    rec["auth_required"] = auth_req
+
+    if rec.get("handshake_status") == "pass":
+        rec["cohort"] = "conformance"
+        summary = rec.get("summary", {})
+        rec["strict_pass"] = summary.get("failed", 0) == 0 and summary.get("errors", 0) == 0
+        rec["ci_pass"] = not any(
+            r["status"] == "error"
+            or (r["status"] == "fail" and r["severity"] in ("critical", "high"))
+            for r in results
+        )
+        return
+
+    if auth_req and rec.get("transport") == "http":
+        rec["cohort"] = "oauth_401"
+        tls_ok = by_id.get("MCP-HTTP-005", {}).get("status") == "pass"
+        origin_ok = by_id.get("MCP-HTTP-001", {}).get("status") == "pass"
+        rfc9728_ok = by_id.get("MCP-AUTH-001", {}).get("status") == "pass"
+        rec["oauth_ready"] = bool(tls_ok and origin_ok and rfc9728_ok)
+        rec["oauth_checks"] = {
+            "tls": by_id.get("MCP-HTTP-005", {}).get("status", "skip"),
+            "origin": by_id.get("MCP-HTTP-001", {}).get("status", "skip"),
+            "rfc9728": by_id.get("MCP-AUTH-001", {}).get("status", "skip"),
+        }
+        return
+
+    rec["cohort"] = "excluded"
+
+
 def _build_payload(
     records: list[dict[str, Any]],
     sheriff_version: str,
     generated_at: str | None = None,
 ) -> dict[str, Any]:
-    evaluated = [
-        r for r in records if r["status"] == "evaluated" and r["handshake_status"] == "pass"
-    ]
-    pass_count = sum(1 for r in evaluated if r["verdict"] == "PASS")
-    fail_count = len(evaluated) - pass_count
-    stdio_eval = [r for r in evaluated if r["transport"] == "stdio"]
-    http_eval = [r for r in evaluated if r["transport"] == "http"]
-    stdio_pass = sum(1 for r in stdio_eval if r["verdict"] == "PASS")
-    http_pass = sum(1 for r in http_eval if r["verdict"] == "PASS")
+    for rec in records:
+        _classify_record(rec)
+
+    conformance = [r for r in records if r.get("cohort") == "conformance"]
+    oauth_401 = [r for r in records if r.get("cohort") == "oauth_401"]
+
+    pass_count = sum(1 for r in conformance if r.get("strict_pass"))
+    ci_pass_count = sum(1 for r in conformance if r.get("ci_pass"))
+    fail_count = len(conformance) - pass_count
+    stdio_eval = [r for r in conformance if r["transport"] == "stdio"]
+    http_eval = [r for r in conformance if r["transport"] == "http"]
+    stdio_pass = sum(1 for r in stdio_eval if r.get("strict_pass"))
+    http_pass = sum(1 for r in http_eval if r.get("strict_pass"))
+    http_ci_pass = sum(1 for r in http_eval if r.get("ci_pass"))
+
+    oauth_ready_count = sum(1 for r in oauth_401 if r.get("oauth_ready"))
+    oauth_rfc9728_pass = sum(
+        1 for r in oauth_401 if (r.get("oauth_checks") or {}).get("rfc9728") == "pass"
+    )
+    oauth_origin_pass = sum(
+        1 for r in oauth_401 if (r.get("oauth_checks") or {}).get("origin") == "pass"
+    )
 
     rule_counts: dict[str, dict[str, Any]] = {}
     latencies: list[float] = []
-    for r in evaluated:
+    for r in conformance:
         if isinstance(r.get("latency_ms"), (int, float)):
             latencies.append(float(r["latency_ms"]))
         for check in r["results"]:
@@ -243,7 +394,7 @@ def _build_payload(
                 slot["fail_count"] += 1
 
     rule_failures = sorted(rule_counts.values(), key=lambda x: (-x["fail_count"], x["rule_id"]))
-    denom = max(len(evaluated), 1)
+    denom = max(len(conformance), 1)
     for item in rule_failures:
         item["fail_pct"] = round(100.0 * item["fail_count"] / denom, 1)
 
@@ -251,28 +402,106 @@ def _build_payload(
     p50 = round(statistics.median(lat_sorted), 1) if lat_sorted else 0.0
     p95 = round(lat_sorted[int(0.95 * (len(lat_sorted) - 1))], 1) if lat_sorted else 0.0
 
+    total_audited = len(conformance) + len(oauth_401)
+    scores = [int(r["score"]) for r in conformance if isinstance(r.get("score"), int)]
+    avg_score = round(sum(scores) / max(len(scores), 1), 1) if scores else 0.0
+
     return {
         "generated_at": generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "mcpsheriff_version": sheriff_version,
         "stats": {
             "candidates_total": len(records),
-            "audited_handshake_ok": len(evaluated),
+            "total_audited": total_audited,
+            "audited_handshake_ok": len(conformance),
+            "oauth_401_count": len(oauth_401),
+            "oauth_ready_count": oauth_ready_count,
+            "oauth_ready_pct": round(100.0 * oauth_ready_count / max(len(oauth_401), 1), 1),
+            "oauth_rfc9728_pass": oauth_rfc9728_pass,
+            "oauth_origin_pass": oauth_origin_pass,
             "pass_count": pass_count,
+            "ci_pass_count": ci_pass_count,
             "fail_count": fail_count,
             "pass_rate_pct": round(100.0 * pass_count / denom, 1),
+            "ci_pass_rate_pct": round(100.0 * ci_pass_count / denom, 1),
             "fail_rate_pct": round(100.0 * fail_count / denom, 1),
+            "avg_score": avg_score,
             "stdio_count": len(stdio_eval),
             "stdio_pass_count": stdio_pass,
             "stdio_pass_rate_pct": round(100.0 * stdio_pass / max(len(stdio_eval), 1), 1),
             "http_count": len(http_eval),
             "http_pass_count": http_pass,
+            "http_ci_pass_count": http_ci_pass,
             "http_pass_rate_pct": round(100.0 * http_pass / max(len(http_eval), 1), 1),
+            "http_ci_pass_rate_pct": round(100.0 * http_ci_pass / max(len(http_eval), 1), 1),
             "latency_p50_ms": p50,
             "latency_p95_ms": p95,
             "rule_failures": rule_failures,
         },
         "servers": records,
     }
+
+
+def _export_pages_data(payload: dict[str, Any]) -> None:
+    from mcpsheriff.models import RULE_SPECS
+    from mcpsheriff.scanner import SCAN_RULES
+
+    conformance = [r for r in payload["servers"] if r.get("cohort") == "conformance"]
+    oauth_401 = [r for r in payload["servers"] if r.get("cohort") == "oauth_401"]
+
+    def compact_server(r: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "slug": r["slug"],
+            "ecosystem": r["ecosystem"],
+            "target": r["target"],
+            "version": r.get("package_version") or (r.get("server_info") or {}).get("version", ""),
+            "transport": r.get("transport"),
+            "protocol_version": r.get("protocol_version") or "",
+            "note": r.get("note", ""),
+            "verdict": r.get("verdict"),
+            "strict_pass": bool(r.get("strict_pass")),
+            "ci_pass": bool(r.get("ci_pass")),
+            "score": r.get("score"),
+            "grade": r.get("grade"),
+            "latency_ms": r.get("latency_ms"),
+            "tools_count": r.get("tools_count"),
+            "summary": r.get("summary", {}),
+            "oauth_ready": r.get("oauth_ready", False),
+            "oauth_checks": r.get("oauth_checks", {}),
+            "failing_rules": [
+                {
+                    "rule_id": c["rule_id"],
+                    "name": c["name"],
+                    "severity": c["severity"],
+                    "message": c["message"][:200],
+                }
+                for c in r.get("results", [])
+                if c.get("status") in ("fail", "error")
+            ],
+            "passing_count": sum(1 for c in r.get("results", []) if c.get("status") == "pass"),
+        }
+
+    pages_doc = {
+        "generated_at": payload["generated_at"],
+        "mcpsheriff_version": payload["mcpsheriff_version"],
+        "stats": payload["stats"],
+        "conformance": [compact_server(r) for r in conformance],
+        "oauth_401": [compact_server(r) for r in oauth_401],
+        "rules": [
+            {
+                "rule_id": s.rule_id,
+                "name": s.name,
+                "category": s.category,
+                "severity": s.default_severity,
+                "title": s.title,
+                "help_uri": s.help_uri,
+            }
+            for s in (*RULE_SPECS, *SCAN_RULES)
+        ],
+    }
+    PAGES_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PAGES_DATA_PATH.write_text(
+        json.dumps(pages_doc, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
 
 
 def _recompute_existing() -> None:
@@ -292,17 +521,64 @@ def _recompute_existing() -> None:
             rec["tools_count"] = tools_cnt
     payload = _build_payload(
         records,
-        str(raw.get("mcpsheriff_version", "1.0.0")),
+        str(raw.get("mcpsheriff_version", "1.2.0")),
         str(raw.get("generated_at", "")) or None,
     )
     RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     REPORT_PATH.write_text(_generate_markdown_report(payload), encoding="utf-8")
+    _export_pages_data(payload)
     s = payload["stats"]
     print(
-        f"RECOMPUTED: {s['audited_handshake_ok']} servers "
-        f"({s['pass_count']} PASS / {s['fail_count']} FAIL, "
-        f"p50={s['latency_p50_ms']}ms, p95={s['latency_p95_ms']}ms)"
+        f"RECOMPUTED: {s['total_audited']} audited ({s['audited_handshake_ok']} handshake-OK + "
+        f"{s['oauth_401_count']} OAuth-401, p50={s['latency_p50_ms']}ms)"
     )
+
+
+def _run_sheriff_cmd(
+    cmd: list[str],
+    report_file: Path,
+    run_env: dict[str, str],
+    tmp_root: Path,
+    slug: str,
+    ecosystem: str,
+    target: str,
+    installed_version: str,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    report_file.unlink(missing_ok=True)
+    try:
+        proc = subprocess.run(  # noqa: S603
+            cmd,
+            env=run_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=65,
+        )
+    except subprocess.TimeoutExpired:
+        return (
+            None,
+            {
+                "slug": slug,
+                "ecosystem": ecosystem,
+                "target": target,
+                "package_version": installed_version,
+                "status": "runner_timeout",
+                "error": "mcpsheriff process timed out after 65s",
+            },
+        )
+    if not report_file.is_file():
+        return (
+            None,
+            {
+                "slug": slug,
+                "ecosystem": ecosystem,
+                "target": target,
+                "package_version": installed_version,
+                "status": "no_report",
+                "error": _scrub_text((proc.stderr or proc.stdout)[-240:], str(tmp_root)),
+            },
+        )
+    return json.loads(report_file.read_text(encoding="utf-8")), None
 
 
 def _prepare_and_run_target(
@@ -320,7 +596,7 @@ def _prepare_and_run_target(
         "mcpsheriff",
         "run",
         "--timeout",
-        "12",
+        "15",
         "--no-color",
         "--quiet",
         "--json",
@@ -357,7 +633,7 @@ def _prepare_and_run_target(
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=65,
+                timeout=90,
             )
         except subprocess.TimeoutExpired:
             return {
@@ -365,7 +641,7 @@ def _prepare_and_run_target(
                 "ecosystem": spec.ecosystem,
                 "target": spec.target,
                 "status": "install_timeout",
-                "error": "npm install timed out after 65s",
+                "error": "npm install timed out after 90s",
             }
         if inst.returncode != 0:
             return {
@@ -403,7 +679,7 @@ def _prepare_and_run_target(
                 capture_output=True,
                 text=True,
                 timeout=30,
-            )  # noqa: S603
+            )
         except subprocess.TimeoutExpired:
             return {
                 "slug": spec.slug,
@@ -435,7 +711,7 @@ def _prepare_and_run_target(
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
-                timeout=75,
+                timeout=90,
             )
         except subprocess.TimeoutExpired:
             return {
@@ -443,7 +719,7 @@ def _prepare_and_run_target(
                 "ecosystem": spec.ecosystem,
                 "target": spec.target,
                 "status": "install_timeout",
-                "error": "uv pip install timed out after 75s",
+                "error": "uv pip install timed out after 90s",
             }
         if inst.returncode != 0:
             return {
@@ -469,36 +745,50 @@ def _prepare_and_run_target(
         cmd = [*base_cmd, "--http", spec.target]
         run_env = dict(os.environ)
 
-    try:
-        proc = subprocess.run(  # noqa: S603
-            cmd,
-            env=run_env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=55,
+    raw_report, err_rec = _run_sheriff_cmd(
+        cmd,
+        report_file,
+        run_env,
+        tmp_root,
+        spec.slug,
+        spec.ecosystem,
+        spec.target,
+        installed_version,
+    )
+    if spec.ecosystem == "http" and raw_report is not None:
+        hs_msg = next(
+            (
+                r.get("message", "")
+                for r in raw_report.get("results", [])
+                if r["rule_id"] == "MCP-PROTO-001"
+            ),
+            "",
         )
-    except subprocess.TimeoutExpired:
-        return {
-            "slug": spec.slug,
-            "ecosystem": spec.ecosystem,
-            "target": spec.target,
-            "package_version": installed_version,
-            "status": "runner_timeout",
-            "error": "mcpsheriff process timed out after 55s",
-        }
+        if "timed out" in str(hs_msg).lower():
+            time.sleep(0.8)
+            retry_report, retry_err = _run_sheriff_cmd(
+                cmd,
+                report_file,
+                run_env,
+                tmp_root,
+                spec.slug,
+                spec.ecosystem,
+                spec.target,
+                installed_version,
+            )
+            if retry_report is not None:
+                raw_report = retry_report
+                err_rec = None
 
-    if not report_file.is_file():
-        return {
+    if err_rec is not None or raw_report is None:
+        return err_rec or {
             "slug": spec.slug,
             "ecosystem": spec.ecosystem,
             "target": spec.target,
-            "package_version": installed_version,
             "status": "no_report",
-            "error": _scrub_text((proc.stderr or proc.stdout)[-240:], str(tmp_root)),
+            "error": "Missing report",
         }
 
-    raw_report = json.loads(report_file.read_text(encoding="utf-8"))
     raw_results = raw_report.get("results", [])
     results = []
     handshake_status = "missing"
@@ -511,6 +801,8 @@ def _prepare_and_run_target(
             "severity": r["severity"],
             "message": clean_msg,
         }
+        if isinstance(r.get("details"), dict) and r["details"]:
+            clean_r["details"] = r["details"]
         if r["rule_id"] == "MCP-PROTO-001":
             handshake_status = r["status"]
         results.append(clean_r)
@@ -532,6 +824,8 @@ def _prepare_and_run_target(
         "status": "evaluated",
         "handshake_status": handshake_status,
         "verdict": verdict,
+        "score": raw_report.get("score"),
+        "grade": raw_report.get("grade"),
         "latency_ms": latency_ms,
         "tools_count": tools_count,
         "duration_ms": round(float(raw_report.get("duration_ms", 0.0)), 1),
@@ -542,48 +836,61 @@ def _prepare_and_run_target(
 
 def _generate_markdown_report(payload: dict[str, Any]) -> str:
     stats = payload["stats"]
-    evaluated = [
-        r
-        for r in payload["servers"]
-        if r["status"] == "evaluated" and r["handshake_status"] == "pass"
+    conformance = [r for r in payload["servers"] if r.get("cohort") == "conformance"]
+    oauth_401 = [r for r in payload["servers"] if r.get("cohort") == "oauth_401"]
+    excluded = [
+        r for r in payload["servers"] if r.get("cohort") not in ("conformance", "oauth_401")
     ]
-    failed_connect = [r for r in payload["servers"] if r not in evaluated]
 
     lines: list[str] = [
-        "# State of MCP Server Conformance & Security (2026 Ecosystem Audit)",
+        "# State of MCP Server Conformance, HTTP Security & OAuth 2.1 (2026 Ecosystem Audit)",
         "",
         f"- **Generated:** `{payload['generated_at']}`",
         f"- **Scanner:** `mcpsheriff v{payload['mcpsheriff_version']}` "
-        "(passive protocol, schema, HTTP security, OWASP safety checks; `--timeout 12s`)",
+        "(passive protocol, schema, HTTP security, RFC 9728 OAuth, OWASP checks; `--timeout 15s`)",
         f"- **Candidates Probed:** `{stats['candidates_total']}` "
-        "(`npm`, `PyPI`, public Streamable HTTP endpoints)",
-        f"- **Completed Full MCP Handshake (`MCP-PROTO-001 PASS`):** "
-        f"`{stats['audited_handshake_ok']}` "
-        f"(`stdio`: `{stats['stdio_count']}`, `http`: `{stats['http_count']}`)",
+        "(`npm`, `PyPI`, keyless & OAuth-gated Streamable HTTP endpoints)",
+        f"- **Total Evaluated Live Servers:** **`{stats['total_audited']}`** "
+        f"(`{stats['audited_handshake_ok']}` Full Handshake + "
+        f"`{stats['oauth_401_count']}` Enterprise OAuth 2.1 `HTTP 401` endpoints)",
         "",
         "> **Methodology Note:** Stdio packages were pre-installed in isolated temporary "
         "environments so reported latencies measure protocol initialization & `tools/list` "
         "response time rather than package manager download time. Remote HTTP endpoints "
-        "received strictly passive checks (no `--active-security` probing).",
+        "received strictly passive checks (never `--active-security`). OAuth-gated `401` "
+        "endpoints are evaluated separately on passive transport & RFC 9728 readiness rather "
+        "than penalized for requiring authentication.",
         "",
         "## Headline Metrics",
         "",
         "| Metric | Result |",
         "| --- | --- |",
-        f"| Audited Servers (Completed Handshake) | **{stats['audited_handshake_ok']}** "
+        f"| Total Audited Servers (Conformance + OAuth 401) | **{stats['total_audited']}** |",
+        f"| Cohort 1: Completed Full Handshake (`MCP-PROTO-001 PASS`) | "
+        f"**{stats['audited_handshake_ok']}** "
         f"({stats['stdio_count']} stdio, {stats['http_count']} Streamable HTTP) |",
-        f"| Full Conformance Pass Rate (`0 failed`, `0 errors`) | "
-        f"**{stats['pass_count']}/{stats['audited_handshake_ok']} ({stats['pass_rate_pct']}%)** |",
-        f"| At Least One Conformance / Security Failure | "
-        f"**{stats['fail_count']}/{stats['audited_handshake_ok']} ({stats['fail_rate_pct']}%)** |",
-        f"| Stdio Pass Rate | **{stats['stdio_pass_rate_pct']}%** "
+        f"| Cohort 1 Strict Pass Rate (`0 failed`, `0 errors`) | "
+        f"**{stats['pass_count']}/{stats['audited_handshake_ok']} "
+        f"({stats['pass_rate_pct']}%)** |",
+        f"| Cohort 1 CI Pass Rate (`0 critical/high`, `--fail-on high`) | "
+        f"**{stats['ci_pass_count']}/{stats['audited_handshake_ok']} "
+        f"({stats['ci_pass_rate_pct']}%)** |",
+        f"| Stdio Strict Pass Rate | **{stats['stdio_pass_rate_pct']}%** "
         f"({stats['stdio_pass_count']}/{stats['stdio_count']}) |",
-        f"| Streamable HTTP Pass Rate | **{stats['http_pass_rate_pct']}%** "
-        f"({stats['http_pass_count']}/{stats['http_count']}) |",
+        f"| Keyless HTTP Strict / CI Pass Rate | **{stats['http_pass_rate_pct']}%** "
+        f"({stats['http_pass_count']}/{stats['http_count']}) / "
+        f"**{stats['http_ci_pass_rate_pct']}%** "
+        f"({stats['http_ci_pass_count']}/{stats['http_count']}) |",
+        f"| Mean Cohort 1 Score (`0..100`) | **{stats['avg_score']} / 100** |",
         f"| Median / p95 `tools/list` Latency | **{stats['latency_p50_ms']} ms** / "
         f"**{stats['latency_p95_ms']} ms** |",
+        f"| Cohort 2: Enterprise OAuth 2.1 (`HTTP 401`) Readiness | "
+        f"**{stats['oauth_ready_count']}/{stats['oauth_401_count']} "
+        f"({stats['oauth_ready_pct']}%)** "
+        f"(`{stats['oauth_rfc9728_pass']}/{stats['oauth_401_count']}` "
+        "valid RFC 9728 metadata) |",
         "",
-        "## Failure Breakdown by `mcpsheriff` Rule",
+        "## Failure Breakdown (Cohort 1: Full Handshake Servers)",
         "",
         "| Rule ID | Check Name | Severity | Fail Count | % of Handshake-OK Servers |",
         "| --- | --- | --- | ---: | ---: |",
@@ -594,17 +901,37 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
         for item in stats["rule_failures"]
     )
 
+    if oauth_401:
+        lines.extend(
+            [
+                "",
+                "## Enterprise OAuth 2.1 (`HTTP 401`) Passive Security Audit",
+                "",
+                "| Endpoint | HTTPS (`MCP-HTTP-005`) | Origin Reject (`MCP-HTTP-001`) | "
+                "RFC 9728 Metadata (`MCP-AUTH-001`) | OAuth Ready |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for srv in oauth_401:
+            chk = srv.get("oauth_checks") or {}
+            ready = "PASS" if srv.get("oauth_ready") else "INCOMPLETE"
+            lines.append(
+                f"| `{srv['target']}` | `{chk.get('tls', 'skip').upper()}` | "
+                f"`{chk.get('origin', 'skip').upper()}` | "
+                f"`{chk.get('rfc9728', 'skip').upper()}` | **{ready}** |"
+            )
+
     lines.extend(
         [
             "",
-            "## Per-Server Audit Results (`MCP-PROTO-001 PASS`)",
+            "## Per-Server Audit Results (Cohort 1: `MCP-PROTO-001 PASS`)",
             "",
-            "| Server | Ecosystem | Transport | Verdict | Passed / Failed / Skipped | "
+            "| Server | Ecosystem | Score (Grade) | Verdict | Passed / Failed / Skipped | "
             "Tools | `tools/list` ms | Failing Rules |",
             "| --- | --- | --- | --- | --- | ---: | ---: | --- |",
         ]
     )
-    for srv in evaluated:
+    for srv in conformance:
         s = srv["summary"]
         failing = (
             ", ".join(
@@ -618,23 +945,23 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
         label = f"`{srv['target']}`" + (f" ({ver})" if ver else "")
         if srv.get("note"):
             label += f" _{srv['note']}_"
-        tr_kind = srv.get("transport") or srv["ecosystem"]
+        score_str = f"{srv.get('score', '—')} ({srv.get('grade', '—')})"
         lines.append(
-            f"| {label} | {srv['ecosystem']} | {tr_kind} | **{srv['verdict']}** | "
+            f"| {label} | {srv['ecosystem']} | {score_str} | **{srv['verdict']}** | "
             f"{s['passed']} / {s['failed']} / {s['skipped']} | {tcnt} | {lat} | {failing} |"
         )
 
-    if failed_connect:
+    if excluded:
         lines.extend(
             [
                 "",
-                "## Excluded Targets (Unreachable, Auth-Gated, or Install/Handshake Failure)",
+                "## Excluded Targets (Unreachable, Env-Gated, or Install/Handshake Failure)",
                 "",
                 "| Target | Ecosystem | Stage Status | Detail |",
                 "| --- | --- | --- | --- |",
             ]
         )
-        for srv in failed_connect:
+        for srv in excluded:
             msg = srv.get("error") or next(
                 (r["message"] for r in srv.get("results", []) if r["rule_id"] == "MCP-PROTO-001"),
                 "Handshake did not complete",
@@ -701,7 +1028,7 @@ def main() -> None:
         }
 
         records: list[dict[str, Any]] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             futs = {
                 pool.submit(
                     _prepare_and_run_target, spec, tmp_root, subst, npm_cache, uv_cache
@@ -715,12 +1042,12 @@ def main() -> None:
                 if rec["status"] == "evaluated":
                     print(
                         f"[OK] {spec.slug:<28} {rec['ecosystem']:<4} "
-                        f"handshake={rec['handshake_status']} verdict={rec['verdict']} "
-                        f"({rec['summary'].get('passed')}/{rec['summary'].get('total')})",
+                        f"hs={rec['handshake_status']} score={rec.get('score')} "
+                        f"({rec.get('grade')})",
                         flush=True,
                     )
                 else:
-                    err_preview = str(rec.get("error", ""))[:80]
+                    err_preview = str(rec.get("error", ""))[:70]
                     print(
                         f"[SKIP] {spec.slug:<26} {spec.ecosystem:<4} "
                         f"{rec['status']}: {err_preview}",
@@ -735,9 +1062,12 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     REPORT_PATH.write_text(_generate_markdown_report(payload), encoding="utf-8")
+    _export_pages_data(payload)
     print(
-        f"\nAUDIT COMPLETE: {s['audited_handshake_ok']} handshake-OK servers "
-        f"({s['pass_count']} PASS / {s['fail_count']} FAIL, {s['pass_rate_pct']}% pass rate)"
+        f"\nAUDIT COMPLETE: {s['total_audited']} audited "
+        f"({s['audited_handshake_ok']} handshake-OK [{s['pass_count']} strict PASS, "
+        f"{s['ci_pass_count']} CI PASS] + {s['oauth_401_count']} OAuth-401 "
+        f"[{s['oauth_ready_count']} RFC-9728 ready])"
     )
 
 

@@ -73,6 +73,9 @@ _REMEDIATION_BY_RULE: dict[str, str] = {
     "MCP-PROTO-008": (
         "Reduce control-plane latency below the configured --latency-budget-ms threshold."
     ),
+    "MCP-PROTO-009": (
+        "Sort tools/list output deterministically so LLM prefix caches remain valid."
+    ),
     "MCP-SCHEMA-001": (
         "Ensure every tool inputSchema/outputSchema compiles against JSON Schema."
     ),
@@ -96,6 +99,12 @@ _REMEDIATION_BY_RULE: dict[str, str] = {
     ),
     "MCP-HTTP-005": (
         "Serve non-loopback HTTP MCP endpoints strictly over HTTPS."
+    ),
+    "MCP-HTTP-006": (
+        "Restrict allowed HTTP Host headers on loopback/private servers against DNS rebinding."
+    ),
+    "MCP-AUTH-001": (
+        "Return WWW-Authenticate Bearer with RFC 9728 /.well-known/oauth-protected-resource on 401."
     ),
     "MCP-SEC-001": (
         "Remove hidden Unicode control/bidi tags and prompt-injection patterns from metadata."
@@ -196,7 +205,10 @@ def render_table(
     summary = render_summary_line(report)
     s = report.summary
     verdict_ok = s["failed"] == 0 and s["errors"] == 0
-    verdict_text = "VERDICT: PASS" if verdict_ok else "VERDICT: FAIL"
+    verdict_text = (
+        f"VERDICT: {'PASS' if verdict_ok else 'FAIL'}  |  "
+        f"Score: {report.score}/100 ({report.grade})"
+    )
     if color:
         summary_color = _GREEN if verdict_ok else _RED
         lines.append(_style(summary, f"{summary_color}{_BOLD}", color=True))

@@ -5,15 +5,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+from mcpsheriff.models import compute_grade
 from mcpsheriff.security.sanitize import strip_terminal_escapes, strip_xml_invalid_chars
 
 DEFAULT_LINK = "https://github.com/normahubcc/mcpsheriff"
 GREEN = "#2f855a"
+AMBER = "#b7791f"
 RED = "#c53030"
 GREY = "#555555"
 
@@ -21,8 +23,12 @@ CHAR_WIDTH = 7
 PADDING = 10
 
 
-def load_summary(path: str) -> dict[str, int]:
-    """Reads the `summary` object written by `mcpsheriff run --json`."""
+def _strict_int(value: Any, default: int = 0) -> int:
+    return value if type(value) is int and value >= 0 else default
+
+
+def load_summary(path: str) -> dict[str, Any]:
+    """Reads the `summary` object and optional score/grade from `mcpsheriff run --json`."""
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     summary = payload.get("summary") if isinstance(payload, dict) else None
     if not isinstance(summary, dict):
@@ -41,26 +47,76 @@ def load_summary(path: str) -> dict[str, int]:
             f"{path} summary counts out of valid bounds (total={total}, passed={passed})"
         )
 
-    result = {
+    skipped = summary.get("skipped", 0) if type(summary.get("skipped")) is int else 0
+    errors = summary.get("errors", 0) if type(summary.get("errors")) is int else 0
+    applicable = (
+        summary["applicable"]
+        if type(summary.get("applicable")) is int and summary["applicable"] >= 0
+        else max(0, total - skipped)
+    )
+
+    result: dict[str, Any] = {
         "total": total,
+        "applicable": applicable,
         "passed": passed,
         "failed": failed,
-        "skipped": summary.get("skipped", 0) if type(summary.get("skipped")) is int else 0,
-        "errors": summary.get("errors", 0) if type(summary.get("errors")) is int else 0,
+        "skipped": skipped,
+        "errors": errors,
     }
+    raw_score = summary.get("score")
+    if type(raw_score) is not int and isinstance(payload, dict):
+        raw_score = payload.get("score")
+    if type(raw_score) is int:
+        result["score"] = max(0, min(100, raw_score))
+    raw_grade = payload.get("grade") if isinstance(payload, dict) else None
+    if isinstance(raw_grade, str) and raw_grade.strip():
+        result["grade"] = raw_grade.strip()
     return result
 
 
-def badge_text(summary: dict[str, int]) -> str:
-    total = max(0, summary.get("total", 0))
-    passed = max(0, min(summary.get("passed", 0), total))
-    return f"{passed}/{total}"
+def _applicable_count(summary: Mapping[str, Any]) -> int:
+    if type(summary.get("applicable")) is int and int(summary["applicable"]) >= 0:
+        return int(summary["applicable"])
+    total = _strict_int(summary.get("total", 0))
+    skipped = _strict_int(summary.get("skipped", 0))
+    return max(0, total - skipped)
 
 
-def badge_color(summary: dict[str, int]) -> str:
-    if summary.get("total", 0) <= 0:
+def badge_text(summary: Mapping[str, Any], *, style: str = "ratio") -> str:
+    applicable = _applicable_count(summary)
+    passed = max(0, min(_strict_int(summary.get("passed", 0)), applicable))
+    failed = _strict_int(summary.get("failed", 0))
+    errors = _strict_int(summary.get("errors", 0))
+
+    if style == "score" and type(summary.get("score")) is int:
+        if applicable <= 0:
+            return "N/A"
+        score_val = max(0, min(100, int(summary["score"])))
+        raw_grade = summary.get("grade")
+        grade = (
+            raw_grade.strip()
+            if isinstance(raw_grade, str) and raw_grade.strip()
+            else compute_grade(score_val, applicable=applicable, failed=failed, errors=errors)
+        )
+        return f"{grade} {score_val}/100"
+
+    return f"{passed}/{applicable}"
+
+
+def badge_color(summary: Mapping[str, Any], *, style: str = "ratio") -> str:
+    applicable = _applicable_count(summary)
+    if applicable <= 0:
         return GREY
-    if summary.get("failed", 0) > 0 or summary.get("errors", 0) > 0:
+    failed = _strict_int(summary.get("failed", 0))
+    errors = _strict_int(summary.get("errors", 0))
+    if style == "score" and type(summary.get("score")) is int:
+        score_val = max(0, min(100, int(summary["score"])))
+        if score_val >= 90 and failed == 0 and errors == 0:
+            return GREEN
+        if score_val >= 70 and errors == 0:
+            return AMBER
+        return RED
+    if failed > 0 or errors > 0:
         return RED
     return GREEN
 
@@ -79,10 +135,15 @@ def _escape_md_url(url: str) -> str:
     return cleaned.replace(" ", "%20").replace(")", "%29").replace("(", "%28")
 
 
-def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
+def render_svg(
+    summary: Mapping[str, Any],
+    label: str = "MCP conformance",
+    *,
+    style: str = "ratio",
+) -> str:
     clean_label = strip_xml_invalid_chars(strip_terminal_escapes(label))
-    value = strip_xml_invalid_chars(badge_text(summary))
-    color = badge_color(summary)
+    value = strip_xml_invalid_chars(badge_text(summary, style=style))
+    color = badge_color(summary, style=style)
     icon_slot = 18
     height = 22
     text_y = 15
@@ -124,15 +185,26 @@ def render_svg(summary: dict[str, int], label: str = "MCP conformance") -> str:
     )
 
 
-def render_shields_json(summary: dict[str, int], label: str = "MCP conformance") -> dict[str, Any]:
-    color_hex = badge_color(summary)
+def render_shields_json(
+    summary: Mapping[str, Any],
+    label: str = "MCP conformance",
+    *,
+    style: str = "ratio",
+) -> dict[str, Any]:
+    color_hex = badge_color(summary, style=style)
     color_name = (
-        "lightgrey" if color_hex == GREY else "brightgreen" if color_hex == GREEN else "red"
+        "lightgrey"
+        if color_hex == GREY
+        else "brightgreen"
+        if color_hex == GREEN
+        else "yellow"
+        if color_hex == AMBER
+        else "red"
     )
     return {
         "schemaVersion": 1,
         "label": strip_terminal_escapes(label),
-        "message": badge_text(summary),
+        "message": badge_text(summary, style=style),
         "color": color_name,
     }
 
@@ -140,11 +212,14 @@ def render_shields_json(summary: dict[str, int], label: str = "MCP conformance")
 def markdown_snippet(
     svg_path: str,
     *,
-    summary: dict[str, int] | None = None,
+    summary: Mapping[str, Any] | None = None,
     label: str = "MCP conformance",
     link: str = DEFAULT_LINK,
+    style: str = "ratio",
 ) -> str:
-    alt = _escape_md_link_label(f"{label} {badge_text(summary)}" if summary else label)
+    alt = _escape_md_link_label(
+        f"{label} {badge_text(summary, style=style)}" if summary else label
+    )
     return f"[![{alt}]({_escape_md_url(svg_path)})]({_escape_md_url(link)})"
 
 
@@ -162,6 +237,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--label", default="MCP conformance", help="Left-side badge label")
     parser.add_argument(
+        "--style",
+        choices=["ratio", "score"],
+        default="ratio",
+        help="Badge text format: ratio (passed/applicable) or score (Grade N/100)",
+    )
+    parser.add_argument(
         "--link", default=DEFAULT_LINK, help="Target URL in printed Markdown snippet"
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -174,17 +255,24 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(render_svg(summary, label=args.label), encoding="utf-8")
+    out_path.write_text(render_svg(summary, label=args.label, style=args.style), encoding="utf-8")
 
     if args.shields_json:
         shields_path = Path(args.shields_json)
         shields_path.parent.mkdir(parents=True, exist_ok=True)
         shields_path.write_text(
-            json.dumps(render_shields_json(summary, label=args.label), indent=2) + "\n",
+            json.dumps(render_shields_json(summary, label=args.label, style=args.style), indent=2)
+            + "\n",
             encoding="utf-8",
         )
 
-    snippet = markdown_snippet(out_path.name, summary=summary, label=args.label, link=args.link)
+    snippet = markdown_snippet(
+        out_path.name,
+        summary=summary,
+        label=args.label,
+        link=args.link,
+        style=args.style,
+    )
     print(f"badge:    {out_path}")
     print(f"markdown: {snippet}")
     return 0

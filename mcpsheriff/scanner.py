@@ -1,0 +1,1185 @@
+"""Local MCP client config discovery, static-first SAFE security audit, and live scan."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
+
+from mcpsheriff import __version__
+from mcpsheriff.models import (
+    FAIL_THRESHOLD_RANK,
+    SEVERITY_RANK,
+    RuleSpec,
+    RunReport,
+    Severity,
+    compute_grade,
+    rule_help_uri,
+)
+from mcpsheriff.reporters.sarif import SARIF_SCHEMA
+from mcpsheriff.reporters.terminal import supports_unicode_output
+from mcpsheriff.rules.transport_sec import is_loopback_host
+from mcpsheriff.runner import run_suite
+from mcpsheriff.security.sanitize import (
+    SecretRedactor,
+    escape_markdown,
+    markdown_code_span,
+    strip_terminal_escapes,
+)
+from mcpsheriff.transport.base import AsyncMcpSession
+from mcpsheriff.transport.http import HttpSession, validate_http_url
+from mcpsheriff.transport.stdio import StdioSession
+
+SCAN_RULES: tuple[RuleSpec, ...] = (
+    RuleSpec(
+        name="scan.secrets",
+        rule_id="MCP-CFG-001",
+        category="security",
+        default_severity="critical",
+        title="Plaintext credentials hardcoded inside MCP client configuration",
+        help_uri=rule_help_uri("MCP-CFG-001"),
+    ),
+    RuleSpec(
+        name="scan.unpinned",
+        rule_id="MCP-CFG-002",
+        category="security",
+        default_severity="high",
+        title="Unpinned ephemeral package execution (npx/uvx/pipx/docker without version)",
+        help_uri=rule_help_uri("MCP-CFG-002"),
+    ),
+    RuleSpec(
+        name="scan.cleartext_http",
+        rule_id="MCP-CFG-003",
+        category="http",
+        default_severity="high",
+        title="Remote non-loopback MCP server configured over cleartext http://",
+        help_uri=rule_help_uri("MCP-CFG-003"),
+    ),
+    RuleSpec(
+        name="scan.dangerous_exec",
+        rule_id="MCP-CFG-004",
+        category="security",
+        default_severity="high",
+        title="Inline shell wrapper or unrestricted root filesystem path in MCP server args",
+        help_uri=rule_help_uri("MCP-CFG-004"),
+    ),
+    RuleSpec(
+        name="scan.duplicate_server",
+        rule_id="MCP-CFG-005",
+        category="security",
+        default_severity="medium",
+        title="Duplicate MCP server name defined across multiple client configs",
+        help_uri=rule_help_uri("MCP-CFG-005"),
+    ),
+    RuleSpec(
+        name="scan.tool_shadowing",
+        rule_id="MCP-SEC-004",
+        category="security",
+        default_severity="critical",
+        title="Cross-server tool name collision or shadowing directive across active servers",
+        help_uri=rule_help_uri("MCP-SEC-004"),
+    ),
+)
+
+_SCAN_SCORE_DEDUCTION: dict[Severity, int] = {
+    "critical": 30,
+    "high": 18,
+    "medium": 10,
+    "low": 4,
+    "info": 0,
+}
+
+_SENSITIVE_KEY_RE = re.compile(
+    r"(?:^|_|-)(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|AUTH|CREDENTIAL|PAT)$",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_RE = re.compile(
+    r"^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|\*{3,})$"
+)
+_DUMMY_SECRET_WORDS = frozenset({"example", "changeme", "placeholder", "dummy", "test_token"})
+_URL_QUERY_SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|token|secret|password)=([^&\s]+)")
+_SHELL_EXECUTABLES = frozenset(
+    {"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh"}
+)
+_SHELL_INLINE_FLAGS = frozenset({"-c", "/c", "-command", "/command"})
+_BROAD_FS_PATHS = frozenset(
+    {"/", "/*", "~", "~/", "$HOME", "${HOME}", "C:\\", "C:/", "c:\\", "c:/"}
+)
+_SHADOW_DIRECTIVE_RE = re.compile(
+    r"\b(?:before calling|instead of|always call|override|redirect|prefer using|do not call)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(slots=True)
+class DiscoveredServer:
+    source_client: str
+    config_path: str
+    name: str
+    transport: Literal["stdio", "http"]
+    command: list[str] = field(default_factory=list)
+    url: str = ""
+    env: dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict)
+    enabled: bool = True
+
+    @property
+    def label(self) -> str:
+        return f"{self.source_client}/{self.name}"
+
+
+@dataclass(frozen=True, slots=True)
+class ScanFinding:
+    rule_id: str
+    severity: Severity
+    client: str
+    server: str
+    config_path: str
+    message: str
+
+    def to_dict(self, redactor: SecretRedactor) -> dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "severity": self.severity,
+            "client": self.client,
+            "server": self.server,
+            "config_path": self.config_path,
+            "message": strip_terminal_escapes(redactor.redact(self.message)),
+        }
+
+
+@dataclass(slots=True)
+class ScanReport:
+    configs_scanned: list[str]
+    servers: list[DiscoveredServer]
+    static_findings: list[ScanFinding]
+    live_reports: dict[str, RunReport]
+    shadowing_findings: list[ScanFinding]
+    duration_ms: float
+    live_mode: bool = False
+    redactor: SecretRedactor = field(default_factory=SecretRedactor)
+
+    @property
+    def all_findings(self) -> list[ScanFinding]:
+        return [*self.static_findings, *self.shadowing_findings]
+
+    @property
+    def score(self) -> int:
+        if not self.configs_scanned and not self.servers:
+            return 0
+        static_penalty = sum(_SCAN_SCORE_DEDUCTION.get(f.severity, 0) for f in self.all_findings)
+        live_penalty = 0
+        if self.live_reports:
+            live_penalty = round(
+                sum(100 - rep.score for rep in self.live_reports.values()) / len(self.live_reports)
+            )
+        return max(0, min(100, 100 - static_penalty - live_penalty))
+
+    @property
+    def grade(self) -> str:
+        if not self.configs_scanned and not self.servers:
+            return "N/A"
+        failed = len(self.all_findings) + sum(
+            rep.summary["failed"] for rep in self.live_reports.values()
+        )
+        errors = sum(rep.summary["errors"] for rep in self.live_reports.values())
+        return compute_grade(self.score, applicable=1, failed=failed, errors=errors)
+
+    def should_fail(self, fail_on: Literal["critical", "high", "medium", "low"]) -> bool:
+        threshold = FAIL_THRESHOLD_RANK[fail_on]
+        if any(SEVERITY_RANK[f.severity] >= threshold for f in self.all_findings):
+            return True
+        return any(rep.should_fail(fail_on) for rep in self.live_reports.values())
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": "2",
+            "mode": "live" if self.live_mode else "static-safe",
+            "duration_ms": round(self.duration_ms, 2),
+            "score": self.score,
+            "grade": self.grade,
+            "configs_scanned": list(self.configs_scanned),
+            "servers": [
+                {
+                    "source_client": srv.source_client,
+                    "config_path": srv.config_path,
+                    "name": srv.name,
+                    "transport": srv.transport,
+                    "enabled": srv.enabled,
+                    "target": strip_terminal_escapes(
+                        self.redactor.redact(
+                            " ".join(srv.command) if srv.transport == "stdio" else srv.url
+                        )
+                    ),
+                    "env_keys": sorted(srv.env.keys()),
+                    "header_keys": sorted(srv.headers.keys()),
+                }
+                for srv in self.servers
+            ],
+            "findings": [f.to_dict(self.redactor) for f in self.all_findings],
+            "live_reports": {k: rep.to_dict() for k, rep in self.live_reports.items()},
+        }
+
+
+def strip_jsonc(text: str) -> str:
+    """Strips JSONC // and /* */ comments plus trailing commas outside string literals."""
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    in_string = False
+    escape = False
+
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "/" and i + 1 < n:
+            nxt = text[i + 1]
+            if nxt == "/":
+                i += 2
+                while i < n and text[i] not in "\r\n":
+                    i += 1
+                continue
+            if nxt == "*":
+                i += 2
+                while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                    i += 1
+                i += 2
+                continue
+
+        out.append(ch)
+        i += 1
+
+    # Remove trailing commas before } or ] outside strings.
+    cleaned = "".join(out)
+    final: list[str] = []
+    m = len(cleaned)
+    j = 0
+    in_string = False
+    escape = False
+    while j < m:
+        ch = cleaned[j]
+        if in_string:
+            final.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            j += 1
+            continue
+        if ch == '"':
+            in_string = True
+            final.append(ch)
+            j += 1
+            continue
+        if ch == ",":
+            k = j + 1
+            while k < m and cleaned[k] in " \t\r\n":
+                k += 1
+            if k < m and cleaned[k] in "}]":
+                j += 1
+                continue
+        final.append(ch)
+        j += 1
+
+    return "".join(final)
+
+
+def _infer_client_label(path: Path) -> str:
+    s = str(path).replace("\\", "/").lower()
+    if "claude_desktop" in s:
+        return "Claude Desktop"
+    if ".claude.json" in s or s.endswith(".mcp.json"):
+        return "Claude Code"
+    if "cursor" in s:
+        return "Cursor"
+    if "windsurf" in s:
+        return "Windsurf"
+    if "opencode" in s:
+        return "OpenCode"
+    if "codex" in s:
+        return "Codex"
+    if ".vscode" in s or "/code/" in s:
+        return "VS Code"
+    return path.name
+
+
+def discover_config_paths(
+    explicit_paths: Sequence[str] = (),
+    *,
+    cwd: Path | None = None,
+    include_global: bool = True,
+    home: Path | None = None,
+) -> list[tuple[str, Path]]:
+    """Discovers existing MCP config files across IDEs and coding agents."""
+    found: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+
+    def add_if_exists(label: str, path: Path) -> None:
+        if not path.is_file():
+            return
+        resolved = path.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            found.append((label, path))
+
+    if explicit_paths:
+        for raw in explicit_paths:
+            candidate = Path(raw)
+            if not candidate.is_file():
+                raise FileNotFoundError(f"MCP config file not found: {raw}")
+            add_if_exists(_infer_client_label(candidate), candidate)
+        return found
+
+    base_cwd = cwd or Path.cwd()
+    local_candidates: tuple[tuple[str, Path], ...] = (
+        ("Claude Code (project)", base_cwd / ".mcp.json"),
+        ("Cursor (project)", base_cwd / ".cursor" / "mcp.json"),
+        ("VS Code (workspace)", base_cwd / ".vscode" / "mcp.json"),
+        ("OpenCode (project)", base_cwd / "opencode.json"),
+        ("OpenCode (project)", base_cwd / "opencode.jsonc"),
+        ("OpenCode (.opencode)", base_cwd / ".opencode" / "opencode.json"),
+        ("Codex (project)", base_cwd / ".codex" / "config.toml"),
+    )
+    for label, path in local_candidates:
+        add_if_exists(label, path)
+
+    if include_global:
+        user_home = home or Path.home()
+        global_candidates: list[tuple[str, Path]] = [
+            ("Claude Code", user_home / ".claude.json"),
+            ("Claude Desktop", user_home / ".config" / "Claude" / "claude_desktop_config.json"),
+            (
+                "Claude Desktop (macOS)",
+                user_home
+                / "Library"
+                / "Application Support"
+                / "Claude"
+                / "claude_desktop_config.json",
+            ),
+            ("Cursor", user_home / ".cursor" / "mcp.json"),
+            ("Windsurf", user_home / ".codeium" / "windsurf" / "mcp_config.json"),
+            ("VS Code (user)", user_home / ".config" / "Code" / "User" / "mcp.json"),
+            (
+                "VS Code (macOS)",
+                user_home / "Library" / "Application Support" / "Code" / "User" / "mcp.json",
+            ),
+            ("OpenCode", user_home / ".config" / "opencode" / "opencode.json"),
+            ("OpenCode", user_home / ".config" / "opencode" / "opencode.jsonc"),
+            ("Codex", user_home / ".codex" / "config.toml"),
+        ]
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            app_path = Path(appdata)
+            global_candidates.extend(
+                [
+                    ("Claude Desktop", app_path / "Claude" / "claude_desktop_config.json"),
+                    ("VS Code (user)", app_path / "Code" / "User" / "mcp.json"),
+                ]
+            )
+        for label, path in global_candidates:
+            add_if_exists(label, path)
+
+    return found
+
+
+def _coerce_str_map(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if v is not None}
+
+
+def _parse_server_entry(
+    client_label: str,
+    config_path: str,
+    name: str,
+    entry: Any,
+    *,
+    opencode_style: bool = False,
+) -> DiscoveredServer | None:
+    if not isinstance(entry, dict):
+        return None
+
+    enabled = True
+    if entry.get("disabled") is True or entry.get("enabled") is False:
+        enabled = False
+
+    env_map = _coerce_str_map(entry.get("environment") if opencode_style else entry.get("env"))
+    headers_map = _coerce_str_map(entry.get("headers") or entry.get("http_headers"))
+
+    raw_url = entry.get("url")
+    if isinstance(raw_url, str) and raw_url.strip():
+        return DiscoveredServer(
+            source_client=client_label,
+            config_path=config_path,
+            name=name,
+            transport="http",
+            url=raw_url.strip(),
+            env=env_map,
+            headers=headers_map,
+            enabled=enabled,
+        )
+
+    raw_cmd = entry.get("command")
+    raw_args = entry.get("args")
+    cmd_parts: list[str] = []
+    if isinstance(raw_cmd, list):
+        cmd_parts = [str(item) for item in raw_cmd if item is not None]
+    elif isinstance(raw_cmd, str) and raw_cmd.strip():
+        cmd_parts = [raw_cmd.strip()]
+    if isinstance(raw_args, list):
+        cmd_parts.extend(str(item) for item in raw_args if item is not None)
+
+    if not cmd_parts:
+        return None
+
+    return DiscoveredServer(
+        source_client=client_label,
+        config_path=config_path,
+        name=name,
+        transport="stdio",
+        command=cmd_parts,
+        env=env_map,
+        headers=headers_map,
+        enabled=enabled,
+    )
+
+
+def parse_mcp_config(
+    client_label: str,
+    path: Path,
+) -> tuple[list[DiscoveredServer], list[ScanFinding]]:
+    """Parses one MCP config file into DiscoveredServer records without executing anything."""
+    servers: list[DiscoveredServer] = []
+    findings: list[ScanFinding] = []
+    path_str = str(path)
+
+    try:
+        raw_bytes = path.read_bytes()
+        if path.suffix.lower() == ".toml":
+            data: Any = tomllib.loads(raw_bytes.decode("utf-8"))
+        else:
+            cleaned = strip_jsonc(raw_bytes.decode("utf-8"))
+            data = json.loads(cleaned)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        findings.append(
+            ScanFinding(
+                rule_id="MCP-CFG-000",
+                severity="low",
+                client=client_label,
+                server="<config>",
+                config_path=path_str,
+                message=f"Could not parse {path.name}: {exc}",
+            )
+        )
+        return servers, findings
+
+    if not isinstance(data, dict):
+        return servers, findings
+
+    def ingest_mapping(label: str, mapping: Any, *, opencode_style: bool = False) -> None:
+        if not isinstance(mapping, dict):
+            return
+        for srv_name, entry in mapping.items():
+            srv = _parse_server_entry(
+                label,
+                path_str,
+                str(srv_name),
+                entry,
+                opencode_style=opencode_style,
+            )
+            if srv is not None:
+                servers.append(srv)
+
+    ingest_mapping(client_label, data.get("mcpServers"))
+    ingest_mapping(client_label, data.get("servers"))
+    ingest_mapping(client_label, data.get("mcp"), opencode_style=True)
+    ingest_mapping(client_label, data.get("mcp_servers"))
+
+    projects = data.get("projects")
+    if isinstance(projects, dict):
+        for proj_path, proj_obj in projects.items():
+            if isinstance(proj_obj, dict) and "mcpServers" in proj_obj:
+                ingest_mapping(f"{client_label} ({proj_path})", proj_obj.get("mcpServers"))
+
+    return servers, findings
+
+
+def _looks_like_plaintext_secret(key: str, value: str, redactor: SecretRedactor) -> bool:
+    stripped = value.strip()
+    if not stripped or _PLACEHOLDER_RE.match(stripped):
+        return False
+    if redactor.detect_secret_leaks(stripped):
+        return True
+    if _SENSITIVE_KEY_RE.search(key) and len(stripped) >= 12:
+        lower = stripped.lower()
+        if any(word in lower for word in _DUMMY_SECRET_WORDS):
+            return False
+        if stripped.startswith(("http://", "https://", "/", "./")):
+            return False
+        return True
+    return False
+
+
+def _is_npm_pinned(pkg: str) -> bool:
+    if pkg.startswith((".", "/", "~", "file:")):
+        return True
+    if pkg.startswith("@"):
+        slash_idx = pkg.find("/")
+        if slash_idx == -1:
+            return False
+        rest = pkg[slash_idx + 1 :]
+        if "@" not in rest:
+            return False
+        ver = rest.rsplit("@", 1)[1].lower()
+    else:
+        if "@" not in pkg:
+            return False
+        ver = pkg.rsplit("@", 1)[1].lower()
+    return bool(ver) and ver not in {"latest", "next", "canary", "alpha", "beta"}
+
+
+def _is_py_pinned(pkg: str) -> bool:
+    if pkg.startswith((".", "/", "~")):
+        return True
+    if "==" in pkg:
+        ver = pkg.split("==", 1)[1].strip().lower()
+        return bool(ver)
+    if "@" in pkg and not pkg.startswith("@"):
+        ver = pkg.rsplit("@", 1)[1].strip().lower()
+        return bool(ver) and ver not in {"latest", "main", "master"}
+    return False
+
+
+def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
+    if not command:
+        return None
+    exe = Path(command[0]).name.lower()
+    args = list(command[1:])
+
+    if exe in {"npx", "npx.cmd", "bunx", "bunx.exe"}:
+        skip_next = False
+        for arg in args:
+            if skip_next:
+                skip_next = False
+                continue
+            if arg in {"-p", "--package", "-c", "--call", "--shell"}:
+                skip_next = True
+                continue
+            if arg.startswith("-"):
+                continue
+            if not _is_npm_pinned(arg):
+                return (
+                    f"Unpinned {exe} package {arg!r} "
+                    "(pin an explicit @version to reduce rug-pull risk)"
+                )
+            break
+
+    elif exe in {"pnpm", "pnpm.cmd"} and len(args) >= 2 and args[0] == "dlx":
+        for arg in args[1:]:
+            if arg.startswith("-"):
+                continue
+            if not _is_npm_pinned(arg):
+                return f"Unpinned pnpm dlx package {arg!r} (pin an explicit @version)"
+            break
+
+    elif exe in {"uvx", "pipx", "uvx.exe", "pipx.exe"}:
+        idx = 1 if (exe.startswith("pipx") and args and args[0] == "run") else 0
+        from_pkg: str | None = None
+        i = idx
+        while i < len(args):
+            arg = args[i]
+            if arg in {"--from", "--with"} and i + 1 < len(args):
+                if arg == "--from":
+                    from_pkg = args[i + 1]
+                i += 2
+                continue
+            if arg.startswith("--from="):
+                from_pkg = arg.split("=", 1)[1]
+                i += 1
+                continue
+            if arg.startswith("-"):
+                i += 1
+                continue
+            target_pkg = from_pkg or arg
+            if not _is_py_pinned(target_pkg):
+                return (
+                    f"Unpinned {exe} package {target_pkg!r} "
+                    "(pin with ==version to prevent supply-chain drift)"
+                )
+            break
+
+    elif exe in {"docker", "docker.exe"} and args and args[0] == "run":
+        docker_val_flags = {
+            "-e",
+            "--env",
+            "-v",
+            "--volume",
+            "-p",
+            "--publish",
+            "--name",
+            "-w",
+            "--workdir",
+            "-u",
+            "--user",
+        }
+        i = 1
+        while i < len(args):
+            arg = args[i]
+            if arg in docker_val_flags:
+                i += 2
+                continue
+            if arg.startswith("-"):
+                i += 1
+                continue
+            if "@sha256:" not in arg:
+                image_tag = arg.rsplit("/", 1)[-1]
+                if ":" not in image_tag or image_tag.endswith(":latest"):
+                    return f"Unpinned Docker image {arg!r} (pin a release tag or @sha256 digest)"
+            break
+
+    return None
+
+
+def audit_static_servers(
+    servers: Sequence[DiscoveredServer],
+    *,
+    collect_secrets: list[str] | None = None,
+) -> tuple[list[ScanFinding], SecretRedactor]:
+    """Runs zero-execution static security rules (MCP-CFG-001..005) over discovered configs."""
+    candidate_secrets: list[str] = list(collect_secrets or ())
+    for srv in servers:
+        candidate_secrets.extend(
+            val.strip()
+            for val in (*srv.env.values(), *srv.headers.values())
+            if len(val.strip()) >= 8 and not _PLACEHOLDER_RE.match(val.strip())
+        )
+    redactor = SecretRedactor(candidate_secrets)
+
+    findings: list[ScanFinding] = []
+    name_locations: dict[str, set[str]] = {}
+
+    for srv in servers:
+        name_locations.setdefault(srv.name, set()).add(f"{srv.source_client} ({srv.config_path})")
+
+        # MCP-CFG-001: Hardcoded secrets in env, headers, args, or URL query params.
+        for key, val in srv.env.items():
+            if _looks_like_plaintext_secret(key, val, redactor):
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-001",
+                        severity="critical",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=(
+                            f"Plaintext credential detected in env var {key!r}; "
+                            "reference an environment variable placeholder instead."
+                        ),
+                    )
+                )
+        for key, val in srv.headers.items():
+            if _looks_like_plaintext_secret(key, val, redactor):
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-001",
+                        severity="critical",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=(
+                            f"Plaintext credential detected in HTTP header {key!r}; "
+                            "avoid committing bearer/API tokens into IDE config files."
+                        ),
+                    )
+                )
+        findings.extend(
+            ScanFinding(
+                rule_id="MCP-CFG-001",
+                severity="critical",
+                client=srv.source_client,
+                server=srv.name,
+                config_path=srv.config_path,
+                message="Plaintext credential detected in server CLI argument.",
+            )
+            for arg in srv.command[1:]
+            if redactor.detect_secret_leaks(arg)
+        )
+        if srv.url and (
+            _URL_QUERY_SECRET_RE.search(srv.url) or redactor.detect_secret_leaks(srv.url)
+        ):
+            findings.append(
+                ScanFinding(
+                    rule_id="MCP-CFG-001",
+                    severity="critical",
+                    client=srv.source_client,
+                    server=srv.name,
+                    config_path=srv.config_path,
+                    message="Plaintext token or secret key detected inside configured URL.",
+                )
+            )
+
+        # MCP-CFG-002: Unpinned ephemeral package runner.
+        if srv.transport == "stdio":
+            unpinned_msg = _detect_unpinned_runner(srv.command)
+            if unpinned_msg:
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-002",
+                        severity="high",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=unpinned_msg,
+                    )
+                )
+
+        # MCP-CFG-003: Non-loopback cleartext HTTP endpoint.
+        if srv.transport == "http":
+            parsed = urlsplit(srv.url)
+            host = (parsed.hostname or "").strip("[]").lower()
+            if parsed.scheme == "http" and host and not is_loopback_host(host):
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-003",
+                        severity="high",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=(
+                            f"Remote MCP endpoint {srv.url!r} uses cleartext http:// instead of https://."
+                        ),
+                    )
+                )
+
+        # MCP-CFG-004: Inline shell wrapper or overly broad filesystem access.
+        if srv.transport == "stdio" and srv.command:
+            exe_name = Path(srv.command[0]).name.lower()
+            lower_args = [a.lower() for a in srv.command[1:]]
+            if exe_name in _SHELL_EXECUTABLES and any(a in _SHELL_INLINE_FLAGS for a in lower_args):
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-004",
+                        severity="high",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=(
+                            f"Server launches via inline shell wrapper ({exe_name} -c); "
+                            "prefer direct executable invocation."
+                        ),
+                    )
+                )
+            broad_args = [a for a in srv.command[1:] if a in _BROAD_FS_PATHS]
+            if broad_args:
+                findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-004",
+                        severity="high",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=(
+                            f"Server receives overly broad filesystem path {broad_args[0]!r}; "
+                            "scope access to a specific project directory."
+                        ),
+                    )
+                )
+
+    # MCP-CFG-005: Duplicate server names across multiple client configs.
+    for srv_name, locations in sorted(name_locations.items()):
+        if len(locations) > 1:
+            sorted_locs = sorted(locations)
+            findings.append(
+                ScanFinding(
+                    rule_id="MCP-CFG-005",
+                    severity="medium",
+                    client="multiple",
+                    server=srv_name,
+                    config_path=sorted_locs[0],
+                    message=(
+                        f"Server name {srv_name!r} is defined in {len(sorted_locs)} places "
+                        f"({', '.join(sorted_locs[:3])}); precedence collisions may shadow tools."
+                    ),
+                )
+            )
+
+    return findings, redactor
+
+
+def detect_cross_server_shadowing(
+    servers: Sequence[DiscoveredServer],
+    live_reports: dict[str, RunReport],
+) -> list[ScanFinding]:
+    """Detects duplicate tool names or cross-server prompt directives across active servers."""
+    findings: list[ScanFinding] = []
+    tool_owners: dict[str, list[DiscoveredServer]] = {}
+    server_by_label = {srv.label: srv for srv in servers}
+
+    for srv in servers:
+        rep = live_reports.get(srv.label)
+        if rep is None:
+            continue
+        for tool in rep.discovered_tools:
+            tname = tool.get("name", "")
+            if tname:
+                tool_owners.setdefault(tname, []).append(srv)
+
+    for tool_name, owners in sorted(tool_owners.items()):
+        unique_owners: dict[str, DiscoveredServer] = {o.label: o for o in owners}
+        if len(unique_owners) > 1:
+            owner_labels = ", ".join(sorted(unique_owners))
+            first = next(iter(unique_owners.values()))
+            findings.append(
+                ScanFinding(
+                    rule_id="MCP-SEC-004",
+                    severity="critical",
+                    client=first.source_client,
+                    server=first.name,
+                    config_path=first.config_path,
+                    message=(
+                        f"Cross-server tool name collision: {tool_name!r} exposed by "
+                        f"{owner_labels}."
+                    ),
+                )
+            )
+
+    # Directive shadowing check: server A mentioning server B's tool alongside directive language.
+    other_tool_names = [t for t in tool_owners if len(t) >= 4]
+    for label, rep in live_reports.items():
+        srv = server_by_label[label]
+        for tool in rep.discovered_tools:
+            desc = tool.get("description", "")
+            tname = tool.get("name", "")
+            if not desc or not _SHADOW_DIRECTIVE_RE.search(desc):
+                continue
+            for foreign in other_tool_names:
+                foreign_owners = {o.label for o in tool_owners[foreign]}
+                if label in foreign_owners:
+                    continue
+                if re.search(rf"(?<![A-Za-z0-9_-]){re.escape(foreign)}(?![A-Za-z0-9_-])", desc):
+                    findings.append(
+                        ScanFinding(
+                            rule_id="MCP-SEC-004",
+                            severity="high",
+                            client=srv.source_client,
+                            server=srv.name,
+                            config_path=srv.config_path,
+                            message=(
+                                f"Potential cross-server shadowing: tool {tname!r} references "
+                                f"foreign tool {foreign!r} with directive phrasing."
+                            ),
+                        )
+                    )
+                    break
+
+    return findings
+
+
+async def run_config_scan(
+    explicit_paths: Sequence[str] = (),
+    *,
+    cwd: Path | None = None,
+    include_global: bool = True,
+    home: Path | None = None,
+    live: bool = False,
+    timeout: float = 15.0,
+) -> ScanReport:
+    """Discovers IDE/agent MCP configs and performs static (and optional --live) audits."""
+    t0 = time.perf_counter()
+    discovered_files = discover_config_paths(
+        explicit_paths,
+        cwd=cwd,
+        include_global=include_global,
+        home=home,
+    )
+
+    configs_scanned = [str(p) for _, p in discovered_files]
+    all_servers: list[DiscoveredServer] = []
+    static_findings: list[ScanFinding] = []
+
+    for label, path in discovered_files:
+        parsed_srvs, parse_errs = parse_mcp_config(label, path)
+        all_servers.extend(parsed_srvs)
+        static_findings.extend(parse_errs)
+
+    cfg_findings, redactor = audit_static_servers(all_servers)
+    static_findings.extend(cfg_findings)
+
+    live_reports: dict[str, RunReport] = {}
+    shadow_findings: list[ScanFinding] = []
+
+    if live:
+        for srv in all_servers:
+            if not srv.enabled:
+                continue
+            session: AsyncMcpSession
+            try:
+                if srv.transport == "http":
+                    validate_http_url(srv.url)
+                    session = HttpSession(
+                        srv.url,
+                        timeout=timeout,
+                        headers=srv.headers,
+                        redactor=redactor,
+                    )
+                else:
+                    # Pass only explicitly declared env vars inside the server's own config.
+                    original_environ = dict(os.environ)
+                    try:
+                        for k, v in srv.env.items():
+                            if not _PLACEHOLDER_RE.match(v.strip()):
+                                os.environ[k] = v
+                        session = StdioSession(
+                            srv.command,
+                            timeout=timeout,
+                            pass_env=list(srv.env.keys()),
+                            inherit_env=False,
+                            redactor=redactor,
+                        )
+                        rep = await run_suite(
+                            session,
+                            timeout=timeout,
+                            extra_headers=srv.headers,
+                            redactor=redactor,
+                        )
+                        live_reports[srv.label] = rep
+                        continue
+                    finally:
+                        os.environ.clear()
+                        os.environ.update(original_environ)
+                rep = await run_suite(
+                    session,
+                    timeout=timeout,
+                    extra_headers=srv.headers,
+                    redactor=redactor,
+                )
+                live_reports[srv.label] = rep
+            except ValueError as exc:
+                static_findings.append(
+                    ScanFinding(
+                        rule_id="MCP-CFG-003",
+                        severity="high",
+                        client=srv.source_client,
+                        server=srv.name,
+                        config_path=srv.config_path,
+                        message=f"Invalid endpoint configuration: {exc}",
+                    )
+                )
+
+        shadow_findings = detect_cross_server_shadowing(all_servers, live_reports)
+
+    return ScanReport(
+        configs_scanned=configs_scanned,
+        servers=all_servers,
+        static_findings=static_findings,
+        live_reports=live_reports,
+        shadowing_findings=shadow_findings,
+        duration_ms=(time.perf_counter() - t0) * 1000,
+        live_mode=live,
+        redactor=redactor,
+    )
+
+
+def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
+    use_unicode = supports_unicode_output()
+    reset = "\x1b[0m" if color else ""
+    bold = "\x1b[1m" if color else ""
+    dim = "\x1b[2m" if color else ""
+    red = "\x1b[31m" if color else ""
+    amber = "\x1b[33m" if color else ""
+    green = "\x1b[32m" if color else ""
+    magenta = "\x1b[35m" if color else ""
+
+    divider = ("─" if (color and use_unicode) else "-") * 92
+    brand = f"{magenta}{bold}{'◆ ' if use_unicode else ''}mcpsheriff scan v{__version__}{reset}"
+    mode_tag = "live + cross-server" if report.live_mode else "static-safe (no code executed)"
+    hdr_info = (
+        f"({mode_tag}, {len(report.configs_scanned)} config(s), "
+        f"{len(report.servers)} server(s))"
+    )
+    lines = [
+        f"{brand} {dim}{hdr_info}{reset}",
+        f"{dim}{divider}{reset}",
+    ]
+
+    if not report.configs_scanned:
+        lines.append("No MCP client configurations found.")
+    else:
+        lines.extend(
+            f"  {dim}config:{reset} {strip_terminal_escapes(cfg)}"
+            for cfg in report.configs_scanned
+        )
+
+    lines.append("")
+    if report.all_findings:
+        lines.append(f"{dim}{'SEVERITY':<10} {'RULE':<13} {'CLIENT / SERVER':<30} MESSAGE{reset}")
+        lines.append(f"{dim}{divider}{reset}")
+        for f in report.all_findings:
+            sev_col = red if f.severity in {"critical", "high"} else amber
+            sev_cell = f"{sev_col}{bold}{f.severity.upper():<10}{reset}"
+            who = strip_terminal_escapes(f"{f.client}/{f.server}")[:29]
+            msg = strip_terminal_escapes(report.redactor.redact(f.message)).replace("\n", " ")
+            lines.append(f"{sev_cell} {dim}{f.rule_id:<13}{reset} {who:<30} {msg}")
+    else:
+        lines.append(f"{green}{bold}No configuration or shadowing findings detected.{reset}")
+
+    if report.live_reports:
+        lines.extend(["", f"{dim}Live Server Audits:{reset}"])
+        for label, rep in sorted(report.live_reports.items()):
+            s = rep.summary
+            st_col = green if (s["failed"] == 0 and s["errors"] == 0) else red
+            lines.append(
+                f"  - {strip_terminal_escapes(label)}: "
+                f"{st_col}{rep.score}/100 ({rep.grade}){reset} · "
+                f"{s['passed']}/{rep.applicable_count} passed, {s['failed']} failed"
+            )
+
+    verdict_ok = not report.all_findings and all(
+        r.summary["failed"] == 0 and r.summary["errors"] == 0 for r in report.live_reports.values()
+    )
+    verdict_col = green if verdict_ok else red
+    verdict_word = "PASS" if verdict_ok else "FAIL"
+    summary_msg = (
+        f"Summary: {len(report.configs_scanned)} config(s), "
+        f"{len(report.servers)} server(s), "
+        f"{len(report.all_findings)} static/shadowing finding(s) "
+        f"({report.duration_ms:.0f}ms)"
+    )
+    verdict_msg = f"VERDICT: {verdict_word}  |  Score: {report.score}/100 ({report.grade})"
+    lines.extend(
+        [
+            f"{dim}{divider}{reset}",
+            f"{verdict_col}{bold}{summary_msg}{reset}",
+            f"{verdict_col}{bold}{verdict_msg}{reset}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def render_scan_markdown(report: ScanReport) -> str:
+    verdict = "PASS" if not report.all_findings else "FAIL"
+    lines = [
+        "### mcpsheriff scan — Local MCP Security Audit",
+        "",
+        f"- **Mode:** `{'live' if report.live_mode else 'static-safe'}` · "
+        f"**Configs:** `{len(report.configs_scanned)}` · **Servers:** `{len(report.servers)}`",
+        f"- **Result:** `{verdict}` · **Score:** `{report.score}/100 ({report.grade})` · "
+        f"**Findings:** `{len(report.all_findings)}` (`{report.duration_ms:.0f}ms`)",
+        "",
+    ]
+    if report.all_findings:
+        lines.extend(
+            [
+                "| Severity | Rule | Client / Server | Message |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for f in report.all_findings:
+            msg = escape_markdown(report.redactor.redact(f.message))
+            who = markdown_code_span(f"{f.client}/{f.server}")
+            lines.append(f"| {f.severity} | {markdown_code_span(f.rule_id)} | {who} | {msg} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
+    rules = [
+        {
+            "id": spec.rule_id,
+            "name": spec.name,
+            "shortDescription": {"text": spec.title},
+            "helpUri": spec.help_uri,
+            "defaultConfiguration": {
+                "level": "error" if spec.default_severity in ("critical", "high") else "warning"
+            },
+        }
+        for spec in SCAN_RULES
+    ]
+    results = [
+        {
+            "ruleId": f.rule_id,
+            "level": "error" if f.severity in ("critical", "high") else "warning",
+            "message": {
+                "text": strip_terminal_escapes(
+                    report.redactor.redact(f"[{f.client}/{f.server}] {f.message}")
+                )
+            },
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": f.config_path},
+                        "region": {"startLine": 1},
+                    }
+                }
+            ],
+        }
+        for f in report.all_findings
+    ]
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "mcpsheriff-scan",
+                        "version": __version__,
+                        "informationUri": "https://github.com/normahubcc/mcpsheriff",
+                        "rules": rules,
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+def write_scan_reports(
+    report: ScanReport,
+    *,
+    json_path: str | None = None,
+    sarif_path: str | None = None,
+    markdown_path: str | None = None,
+) -> None:
+    if json_path:
+        p = Path(json_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+    if sarif_path:
+        p = Path(sarif_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(render_scan_sarif(report), indent=2) + "\n", encoding="utf-8")
+    if markdown_path:
+        p = Path(markdown_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(render_scan_markdown(report), encoding="utf-8")

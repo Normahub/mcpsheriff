@@ -1,5 +1,5 @@
-name: mcpsheriff MCP Conformance & Security Check
-description: Run mcpsheriff protocol, Streamable HTTP security, OWASP tool-safety, and schema drift checks against any MCP server.
+name: mcpsheriff MCP Security & Conformance Check
+description: Run mcpsheriff protocol, Streamable HTTP security, OWASP safety, schema drift, and badge generation against any MCP server.
 author: Norma
 
 branding:
@@ -8,7 +8,7 @@ branding:
 
 inputs:
   command:
-    description: Stdio command to run (quoted string split on spaces or passed to sh -c)
+    description: Stdio command to run (quoted string split with shlex or passed to python -m mcpsheriff)
     required: false
     default: ''
   http-url:
@@ -24,7 +24,31 @@ inputs:
     required: false
     default: strict
   snapshot:
-    description: Optional schema drift snapshot path
+    description: Optional schema drift / lockfile snapshot path
+    required: false
+    default: ''
+  config:
+    description: Optional mcpsheriff.toml path
+    required: false
+    default: ''
+  only:
+    description: Comma-separated rule names or IDs to run
+    required: false
+    default: ''
+  ignore:
+    description: Comma-separated rule names or IDs to ignore
+    required: false
+    default: ''
+  headers:
+    description: Optional newline-separated HTTP headers (NAME:VALUE)
+    required: false
+    default: ''
+  pass-env:
+    description: Comma-separated host environment variable names to pass to stdio child
+    required: false
+    default: ''
+  timeout:
+    description: Optional per-request timeout in seconds
     required: false
     default: ''
   sarif-file:
@@ -35,6 +59,22 @@ inputs:
     description: Path to write JSON report
     required: false
     default: mcpsheriff.json
+  badge-svg:
+    description: Optional output path for SVG conformance/score badge
+    required: false
+    default: ''
+  badge-shields-json:
+    description: Optional output path for Shields.io JSON badge data
+    required: false
+    default: ''
+  badge-style:
+    description: Badge format (ratio or score)
+    required: false
+    default: score
+  upload-sarif:
+    description: Upload SARIF report to GitHub Code Scanning (requires security-events write permission)
+    required: false
+    default: 'false'
   active-security:
     description: Enable active security probes (resources/read traversal)
     required: false
@@ -47,6 +87,18 @@ outputs:
   sarif-report:
     description: Path to generated SARIF 2.1.0 report
     value: ${{ steps.run.outputs.sarif_report }}
+  score:
+    description: Numeric 0..100 audit score
+    value: ${{ steps.run.outputs.score }}
+  grade:
+    description: Letter grade (A+..F)
+    value: ${{ steps.run.outputs.grade }}
+  verdict:
+    description: Overall PASS or FAIL verdict
+    value: ${{ steps.run.outputs.verdict }}
+  badge-svg:
+    description: Generated SVG badge path when badge-svg is set
+    value: ${{ steps.run.outputs.badge_svg }}
 
 runs:
   using: composite
@@ -70,11 +122,21 @@ runs:
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_SNAPSHOT: ${{ inputs.snapshot }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_ONLY: ${{ inputs.only }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_HEADERS: ${{ inputs.headers }}
+        INPUT_PASS_ENV: ${{ inputs.pass-env }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         INPUT_JSON_FILE: ${{ inputs.json-file }}
+        INPUT_BADGE_SVG: ${{ inputs.badge-svg }}
+        INPUT_BADGE_SHIELDS_JSON: ${{ inputs.badge-shields-json }}
+        INPUT_BADGE_STYLE: ${{ inputs.badge-style }}
         INPUT_ACTIVE_SECURITY: ${{ inputs.active-security }}
       run: |
         python - <<'PY'
+        import json
         import os
         import shlex
         import subprocess
@@ -87,15 +149,18 @@ runs:
         sarif_file = os.environ["INPUT_SARIF_FILE"]
         json_file = os.environ["INPUT_JSON_FILE"]
         snapshot = os.environ.get("INPUT_SNAPSHOT", "").strip()
+        config_path = os.environ.get("INPUT_CONFIG", "").strip()
+        only = os.environ.get("INPUT_ONLY", "").strip()
+        ignore = os.environ.get("INPUT_IGNORE", "").strip()
+        raw_headers = os.environ.get("INPUT_HEADERS", "")
+        raw_pass_env = os.environ.get("INPUT_PASS_ENV", "")
+        timeout = os.environ.get("INPUT_TIMEOUT", "").strip()
+        badge_svg = os.environ.get("INPUT_BADGE_SVG", "").strip()
+        badge_shields = os.environ.get("INPUT_BADGE_SHIELDS_JSON", "").strip()
+        badge_style = os.environ.get("INPUT_BADGE_STYLE", "score").strip() or "score"
         active = os.environ.get("INPUT_ACTIVE_SECURITY", "false").strip().lower() == "true"
         http_url = os.environ.get("INPUT_HTTP_URL", "").strip()
         raw_cmd = os.environ.get("INPUT_COMMAND", "").strip()
-
-        github_output = os.environ.get("GITHUB_OUTPUT", "")
-        if github_output:
-            with open(github_output, "a", encoding="utf-8") as fh:
-                fh.write(f"json_report={json_file}\n")
-                fh.write(f"sarif_report={sarif_file}\n")
 
         tmp_root = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
         fd, summary_name = tempfile.mkstemp(prefix="mcpsheriff-summary-", suffix=".md", dir=str(tmp_root))
@@ -121,6 +186,22 @@ runs:
             ]
             if snapshot:
                 args.extend(["--snapshot", snapshot])
+            if config_path:
+                args.extend(["--config", config_path])
+            if only:
+                args.extend(["--only", only])
+            if ignore:
+                args.extend(["--ignore", ignore])
+            if timeout:
+                args.extend(["--timeout", timeout])
+            for hdr_line in raw_headers.splitlines():
+                cleaned_hdr = hdr_line.strip()
+                if cleaned_hdr:
+                    args.extend(["--header", cleaned_hdr])
+            for env_var in raw_pass_env.split(","):
+                cleaned_env = env_var.strip()
+                if cleaned_env:
+                    args.extend(["--pass-env", cleaned_env])
             if active:
                 args.append("--active-security")
 
@@ -134,6 +215,46 @@ runs:
                 raise SystemExit(2)
 
             proc = subprocess.run(args, check=False)
+
+            score_val = ""
+            grade_val = ""
+            verdict_val = "FAIL"
+            json_path = Path(json_file)
+            if json_path.is_file():
+                payload = json.loads(json_path.read_text(encoding="utf-8"))
+                score_val = str(payload.get("score", ""))
+                grade_val = str(payload.get("grade", ""))
+                summ = payload.get("summary") or {}
+                if summ.get("failed", 1) == 0 and summ.get("errors", 1) == 0:
+                    verdict_val = "PASS"
+
+                if badge_svg or badge_shields:
+                    badge_args = [
+                        sys.executable,
+                        "-m",
+                        "mcpsheriff",
+                        "badge",
+                        "--report",
+                        json_file,
+                        "--style",
+                        badge_style,
+                    ]
+                    if badge_svg:
+                        badge_args.extend(["--out", badge_svg])
+                    if badge_shields:
+                        badge_args.extend(["--shields-json", badge_shields])
+                    subprocess.run(badge_args, check=False)
+
+            github_output = os.environ.get("GITHUB_OUTPUT", "")
+            if github_output:
+                with open(github_output, "a", encoding="utf-8") as fh:
+                    fh.write(f"json_report={json_file}\n")
+                    fh.write(f"sarif_report={sarif_file}\n")
+                    fh.write(f"score={score_val}\n")
+                    fh.write(f"grade={grade_val}\n")
+                    fh.write(f"verdict={verdict_val}\n")
+                    fh.write(f"badge_svg={badge_svg}\n")
+
             step_summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
             if step_summary and summary_path.is_file():
                 content = summary_path.read_text(encoding="utf-8", errors="replace")
@@ -144,3 +265,9 @@ runs:
         finally:
             summary_path.unlink(missing_ok=True)
         PY
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}

@@ -1,17 +1,22 @@
-"""Streamable HTTP security rules (MCP-HTTP-001..005)."""
+"""Streamable HTTP security and OAuth RFC 9728 rules (MCP-HTTP-001..006, MCP-AUTH-001)."""
 
 from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import string
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from mcpsheriff.models import RULE_BY_NAME, CheckResult, RunContext
 from mcpsheriff.transport.base import ProtocolError
+from mcpsheriff.transport.http import validate_http_url
 
 _PRINTABLE_ASCII_NO_WS = frozenset(ch for ch in string.printable if not ch.isspace())
+_RESOURCE_METADATA_RE = re.compile(r'resource_metadata="([^"]+)"', re.IGNORECASE)
+_BEARER_SCHEME_RE = re.compile(r"(?:^|[,\s])bearer(?:\s|$|=|,)", re.IGNORECASE)
+_AUTH_HEADER_KEYS = frozenset({"authorization", "cookie", "x-api-key", "api-key"})
 
 
 def _merge_headers(base: Mapping[str, str], overrides: Mapping[str, str]) -> dict[str, str]:
@@ -50,9 +55,48 @@ def _res(
     )
 
 
+def is_loopback_host(host: str) -> bool:
+    clean = host.strip("[]").rstrip(".").lower()
+    if clean == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped.is_loopback
+        return ip.is_loopback
+    except ValueError:
+        return False
+
+
+def is_local_or_private_host(host: str) -> bool:
+    clean = host.strip("[]").rstrip(".").lower()
+    if not clean:
+        return False
+    if is_loopback_host(clean) or clean.endswith((".local", ".localhost", ".internal")):
+        return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        return ip.is_private or ip.is_link_local or ip.is_loopback
+    except ValueError:
+        return False
+
+
+def _has_auth_context(ctx: RunContext) -> bool:
+    if ctx.session.session_id:
+        return True
+    return any(k.lower() in _AUTH_HEADER_KEYS for k in ctx.extra_headers)
+
+
 async def check_http_origin(ctx: RunContext) -> CheckResult:
     if ctx.session.transport_kind != "http":
         return _res("http.origin", "skip", "HTTP Origin check applies only to HTTP transport.")
+
+    parsed = urlsplit(ctx.session.target_label)
+    host = (parsed.hostname or "").strip("[]").lower()
+    is_local = is_local_or_private_host(host)
+    has_auth = _has_auth_context(ctx)
 
     body = json.dumps(
         {
@@ -85,28 +129,122 @@ async def check_http_origin(ctx: RunContext) -> CheckResult:
         )
 
     acao = resp.headers.get("access-control-allow-origin", "").strip()
-    if acao == "*" or "evil.mcpsheriff.invalid" in acao:
+    acac = resp.headers.get("access-control-allow-credentials", "").strip().lower() == "true"
+    reflected_evil = "evil.mcpsheriff.invalid" in acao
+    wildcard_or_reflected = acao == "*" or reflected_evil
+    accepted_status = resp.status_code in (200, 202, 204)
+
+    if (acac and wildcard_or_reflected) or (
+        is_local and (wildcard_or_reflected or accepted_status)
+    ):
+        context_note = (
+            "local/private server (DNS-rebinding exposure)"
+            if is_local
+            else "Access-Control-Allow-Credentials: true"
+        )
         return _res(
             "http.origin",
             "fail",
-            f"CORS vulnerability: Access-Control-Allow-Origin={acao!r} "
-            "permits arbitrary browser origins.",
+            f"CORS/Origin vulnerability on {context_note}: status={resp.status_code}, "
+            f"Access-Control-Allow-Origin={acao or 'none'!r}.",
             severity="critical",
         )
 
-    if resp.status_code in (200, 202, 204):
+    if has_auth and accepted_status and wildcard_or_reflected:
         return _res(
             "http.origin",
             "fail",
-            f"Server accepted untrusted Origin header with HTTP {resp.status_code} "
-            "(expected 403 Forbidden).",
+            f"Authenticated MCP server permits arbitrary Origin "
+            f"(Access-Control-Allow-Origin={acao!r}).",
+            severity="critical",
+        )
+
+    if has_auth and accepted_status:
+        return _res(
+            "http.origin",
+            "fail",
+            f"Authenticated MCP server accepted untrusted Origin header with HTTP "
+            f"{resp.status_code} (expected 403 Forbidden).",
             severity="high",
+        )
+
+    if reflected_evil and accepted_status:
+        return _res(
+            "http.origin",
+            "fail",
+            f"Server dynamically reflected untrusted Origin header "
+            f"(Access-Control-Allow-Origin={acao!r}).",
+            severity="high",
+        )
+
+    if accepted_status:
+        return _res(
+            "http.origin",
+            "fail",
+            f"Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS "
+            f"(HTTP {resp.status_code}, ACAO={acao or 'none'!r}, no credentials); "
+            "acceptable only if intentionally public and stateless.",
+            severity="low",
+            details={"public_unauthenticated_cors": True},
         )
 
     return _res(
         "http.origin",
         "pass",
-        f"Untrusted Origin rejected safely with HTTP {resp.status_code}.",
+        f"Untrusted Origin did not gain access (rejected with HTTP {resp.status_code}).",
+    )
+
+
+async def check_http_host_header(ctx: RunContext) -> CheckResult:
+    if ctx.session.transport_kind != "http":
+        return _res(
+            "http.host_header",
+            "skip",
+            "Host header DNS-rebinding check applies only to HTTP transport.",
+        )
+
+    host = (urlsplit(ctx.session.target_label).hostname or "").strip("[]").lower()
+    if not is_local_or_private_host(host):
+        return _res(
+            "http.host_header",
+            "skip",
+            "Host header DNS-rebinding probe applies to loopback/private HTTP servers.",
+        )
+
+    body = json.dumps({"jsonrpc": "2.0", "id": 9904, "method": "ping"}).encode("utf-8")
+    overrides: dict[str, str] = {
+        "Host": "evil.mcpsheriff.invalid",
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+    }
+    if ctx.session.session_id:
+        overrides["Mcp-Session-Id"] = ctx.session.session_id
+    if ctx.protocol_version:
+        overrides["MCP-Protocol-Version"] = ctx.protocol_version
+    hdrs = _merge_headers(ctx.extra_headers, overrides)
+
+    try:
+        resp = await ctx.session.raw_probe("POST", headers=hdrs, body=body, timeout=ctx.timeout)
+    except ProtocolError:
+        return _res(
+            "http.host_header",
+            "pass",
+            "Spoofed Host header connection was rejected at the transport layer.",
+        )
+
+    if resp.status_code in (200, 202, 204):
+        return _res(
+            "http.host_header",
+            "fail",
+            f"Loopback/private server accepted spoofed Host header with HTTP {resp.status_code}; "
+            "enforce Host allowlist to prevent DNS rebinding.",
+            severity="high",
+        )
+
+    return _res(
+        "http.host_header",
+        "pass",
+        f"Spoofed Host header rejected safely with HTTP {resp.status_code}.",
     )
 
 
@@ -225,19 +363,6 @@ async def check_http_session(ctx: RunContext) -> CheckResult:
     )
 
 
-def _is_loopback_host(host: str) -> bool:
-    clean = host.strip("[]").rstrip(".").lower()
-    if clean == "localhost":
-        return True
-    try:
-        ip = ipaddress.ip_address(clean)
-        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-            return ip.ipv4_mapped.is_loopback
-        return ip.is_loopback
-    except ValueError:
-        return False
-
-
 async def check_http_tls(ctx: RunContext) -> CheckResult:
     if ctx.session.transport_kind != "http":
         return _res("http.tls", "skip", "TLS check applies only to HTTP transport.")
@@ -246,7 +371,7 @@ async def check_http_tls(ctx: RunContext) -> CheckResult:
     host = (parsed.hostname or "").strip("[]").lower()
     if parsed.scheme == "https":
         return _res("http.tls", "pass", "HTTP endpoint uses HTTPS.")
-    if _is_loopback_host(host):
+    if is_loopback_host(host):
         return _res("http.tls", "pass", f"Local loopback HTTP endpoint ({host}) permitted.")
 
     return _res(
@@ -254,4 +379,115 @@ async def check_http_tls(ctx: RunContext) -> CheckResult:
         "fail",
         f"Remote MCP endpoint {ctx.session.target_label!r} uses cleartext http:// instead of https://.",
         severity="high",
+    )
+
+
+async def check_http_oauth_metadata(ctx: RunContext) -> CheckResult:
+    if ctx.session.transport_kind != "http":
+        return _res(
+            "http.oauth_metadata",
+            "skip",
+            "OAuth 2.1 RFC 9728 check applies only to HTTP transport.",
+        )
+
+    if not ctx.auth_required:
+        return _res(
+            "http.oauth_metadata",
+            "skip",
+            "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered.",
+        )
+
+    www_auth = ctx.auth_headers.get("www-authenticate", "").strip()
+    has_bearer = bool(www_auth and _BEARER_SCHEME_RE.search(www_auth))
+
+    parsed_target = urlsplit(ctx.session.target_label)
+    match = _RESOURCE_METADATA_RE.search(www_auth)
+    explicit_meta_url = match.group(1).strip() if match else ""
+    base_origin = f"{parsed_target.scheme}://{parsed_target.netloc}"
+    root_meta_url = f"{base_origin}/.well-known/oauth-protected-resource"
+    clean_path = parsed_target.path.rstrip("/")
+    candidate_urls: list[str] = []
+    if explicit_meta_url:
+        candidate_urls.append(explicit_meta_url)
+    if clean_path and clean_path != "/":
+        path_meta_url = f"{base_origin}/.well-known/oauth-protected-resource{clean_path}"
+        if path_meta_url not in candidate_urls:
+            candidate_urls.append(path_meta_url)
+    if root_meta_url not in candidate_urls:
+        candidate_urls.append(root_meta_url)
+
+    meta_url = candidate_urls[0]
+    meta_valid = False
+    meta_error = ""
+    auth_servers: list[str] = []
+
+    for cand_url in candidate_urls:
+        try:
+            clean_meta_url = validate_http_url(cand_url)
+            meta_parts = urlsplit(clean_meta_url)
+            meta_host = (meta_parts.hostname or "").strip("[]").lower()
+            if meta_parts.scheme != "https" and not is_loopback_host(meta_host):
+                meta_error = f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
+                continue
+            resp = await ctx.session.raw_probe_url(
+                "GET",
+                clean_meta_url,
+                headers={"Accept": "application/json"},
+                timeout=ctx.timeout,
+            )
+            if resp.status_code != 200:
+                meta_error = f"{clean_meta_url} returned HTTP {resp.status_code}"
+                continue
+            parsed_json = json.loads(resp.body.decode("utf-8", errors="replace"))
+            if (
+                isinstance(parsed_json, dict)
+                and isinstance(parsed_json.get("resource"), str)
+                and parsed_json["resource"].strip()
+                and isinstance(parsed_json.get("authorization_servers"), list)
+                and parsed_json["authorization_servers"]
+                and all(
+                    isinstance(s, str) and s.strip()
+                    for s in parsed_json["authorization_servers"]
+                )
+            ):
+                meta_valid = True
+                meta_url = clean_meta_url
+                auth_servers = [str(s) for s in parsed_json["authorization_servers"]]
+                break
+            meta_error = (
+                f"{clean_meta_url} missing required RFC 9728 "
+                "'resource' / 'authorization_servers' fields"
+            )
+        except (ValueError, ProtocolError, json.JSONDecodeError) as exc:
+            meta_error = ctx.redactor.safe_terminal_text(str(exc))
+
+    if has_bearer and meta_valid:
+        return _res(
+            "http.oauth_metadata",
+            "pass",
+            f"HTTP 401 advertises Bearer auth and valid RFC 9728 metadata at {meta_url}.",
+            details={"metadata_url": meta_url, "authorization_servers": auth_servers},
+        )
+
+    if not has_bearer and not meta_valid:
+        return _res(
+            "http.oauth_metadata",
+            "fail",
+            f"HTTP 401 omitted WWW-Authenticate Bearer header and RFC 9728 metadata "
+            f"({meta_error}).",
+            severity="high",
+            details={"www_authenticate": www_auth, "metadata_url": meta_url},
+        )
+
+    reason = (
+        f"missing WWW-Authenticate Bearer challenge (metadata OK at {meta_url})"
+        if not has_bearer
+        else f"WWW-Authenticate Bearer present, but RFC 9728 discovery failed ({meta_error})"
+    )
+    return _res(
+        "http.oauth_metadata",
+        "fail",
+        f"Incomplete OAuth 2.1 RFC 9728 discovery on HTTP 401: {reason}.",
+        severity="medium",
+        details={"www_authenticate": www_auth, "metadata_url": meta_url},
     )

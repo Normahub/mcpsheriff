@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Rule Documentation
+    url: https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md
+    about: Browse remediation examples and severity rationale for every MCP-* rule.
+  - name: Security Vulnerability (Private)
+    url: https://github.com/normahubcc/mcpsheriff/security/advisories/new
+    about: Please report security issues privately rather than opening a public issue.

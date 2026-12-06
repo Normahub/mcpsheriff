@@ -22,6 +22,22 @@ class RpcError(ProtocolError):
         super().__init__(f"JSON-RPC error {code}: {message}")
 
 
+class HttpAuthRequiredError(ProtocolError):
+    """Raised when an HTTP MCP endpoint challenges initialize with HTTP 401."""
+
+    def __init__(
+        self,
+        status_code: int,
+        headers: Mapping[str, str],
+        snippet: str,
+        message: str = "",
+    ) -> None:
+        self.status_code = status_code
+        self.headers = {k.lower(): v for k, v in headers.items()}
+        self.snippet = snippet
+        super().__init__(message or f"HTTP {status_code}: {snippet}")
+
+
 @dataclass(frozen=True, slots=True)
 class RawHttpResponse:
     status_code: int
@@ -77,6 +93,17 @@ class AsyncMcpSession(ABC):
         timeout: float | None = None,
     ) -> RawHttpResponse:
         raise NotImplementedError("raw_probe is only supported on HTTP sessions")
+
+    async def raw_probe_url(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        body: bytes | None = None,
+        timeout: float | None = None,
+    ) -> RawHttpResponse:
+        raise NotImplementedError("raw_probe_url is only supported on HTTP sessions")
 
     def set_protocol_version(self, version: str) -> None:
         self.protocol_version = version

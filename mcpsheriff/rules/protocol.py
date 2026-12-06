@@ -8,7 +8,7 @@ from typing import Any
 
 from mcpsheriff import __version__
 from mcpsheriff.models import RULE_BY_NAME, CheckResult, RunContext
-from mcpsheriff.transport.base import ProtocolError, RpcError
+from mcpsheriff.transport.base import HttpAuthRequiredError, ProtocolError, RpcError
 
 # MCP SEP-986 (2025-11-25): 1..128 characters from A-Z, a-z, 0-9, _, ., -, /
 TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_.\-/]{1,128}\Z")
@@ -46,6 +46,20 @@ async def run_handshake(ctx: RunContext) -> CheckResult:
                 "clientInfo": {"name": "mcpsheriff", "version": __version__},
             },
             timeout=ctx.timeout,
+        )
+    except HttpAuthRequiredError as exc:
+        elapsed = (time.perf_counter() - t0) * 1000
+        ctx.auth_required = True
+        ctx.auth_status_code = exc.status_code
+        ctx.auth_headers = dict(exc.headers)
+        return _result(
+            "handshake",
+            "fail",
+            ctx.redactor.safe_terminal_text(
+                f"initialize requires authentication (HTTP {exc.status_code}): {exc.snippet}"
+            ),
+            elapsed,
+            details={"auth_required": True, "status_code": exc.status_code},
         )
     except ProtocolError as exc:
         elapsed = (time.perf_counter() - t0) * 1000
@@ -99,16 +113,19 @@ async def run_handshake(ctx: RunContext) -> CheckResult:
             elapsed,
         )
 
-    if "version" in server_info and (
-        not isinstance(server_info["version"], str) or not server_info["version"].strip()
-    ):
-        elapsed = (time.perf_counter() - t0) * 1000
-        return _result(
-            "handshake",
-            "fail",
-            "initialize result 'serverInfo.version' must be a non-empty string when present.",
-            elapsed,
-        )
+    advisories: list[str] = []
+    if "version" in server_info:
+        raw_ver = server_info["version"]
+        if raw_ver is not None and not isinstance(raw_ver, str):
+            elapsed = (time.perf_counter() - t0) * 1000
+            return _result(
+                "handshake",
+                "fail",
+                "initialize result 'serverInfo.version' must be a string when present.",
+                elapsed,
+            )
+        if raw_ver is None or not raw_ver.strip():
+            advisories.append("empty serverInfo.version")
 
     if (
         "instructions" in resp
@@ -146,14 +163,23 @@ async def run_handshake(ctx: RunContext) -> CheckResult:
 
     elapsed = (time.perf_counter() - t0) * 1000
     server_name = ctx.redactor.safe_terminal_text(str(server_info.get("name", "unknown")))
-    server_ver = ctx.redactor.safe_terminal_text(str(server_info.get("version", "?")))
+    raw_ver_val = server_info.get("version")
+    server_ver = (
+        ctx.redactor.safe_terminal_text(raw_ver_val.strip())
+        if isinstance(raw_ver_val, str) and raw_ver_val.strip()
+        else "unspecified"
+    )
+    adv_note = f" (advisory: {', '.join(advisories)})" if advisories else ""
+    details: dict[str, Any] = {"capabilities": sorted(ctx.capabilities.keys())}
+    if advisories:
+        details["advisories"] = advisories
     return _result(
         "handshake",
         "pass",
         f"Negotiated MCP {ctx.redactor.safe_terminal_text(ctx.protocol_version)} "
-        f"with {server_name} {server_ver}.",
+        f"with {server_name} {server_ver}{adv_note}.",
         elapsed,
-        details={"capabilities": sorted(ctx.capabilities.keys())},
+        details=details,
     )
 
 
@@ -267,6 +293,49 @@ async def check_tools_list(ctx: RunContext) -> CheckResult:
         f"Validated {len(parsed)} tool(s){note}.",
         elapsed,
         details={"count": len(parsed), "missing_description": missing_descriptions},
+    )
+
+
+async def check_tools_determinism(ctx: RunContext) -> CheckResult:
+    if "tools" not in ctx.capabilities or len(ctx.tools) < 2:
+        return _result(
+            "tools.determinism",
+            "skip",
+            "Requires >= 2 registered tools to check deterministic ordering.",
+        )
+
+    first_names = [str(item.get("name", "")) for item in ctx.tools]
+    t0 = time.perf_counter()
+    try:
+        second_raw = await _paginate_list(ctx, "tools/list", "tools")
+    except ProtocolError as exc:
+        elapsed = (time.perf_counter() - t0) * 1000
+        return _result(
+            "tools.determinism",
+            "fail",
+            ctx.redactor.safe_terminal_text(f"tools/list determinism probe failed: {exc}"),
+            elapsed,
+        )
+
+    elapsed = (time.perf_counter() - t0) * 1000
+    second_names = [
+        str(item.get("name", "")) for item in second_raw if isinstance(item, dict)
+    ]
+    if first_names != second_names:
+        return _result(
+            "tools.determinism",
+            "fail",
+            "tools/list returned non-deterministic ordering across consecutive calls "
+            "(2026-07-28 prefix-cache hazard).",
+            elapsed,
+            details={"first": first_names[:10], "second": second_names[:10]},
+        )
+
+    return _result(
+        "tools.determinism",
+        "pass",
+        f"tools/list order is deterministic across repeated calls ({len(first_names)} tools).",
+        elapsed,
     )
 
 

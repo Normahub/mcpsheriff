@@ -75,8 +75,13 @@ jobs:
           profile: strict
           sarif-file: mcpsheriff.sarif
           json-file: mcpsheriff.json
-      - name: Verify action outputs exist
+          badge-svg: mcpsheriff-badge.svg
+          badge-style: score
+      - name: Verify action outputs and scan smoke test
         shell: bash
         run: |
           test -s mcpsheriff.sarif
           test -s mcpsheriff.json
+          test -s mcpsheriff-badge.svg
+          mcpsheriff scan --no-global --json scan.json
+          test -s scan.json

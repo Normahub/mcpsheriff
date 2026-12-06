@@ -17,7 +17,9 @@ from mcpsheriff.models import (
 from mcpsheriff.rules import (
     check_annotations_consistency,
     check_errors_recovery,
+    check_http_host_header,
     check_http_notifications,
+    check_http_oauth_metadata,
     check_http_origin,
     check_http_protocol_version,
     check_http_session,
@@ -31,6 +33,7 @@ from mcpsheriff.rules import (
     check_snapshot,
     check_stdout_hygiene,
     check_tool_poisoning,
+    check_tools_determinism,
     check_tools_list,
     check_tools_schema,
     check_tools_unknown,
@@ -43,6 +46,7 @@ RuleFn = Callable[[RunContext], Awaitable[CheckResult]]
 
 _RULE_HANDLERS: dict[str, RuleFn] = {
     "tools.list": check_tools_list,
+    "tools.determinism": check_tools_determinism,
     "tools.schema": check_tools_schema,
     "tools.provider_compat": check_provider_compat,
     "tools.annotations": check_annotations_consistency,
@@ -53,14 +57,20 @@ _RULE_HANDLERS: dict[str, RuleFn] = {
     "errors.recovery": check_errors_recovery,
     "latency": check_latency,
     "http.origin": check_http_origin,
+    "http.host_header": check_http_host_header,
     "http.protocol_version": check_http_protocol_version,
     "http.notifications": check_http_notifications,
     "http.session": check_http_session,
     "http.tls": check_http_tls,
+    "http.oauth_metadata": check_http_oauth_metadata,
     "tools.poisoning": check_tool_poisoning,
     "tools.leaks": check_secret_and_trace_leaks,
     "resources.traversal": check_resource_traversal,
 }
+
+_AUTH_INDEPENDENT_CHECKS = frozenset(
+    {"http.tls", "http.origin", "http.host_header", "http.oauth_metadata"}
+)
 
 
 async def run_suite(
@@ -128,14 +138,22 @@ async def run_suite(
             for name in selected:
                 if name == "handshake":
                     continue
+                if ctx.auth_required and name in _AUTH_INDEPENDENT_CHECKS:
+                    results.append(await _RULE_HANDLERS[name](ctx))
+                    continue
                 spec = RULE_BY_NAME[name]
+                skip_msg = (
+                    "Skipped because initialize returned HTTP 401 (authentication required)."
+                    if ctx.auth_required
+                    else "Skipped because initialize handshake failed."
+                )
                 results.append(
                     CheckResult(
                         name=spec.name,
                         rule_id=spec.rule_id,
                         status="skip",
                         severity=spec.default_severity,
-                        message="Skipped because initialize handshake failed.",
+                        message=skip_msg,
                     )
                 )
             return RunReport(
@@ -177,4 +195,12 @@ async def run_suite(
         capabilities=ctx.capabilities,
         results=results,
         duration_ms=(time.perf_counter() - t0) * 1000,
+        discovered_tools=[
+            {
+                "name": str(t.get("name", "")),
+                "description": str(t.get("description") or ""),
+            }
+            for t in ctx.tools
+            if isinstance(t, dict) and isinstance(t.get("name"), str)
+        ],
     )

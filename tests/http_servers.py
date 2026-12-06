@@ -88,6 +88,7 @@ async def start_mock_http_server(state: MockHttpState) -> tuple[str, asyncio.Abs
             if len(parts) < 2:
                 return
             method = parts[0]
+            req_path = parts[1]
 
             headers: dict[str, str] = {}
             while True:
@@ -111,8 +112,70 @@ async def start_mock_http_server(state: MockHttpState) -> tuple[str, asyncio.Abs
                 writer.write("".join(raw).encode("latin1") + payload)
                 await writer.drain()
 
+            host_hdr = headers.get("host", "").split(":", 1)[0].strip("[]").lower()
+            if (
+                state.mode != "insecure_host"
+                and host_hdr
+                and host_hdr not in {"127.0.0.1", "localhost", "::1"}
+            ):
+                await write_resp(
+                    "403 Forbidden",
+                    [("Content-Type", "application/json")],
+                    b'{"error":"forbidden host"}',
+                )
+                return
+
             if state.mode == "redirect":
                 await write_resp("302 Found", [("Location", state.redirects_to)], b"redirecting")
+                return
+
+            if state.mode == "auth_401_rfc9728_ok":
+                sock_port = writer.get_extra_info("sockname")[1]
+                base_url = f"http://127.0.0.1:{sock_port}"
+                if method == "GET" and req_path == "/.well-known/oauth-protected-resource":
+                    meta_payload = json.dumps(
+                        {
+                            "resource": f"{base_url}/mcp",
+                            "authorization_servers": ["https://auth.example.com"],
+                        }
+                    ).encode("utf-8")
+                    await write_resp(
+                        "200 OK",
+                        [("Content-Type", "application/json")],
+                        meta_payload,
+                    )
+                    return
+                origin = headers.get("origin")
+                if origin and "evil" in origin:
+                    await write_resp("403 Forbidden", [], b'{"error":"forbidden origin"}')
+                    return
+                await write_resp(
+                    "401 Unauthorized",
+                    [
+                        ("Content-Type", "application/json"),
+                        (
+                            "WWW-Authenticate",
+                            f'Bearer resource_metadata="{base_url}/'
+                            '.well-known/oauth-protected-resource"',
+                        ),
+                    ],
+                    b'{"error":"unauthorized"}',
+                )
+                return
+
+            if state.mode == "auth_401_no_metadata":
+                if method == "GET":
+                    await write_resp("404 Not Found", [], b"{}")
+                    return
+                origin = headers.get("origin")
+                if origin and "evil" in origin:
+                    await write_resp("403 Forbidden", [], b'{"error":"forbidden origin"}')
+                    return
+                await write_resp(
+                    "401 Unauthorized",
+                    [("Content-Type", "application/json")],
+                    b'{"error":"unauthorized"}',
+                )
                 return
 
             if (
@@ -170,6 +233,17 @@ async def start_mock_http_server(state: MockHttpState) -> tuple[str, asyncio.Abs
 
             rpc_req = json.loads(body.decode("utf-8"))
             if "id" not in rpc_req or rpc_req["id"] is None:
+                if state.mode == "notify_202_hanging_chunked":
+                    hdr = (
+                        "HTTP/1.1 202 Accepted\r\n"
+                        "Transfer-Encoding: chunked\r\n\r\n"
+                    ).encode("latin1")
+                    writer.write(hdr)
+                    await writer.drain()
+                    await asyncio.sleep(2.5)
+                    writer.write(b"0\r\n\r\n")
+                    await writer.drain()
+                    return
                 status_line = "200 OK" if state.mode == "notify_200" else "202 Accepted"
                 await write_resp(status_line, [*cors], b"")
                 return

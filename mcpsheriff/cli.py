@@ -23,6 +23,7 @@ from mcpsheriff.reporters import (
 )
 from mcpsheriff.reporters.terminal import supports_unicode_output
 from mcpsheriff.runner import run_suite
+from mcpsheriff.scanner import render_scan_table, run_config_scan, write_scan_reports
 from mcpsheriff.security.sanitize import SecretRedactor
 from mcpsheriff.transport.base import AsyncMcpSession
 from mcpsheriff.transport.http import HttpSession
@@ -62,27 +63,131 @@ def _parse_csv_flags(values: Sequence[str] | None) -> list[str]:
     return out
 
 
+def _add_run_arguments(
+    sub_p: argparse.ArgumentParser,
+    *,
+    include_snapshot_flags: bool = True,
+    lock_mode: Literal["lock", "verify"] | None = None,
+) -> None:
+    sub_p.add_argument("--http", metavar="URL", help="Streamable HTTP endpoint URL (http/https)")
+    sub_p.add_argument("--timeout", type=float, default=None, help="Per-request timeout in seconds")
+    sub_p.add_argument("--latency-budget-ms", type=int, default=None, help="Latency budget in ms")
+    sub_p.add_argument(
+        "--protocol-version",
+        default=None,
+        help=f"Requested MCP protocolVersion (default: {DEFAULT_PROTOCOL_VERSION})",
+    )
+    sub_p.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        help="Comma-separated check names or rule IDs to run (auto-runs prerequisites)",
+    )
+    sub_p.add_argument(
+        "--ignore",
+        action="append",
+        default=None,
+        help="Comma-separated check names or rule IDs to ignore",
+    )
+    sub_p.add_argument(
+        "--fail-on",
+        choices=["critical", "high", "medium", "low"],
+        default=None,
+        help="Lowest severity that causes exit code 1 (default: high)",
+    )
+    sub_p.add_argument(
+        "--profile",
+        choices=["strict", "ci", "security"],
+        default=None,
+        help="Rule preset profile (strict, ci, security)",
+    )
+    sub_p.add_argument("--config", default=None, help="Path to mcpsheriff.toml config file")
+    sub_p.add_argument(
+        "--header",
+        dest="headers",
+        action="append",
+        default=[],
+        metavar="NAME:VALUE",
+        help="Extra HTTP header (redacted from logs/reports)",
+    )
+    sub_p.add_argument(
+        "--pass-env",
+        action="append",
+        default=[],
+        metavar="VAR",
+        help="Allow an extra host environment variable through to stdio child server",
+    )
+    sub_p.add_argument(
+        "--inherit-env",
+        action="store_true",
+        help="Pass full parent process environment to stdio child server (unsafe in CI)",
+    )
+    sub_p.add_argument(
+        "--active-security",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Enable or disable active security probes such as resources/read traversal tests",
+    )
+    if include_snapshot_flags:
+        sub_p.add_argument(
+            "--snapshot", default=None, help="Compare schemas/descriptions against baseline JSON"
+        )
+        sub_p.add_argument(
+            "--update-snapshot", action="store_true", help="Write/refresh baseline snapshot"
+        )
+    elif lock_mode is not None:
+        sub_p.add_argument(
+            "--file",
+            "-f",
+            dest="lock_file",
+            default="mcp.lock.json",
+            help="Lockfile path for schema & rug-pull hashes (default: mcp.lock.json)",
+        )
+    sub_p.add_argument("--json", dest="json_path", default=None, help="Write JSON report")
+    sub_p.add_argument("--sarif", dest="sarif_path", default=None, help="Write SARIF 2.1.0 report")
+    sub_p.add_argument("--junit", dest="junit_path", default=None, help="Write JUnit XML report")
+    sub_p.add_argument(
+        "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
+    )
+    sub_p.add_argument("--quiet", action="store_true", help="Suppress terminal table output")
+    sub_p.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable ANSI color in terminal output (also respects NO_COLOR)",
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     main_epilog = (
         "Examples:\n"
+        "  mcpsheriff scan\n"
+        "  mcpsheriff scan --live .mcp.json\n"
         "  mcpsheriff run -- python server.py\n"
         "  mcpsheriff run --sarif results.sarif --http https://mcp.example.com/mcp\n"
-        "  mcpsheriff run --snapshot mcp.snap.json --update-snapshot -- python server.py\n"
+        "  mcpsheriff lock --file mcp.lock.json -- python server.py\n"
+        "  mcpsheriff verify --file mcp.lock.json -- python server.py\n"
         "  mcpsheriff list-checks"
     )
     run_epilog = (
         "Examples:\n"
-        "  mcpsheriff run -- npx -y @modelcontextprotocol/server-everything\n"
+        "  mcpsheriff run -- npx -y @modelcontextprotocol/server-everything@1.0.0\n"
         '  mcpsheriff run --header "Authorization: Bearer $TOKEN" --http http://127.0.0.1:3001/mcp\n'
         "  mcpsheriff run --profile security --active-security -- python server.py\n"
         "  mcpsheriff run --json report.json --markdown summary.md -- python server.py"
+    )
+    scan_epilog = (
+        "Examples:\n"
+        "  mcpsheriff scan\n"
+        "  mcpsheriff scan --no-global .mcp.json .cursor/mcp.json\n"
+        "  mcpsheriff scan --live --sarif scan.sarif\n"
+        "  mcpsheriff scan --json scan.json --markdown scan.md"
     )
 
     parser = argparse.ArgumentParser(
         prog="mcpsheriff",
         description=(
-            "Protocol conformance, HTTP security, OWASP safety, "
-            "and schema drift scanner for MCP servers."
+            "Offline, Zero-LLM MCP security config auditor, wire-protocol conformance, "
+            "HTTP security & schema drift scanner."
         ),
         epilog=main_epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -100,79 +205,68 @@ def _build_parser() -> argparse.ArgumentParser:
         epilog=run_epilog,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    run_p.add_argument("--http", metavar="URL", help="Streamable HTTP endpoint URL (http/https)")
-    run_p.add_argument("--timeout", type=float, default=None, help="Per-request timeout in seconds")
-    run_p.add_argument("--latency-budget-ms", type=int, default=None, help="Latency budget in ms")
-    run_p.add_argument(
-        "--protocol-version",
-        default=None,
-        help=f"Requested MCP protocolVersion (default: {DEFAULT_PROTOCOL_VERSION})",
+    _add_run_arguments(run_p, include_snapshot_flags=True)
+
+    lock_p = subparsers.add_parser(
+        "lock",
+        help="Create or update a schema/rug-pull lockfile for an MCP server",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    run_p.add_argument(
-        "--only",
-        action="append",
-        default=None,
-        help="Comma-separated check names or rule IDs to run (auto-runs prerequisites)",
+    _add_run_arguments(lock_p, include_snapshot_flags=False, lock_mode="lock")
+
+    verify_p = subparsers.add_parser(
+        "verify",
+        help="Verify a live MCP server matches a saved lockfile without breaking drift/rug-pulls",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    run_p.add_argument(
-        "--ignore",
-        action="append",
-        default=None,
-        help="Comma-separated check names or rule IDs to ignore",
+    _add_run_arguments(verify_p, include_snapshot_flags=False, lock_mode="verify")
+
+    scan_p = subparsers.add_parser(
+        "scan",
+        help=(
+            "Static-first SAFE audit of local IDE/agent MCP configs "
+            "(add --live for server probes)"
+        ),
+        epilog=scan_epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    run_p.add_argument(
+    scan_p.add_argument(
+        "paths",
+        nargs="*",
+        help=(
+            "Optional explicit MCP config paths "
+            "(.mcp.json, claude_desktop_config.json, config.toml)"
+        ),
+    )
+    scan_p.add_argument(
+        "--live",
+        action="store_true",
+        help="Also spawn/probe configured MCP servers and detect cross-server tool shadowing",
+    )
+    scan_p.add_argument(
+        "--no-global",
+        action="store_true",
+        help="Scan only current working directory / explicit config paths",
+    )
+    scan_p.add_argument(
+        "--timeout",
+        type=float,
+        default=15.0,
+        help="Per-request timeout for --live",
+    )
+    scan_p.add_argument(
         "--fail-on",
         choices=["critical", "high", "medium", "low"],
-        default=None,
+        default="high",
         help="Lowest severity that causes exit code 1 (default: high)",
     )
-    run_p.add_argument(
-        "--profile",
-        choices=["strict", "ci", "security"],
-        default=None,
-        help="Rule preset profile (strict, ci, security)",
-    )
-    run_p.add_argument("--config", default=None, help="Path to mcpsheriff.toml config file")
-    run_p.add_argument(
-        "--header",
-        dest="headers",
-        action="append",
-        default=[],
-        metavar="NAME:VALUE",
-        help="Extra HTTP header (redacted from logs/reports)",
-    )
-    run_p.add_argument(
-        "--pass-env",
-        action="append",
-        default=[],
-        metavar="VAR",
-        help="Allow an extra host environment variable through to stdio child server",
-    )
-    run_p.add_argument(
-        "--inherit-env",
-        action="store_true",
-        help="Pass full parent process environment to stdio child server (unsafe in CI)",
-    )
-    run_p.add_argument(
-        "--active-security",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="Enable or disable active security probes such as resources/read traversal tests",
-    )
-    run_p.add_argument(
-        "--snapshot", default=None, help="Compare schemas/descriptions against baseline JSON"
-    )
-    run_p.add_argument(
-        "--update-snapshot", action="store_true", help="Write/refresh baseline snapshot"
-    )
-    run_p.add_argument("--json", dest="json_path", default=None, help="Write JSON report")
-    run_p.add_argument("--sarif", dest="sarif_path", default=None, help="Write SARIF 2.1.0 report")
-    run_p.add_argument("--junit", dest="junit_path", default=None, help="Write JUnit XML report")
-    run_p.add_argument(
+    scan_p.add_argument("--json", dest="json_path", default=None, help="Write JSON scan report")
+    scan_p.add_argument("--sarif", dest="sarif_path", default=None, help="Write SARIF 2.1.0 report")
+    scan_p.add_argument(
         "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
     )
-    run_p.add_argument("--quiet", action="store_true", help="Suppress terminal table output")
-    run_p.add_argument(
+    scan_p.add_argument("--quiet", action="store_true", help="Suppress terminal output")
+    scan_p.add_argument(
         "--no-color",
         action="store_true",
         help="Disable ANSI color in terminal output (also respects NO_COLOR)",
@@ -205,6 +299,7 @@ def _print_checks() -> int:
         "http": "\x1b[36m",
         "security": "\x1b[31m",
         "drift": "\x1b[33m",
+        "auth": "\x1b[32m",
     }
     reset = "\x1b[0m"
     dim = "\x1b[2m"
@@ -230,7 +325,13 @@ def _print_checks() -> int:
     return EXIT_OK
 
 
-async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
+async def _execute_run(
+    ns: argparse.Namespace,
+    child_cmd: list[str],
+    *,
+    snapshot_override: str | None = None,
+    update_override: bool | None = None,
+) -> int:
     try:
         cfg: SheriffConfig = load_config_file(Path(ns.config) if ns.config else None)
         headers = _parse_headers(ns.headers)
@@ -262,7 +363,6 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
     profile_ignores = list(PROFILE_IGNORES[profile])
     combined_ignore = [*profile_ignores, *cfg.ignore, *cli_ignores]
 
-    # Validate rule names upfront so invalid CLI flags exit 2 clearly.
     try:
         for tok in [*only, *combined_ignore]:
             resolve_rule_name(tok)
@@ -294,7 +394,16 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
         print(f"error: {redactor.safe_terminal_text(str(exc))}", file=sys.stderr)
         return EXIT_ERROR
 
-    snapshot_path = Path(ns.snapshot) if ns.snapshot else None
+    raw_snapshot = (
+        snapshot_override if snapshot_override is not None else getattr(ns, "snapshot", None)
+    )
+    update_snap = (
+        update_override
+        if update_override is not None
+        else bool(getattr(ns, "update_snapshot", False))
+    )
+    snapshot_path = Path(raw_snapshot) if raw_snapshot else None
+
     report = await run_suite(
         session,
         timeout=timeout,
@@ -303,7 +412,7 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
         only=only or None,
         ignore=combined_ignore,
         snapshot_path=snapshot_path,
-        update_snapshot=bool(ns.update_snapshot),
+        update_snapshot=update_snap,
         active_security=active_security,
         extra_headers=headers,
         redactor=redactor,
@@ -331,10 +440,42 @@ async def _execute_run(ns: argparse.Namespace, child_cmd: list[str]) -> int:
     return EXIT_FAIL if report.should_fail(fail_on) else EXIT_OK
 
 
+async def _execute_scan(ns: argparse.Namespace) -> int:
+    try:
+        report = await run_config_scan(
+            ns.paths,
+            include_global=not ns.no_global,
+            live=bool(ns.live),
+            timeout=float(ns.timeout),
+        )
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    write_scan_reports(
+        report,
+        json_path=ns.json_path,
+        sarif_path=ns.sarif_path,
+        markdown_path=ns.markdown_path,
+    )
+
+    if not ns.quiet:
+        use_color = (
+            not ns.no_color
+            and sys.stdout.isatty()
+            and "NO_COLOR" not in os.environ
+        )
+        _safe_print(render_scan_table(report, color=use_color))
+
+    if any(r.summary["errors"] > 0 for r in report.live_reports.values()):
+        return EXIT_ERROR
+    fail_on: Literal["critical", "high", "medium", "low"] = ns.fail_on
+    return EXIT_FAIL if report.should_fail(fail_on) else EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
 
-    # Delegate `mcpsheriff badge ...` directly to badge module before `--` splitting.
     if raw_argv and raw_argv[0] == "badge":
         return badge_main(raw_argv[1:])
 
@@ -352,6 +493,29 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if ns.subcommand == "run":
         return asyncio.run(_execute_run(ns, child_cmd))
+
+    if ns.subcommand == "lock":
+        return asyncio.run(
+            _execute_run(
+                ns,
+                child_cmd,
+                snapshot_override=ns.lock_file,
+                update_override=True,
+            )
+        )
+
+    if ns.subcommand == "verify":
+        return asyncio.run(
+            _execute_run(
+                ns,
+                child_cmd,
+                snapshot_override=ns.lock_file,
+                update_override=False,
+            )
+        )
+
+    if ns.subcommand == "scan":
+        return asyncio.run(_execute_scan(ns))
 
     parser.print_help()
     return EXIT_OK if not raw_argv else EXIT_ERROR

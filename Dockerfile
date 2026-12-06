@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 LABEL org.opencontainers.image.title="mcpsheriff" \
       org.opencontainers.image.description="Offline Zero-LLM MCP security config scanner, conformance & drift CLI" \

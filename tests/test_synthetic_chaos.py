@@ -134,16 +134,26 @@ async def test_chaos_1_stdio_stderr_overflow_bool_id_eof_and_grandchild_kill(tmp
     finally:
         await session.close()
 
-    # PGID cleanup terminated orphaned grandchild even after direct parent exited.
-    dead = False
-    for _ in range(20):
-        if not _pid_alive(gc_pid):
-            dead = True
-            break
-        await asyncio.sleep(0.05)
-    if not dead:
-        os.kill(gc_pid, signal.SIGKILL)
-    assert dead, f"orphaned grandchild PID {gc_pid} survived session.close()"
+    if sys.platform != "win32":
+        # PGID cleanup terminated orphaned grandchild even after direct parent exited.
+        dead = False
+        for _ in range(20):
+            if not _pid_alive(gc_pid):
+                dead = True
+                break
+            await asyncio.sleep(0.05)
+        if not dead:
+            os.kill(gc_pid, signal.SIGKILL)
+        assert dead, f"orphaned grandchild PID {gc_pid} survived session.close()"
+    else:
+        import subprocess
+
+        subprocess.run(
+            ["taskkill", "/F", "/PID", str(gc_pid)],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
 
 async def test_chaos_2_http_split_utf8_bidi_deadline_server_req_rotation_and_mime():

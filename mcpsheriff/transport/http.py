@@ -305,7 +305,7 @@ class HttpSession(AsyncMcpSession):
                         f"JSON-RPC response id mismatch on {method} (expected {req_id})"
                     )
                 return result
-        except (TimeoutError, httpx.TimeoutException) as exc:
+        except (TimeoutError, asyncio.TimeoutError, httpx.TimeoutException) as exc:
             raise ProtocolError(
                 f"HTTP request timed out after {effective_timeout:.1f}s on {method}"
             ) from exc

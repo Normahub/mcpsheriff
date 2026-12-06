@@ -284,7 +284,7 @@ class StdioSession(AsyncMcpSession):
             await self._send_raw(payload)
             effective_timeout = timeout if timeout is not None else self._timeout
             return await asyncio.wait_for(fut, timeout=effective_timeout)
-        except TimeoutError as exc:
+        except (TimeoutError, asyncio.TimeoutError) as exc:
             self._pending.pop(req_id, None)
             raise ProtocolError(
                 f"Timed out after {timeout or self._timeout:.1f}s waiting for {method}"
@@ -308,7 +308,7 @@ class StdioSession(AsyncMcpSession):
                 self._send_raw(payload),
                 timeout=timeout if timeout is not None else self._timeout,
             )
-        except (TimeoutError, OSError) as exc:
+        except (TimeoutError, asyncio.TimeoutError, OSError) as exc:
             raise ProtocolError(
                 self._safe_text(f"Stdio notify {method} failed: {exc}")
             ) from exc
@@ -337,9 +337,9 @@ class StdioSession(AsyncMcpSession):
                 self._terminate_process_group()
                 try:
                     await asyncio.wait_for(self._proc.wait(), timeout=0.6)
-                except TimeoutError:
+                except (TimeoutError, asyncio.TimeoutError):
                     self._terminate_process_group(force=True)
-                    with contextlib.suppress(TimeoutError):
+                    with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
                         await asyncio.wait_for(self._proc.wait(), timeout=0.6)
             else:
                 # Direct child already exited, yet grandchildren may still linger in PGID.

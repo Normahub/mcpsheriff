@@ -4,6 +4,26 @@ All notable changes to `mcpsheriff` are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [SemVer](https://semver.org/).
 
+## [2.0.1] — 2026-12-06
+
+### Fixed
+
+- **Positional directory & explicit path isolation in `mcpsheriff scan <path>`:**
+  passing a project directory (e.g. `mcpsheriff scan examples/vulnerable-mcp-demo`)
+  now discovers project MCP configs (`.mcp.json`, `.cursor/mcp.json`, etc.), skills,
+  and IDE hooks inside that directory without leaking unrelated files from the caller's
+  working directory, handles standalone flat skill directories cleanly, and fails fast
+  with exit `2` on non-existent target paths.
+- **Homebrew tap formula:** updated `mcpsheriff.rb` to install SHA-256 verified
+  standalone binaries on macOS ARM64 & Linux x64, with `python@3.12 -m venv` +
+  `buildpath` fallback for Intel macOS and Linux ARM64 (avoiding `virtualenv_create`'s
+  `without_pip: true` failure in Homebrew 4.x).
+- **Release `SHA256SUMS` & workflow least-privilege hardening:** added a `checksums`
+  release job generating a unified 5-asset `SHA256SUMS` (`whl`, `tar.gz`, `linux-x64`,
+  `macos-arm64`, `windows-x64.exe`) with SLSA provenance attestation, and scoped
+  GitHub Actions workflow tokens to least-privilege `contents: read` at top level
+  with per-job write permissions.
+
 ## [2.0.0] — 2026-12-06
 
 ### Added

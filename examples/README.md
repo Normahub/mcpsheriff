@@ -10,4 +10,4 @@ Every example in this directory is validated by CI and ready to copy directly in
 | [custom-rules/](custom-rules/corporate-policy.yaml) | Enterprise YAML policy (`deny_servers`, `deny_tools`, `allow_hosts`, custom regex) | `mcpsheriff scan --rules examples/custom-rules/corporate-policy.yaml` |
 | [baseline/](baseline/.mcpsheriff-baseline.json) | Expiring SHA-256 baseline suppression format (`expires: YYYY-MM-DD`) | `mcpsheriff scan --baseline examples/baseline/.mcpsheriff-baseline.json` |
 | [claude-code-hook/](claude-code-hook/settings.json) | Safe Claude Code `PreToolUse` hook that runs `mcpsheriff` with zero wildcards | Merge into `.claude/settings.json` |
-| [vulnerable-mcp-demo/](vulnerable-mcp-demo/) | Offline safe demo workspace demonstrating `MCP-CFG-*`, `MCP-SKILL-*`, `MCP-HOOK-*` & `--fix` | `cd examples/vulnerable-mcp-demo && mcpsheriff scan --no-global --compliance owasp-mcp` |
+| [vulnerable-mcp-demo/](vulnerable-mcp-demo/) | Offline safe demo workspace demonstrating `MCP-CFG-*`, `MCP-SKILL-*`, `MCP-HOOK-*` & `--fix` | `mcpsheriff scan examples/vulnerable-mcp-demo --no-global --compliance owasp-mcp` |

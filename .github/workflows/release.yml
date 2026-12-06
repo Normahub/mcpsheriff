@@ -6,8 +6,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  attestations: write
 
 jobs:
   build:
@@ -61,7 +59,7 @@ jobs:
     needs: build
     runs-on: ${{ matrix.os }}
     permissions:
-      contents: write
+      contents: read
       id-token: write
       attestations: write
     strategy:
@@ -93,17 +91,6 @@ jobs:
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist/${{ matrix.artifact }}${{ matrix.ext }}'
-      - name: Attach binary to GitHub Release if release exists
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/${{ matrix.artifact }}${{ matrix.ext }}" --clobber
-          else
-            echo "Release $TAG not yet created; artifact kept in workflow run."
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -151,3 +138,62 @@ jobs:
           subject-name: ghcr.io/normahubcc/mcpsheriff
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+  checksums:
+    name: Publish GitHub Release & 5-Asset SHA256SUMS
+    needs: [build, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpsheriff-linux-x64
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpsheriff-macos-arm64
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcpsheriff-windows-x64
+          path: release-assets
+      - name: Generate deterministic SHA256SUMS over all 5 release artifacts
+        shell: bash
+        run: |
+          cd release-assets
+          chmod +x mcpsheriff-linux-x64 mcpsheriff-macos-arm64
+          sha256sum \
+            mcpsheriff-*.whl \
+            mcpsheriff-*.tar.gz \
+            mcpsheriff-linux-x64 \
+            mcpsheriff-macos-arm64 \
+            mcpsheriff-windows-x64.exe > SHA256SUMS
+          cat SHA256SUMS
+      - name: Attest SHA256SUMS provenance (SLSA)
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-assets/SHA256SUMS
+      - name: Create/update GitHub Release and upload all 6 assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "mcpsheriff $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" \
+            release-assets/mcpsheriff-*.whl \
+            release-assets/mcpsheriff-*.tar.gz \
+            release-assets/mcpsheriff-linux-x64 \
+            release-assets/mcpsheriff-macos-arm64 \
+            release-assets/mcpsheriff-windows-x64.exe \
+            release-assets/SHA256SUMS \
+            --clobber

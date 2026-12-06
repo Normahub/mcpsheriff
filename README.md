@@ -19,7 +19,7 @@
   <a href="https://github.com/normahubcc/mcpsheriff/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/normahubcc/mcpsheriff/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
   <a href="https://securityscorecards.dev/viewer/?uri=github.com/normahubcc/mcpsheriff"><img src="https://img.shields.io/ossf-scorecard/github.com/normahubcc/mcpsheriff?style=for-the-badge&label=OpenSSF%20Scorecard" alt="OpenSSF Scorecard"></a>
   <a href="https://normahubcc.github.io/mcpsheriff/"><img src="https://img.shields.io/badge/Live_Audit_Hub-119_Servers-22C55E?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Audit Hub"></a>
-  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.0-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
+  <a href="https://github.com/normahubcc/mcpsheriff/pkgs/container/mcpsheriff"><img src="https://img.shields.io/badge/GHCR-v2.0.1-8B5CF6?style=for-the-badge&logo=docker&logoColor=white" alt="GHCR Container"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=for-the-badge" alt="MIT License"></a>
 </p>
 
@@ -136,7 +136,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 | **Shell installer** | `curl -fsSL https://normahubcc.github.io/mcpsheriff/install.sh \| sh` |
 | **pip / pipx** | `pipx install mcpsheriff` or `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **Docker / GHCR** | `docker run --rm -v "$PWD:/work:ro" ghcr.io/normahubcc/mcpsheriff:2.0.0 scan --no-global /work` |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/work:ro" ghcr.io/normahubcc/mcpsheriff:2.0.1 scan --no-global /work` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (SARIF + sticky PR Comment Bot) |
 | **Claude Code Plugin** | `/plugin marketplace add normahubcc/mcpsheriff` |
 | **MCP Server Mode** | `mcpsheriff mcp-serve` (stdio MCP server, 4 read-only tools) |
@@ -292,7 +292,7 @@ Give your AI coding agent 4 read-only, annotated auditing tools (`scan_workspace
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.0", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.1", "mcp-serve"]
     }
   }
 }
@@ -336,7 +336,7 @@ mcpsheriff scan --rules policy.yaml --baseline .mcpsheriff-baseline.json --fail-
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/normahubcc/mcpsheriff
-    rev: v2.0.0
+    rev: v2.0.1
     hooks:
       - id: mcpsheriff-scan
 ```

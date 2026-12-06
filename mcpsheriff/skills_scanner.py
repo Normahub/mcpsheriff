@@ -279,27 +279,39 @@ def discover_skill_and_hook_files(
     include_global: bool = True,
     home: Path | None = None,
     extra_dirs: Sequence[str] = (),
+    include_cwd: bool = True,
 ) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
     """Discovers agent skill/rule files and IDE hook/settings files without executing code."""
     base = (cwd or Path.cwd()).resolve()
     home_dir = (home or Path.home()).resolve()
 
-    skill_roots: list[tuple[str, Path]] = [
-        ("Claude Code (project skill)", base / ".claude" / "skills"),
-        ("Agent Skills (project)", base / ".agents" / "skills"),
-        ("Cursor Rules (project)", base / ".cursor" / "rules"),
-    ]
-    single_instruction_files: list[tuple[str, Path]] = [
-        ("Cursor Rules", base / ".cursorrules"),
-        ("Claude Instructions", base / "CLAUDE.md"),
-        ("Agent Instructions", base / "AGENTS.md"),
-        ("GitHub Copilot Instructions", base / ".github" / "copilot-instructions.md"),
-    ]
-    hook_candidates: list[tuple[str, Path]] = [
-        ("Claude Code Settings (project)", base / ".claude" / "settings.json"),
-        ("Claude Code Settings (local)", base / ".claude" / "settings.local.json"),
-        ("Cursor Hooks (project)", base / ".cursor" / "hooks.json"),
-    ]
+    skill_roots: list[tuple[str, Path]] = []
+    single_instruction_files: list[tuple[str, Path]] = []
+    hook_candidates: list[tuple[str, Path]] = []
+
+    if include_cwd:
+        skill_roots.extend(
+            [
+                ("Claude Code (project skill)", base / ".claude" / "skills"),
+                ("Agent Skills (project)", base / ".agents" / "skills"),
+                ("Cursor Rules (project)", base / ".cursor" / "rules"),
+            ]
+        )
+        single_instruction_files.extend(
+            [
+                ("Cursor Rules", base / ".cursorrules"),
+                ("Claude Instructions", base / "CLAUDE.md"),
+                ("Agent Instructions", base / "AGENTS.md"),
+                ("GitHub Copilot Instructions", base / ".github" / "copilot-instructions.md"),
+            ]
+        )
+        hook_candidates.extend(
+            [
+                ("Claude Code Settings (project)", base / ".claude" / "settings.json"),
+                ("Claude Code Settings (local)", base / ".claude" / "settings.local.json"),
+                ("Cursor Hooks (project)", base / ".cursor" / "hooks.json"),
+            ]
+        )
 
     if include_global:
         skill_roots.extend(

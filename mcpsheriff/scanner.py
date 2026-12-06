@@ -954,6 +954,26 @@ def detect_cross_server_shadowing(
 _EXPLICIT_SKILL_FILENAMES = frozenset(
     {"settings.json", "settings.local.json", "hooks.json", ".cursorrules", "CLAUDE.md", "AGENTS.md"}
 )
+_WORKSPACE_MARKERS: tuple[tuple[str, ...], ...] = (
+    (".mcp.json",),
+    (".cursor",),
+    (".vscode",),
+    (".claude",),
+    (".agents",),
+    (".codex",),
+    (".opencode",),
+    ("opencode.json",),
+    ("opencode.jsonc",),
+    ("CLAUDE.md",),
+    ("AGENTS.md",),
+    (".cursorrules",),
+    (".github", "copilot-instructions.md"),
+)
+
+
+def _has_workspace_markers(directory: Path) -> bool:
+    """Returns True when directory looks like a project workspace rather than a flat skill dir."""
+    return any((directory.joinpath(*parts)).exists() for parts in _WORKSPACE_MARKERS)
 
 
 def _is_skill_or_hook_explicit(raw_path: str) -> bool:
@@ -983,24 +1003,44 @@ async def run_config_scan(
     """Discovers IDE/agent MCP configs, skills, and hooks and performs static (or --live) audits."""
     t0 = time.perf_counter()
 
+    explicit_dirs: list[Path] = []
     explicit_config_paths: list[str] = []
-    explicit_skill_paths: list[str] = list(skill_paths)
+    explicit_skill_files: list[str] = []
     for raw in explicit_paths:
-        if _is_skill_or_hook_explicit(raw):
-            explicit_skill_paths.append(raw)
+        expanded = Path(raw).expanduser()
+        if not expanded.exists():
+            raise FileNotFoundError(f"Scan path not found: {raw}")
+        if expanded.is_dir():
+            explicit_dirs.append(expanded)
+        elif _is_skill_or_hook_explicit(raw):
+            explicit_skill_files.append(raw)
         else:
             explicit_config_paths.append(raw)
 
-    discovered_files = (
-        discover_config_paths(
-            explicit_config_paths,
-            cwd=cwd,
-            include_global=include_global,
-            home=home,
-        )
-        if (explicit_config_paths or not explicit_paths)
-        else []
-    )
+    discovered_files: list[tuple[str, Path]] = []
+    seen_cfg_resolved: set[Path] = set()
+
+    def _add_cfg(items: Sequence[tuple[str, Path]]) -> None:
+        for label, cfg_path in items:
+            resolved = cfg_path.resolve()
+            if resolved not in seen_cfg_resolved:
+                seen_cfg_resolved.add(resolved)
+                discovered_files.append((label, cfg_path))
+
+    if not explicit_paths:
+        _add_cfg(discover_config_paths((), cwd=cwd, include_global=include_global, home=home))
+    else:
+        if explicit_config_paths:
+            _add_cfg(
+                discover_config_paths(
+                    explicit_config_paths,
+                    cwd=cwd,
+                    include_global=False,
+                    home=home,
+                )
+            )
+        for target_dir in explicit_dirs:
+            _add_cfg(discover_config_paths((), cwd=target_dir, include_global=False, home=home))
 
     configs_scanned = [str(p) for _, p in discovered_files]
     all_servers: list[DiscoveredServer] = []
@@ -1017,13 +1057,71 @@ async def run_config_scan(
     # Skills & IDE Hooks static security audit (v2.0)
     skills_scanned: list[str] = []
     hooks_scanned: list[str] = []
-    if include_skills and (not explicit_paths or explicit_skill_paths):
-        disc_skills, disc_hooks = discover_skill_and_hook_files(
-            cwd=cwd,
-            include_global=include_global if not explicit_skill_paths else False,
-            home=home,
-            extra_dirs=explicit_skill_paths,
-        )
+    if include_skills and (
+        not explicit_paths or explicit_dirs or explicit_skill_files or skill_paths
+    ):
+        disc_skills: list[tuple[str, Path]] = []
+        disc_hooks: list[tuple[str, Path]] = []
+        seen_skill_resolved: set[Path] = set()
+        seen_hook_resolved: set[Path] = set()
+
+        def _merge_skills_hooks(
+            found_skills: Sequence[tuple[str, Path]],
+            found_hooks: Sequence[tuple[str, Path]],
+        ) -> None:
+            for slabel, spath in found_skills:
+                res = spath.resolve()
+                if res not in seen_skill_resolved:
+                    seen_skill_resolved.add(res)
+                    disc_skills.append((slabel, spath))
+            for hlabel, hpath in found_hooks:
+                res = hpath.resolve()
+                if res not in seen_hook_resolved:
+                    seen_hook_resolved.add(res)
+                    disc_hooks.append((hlabel, hpath))
+
+        if not explicit_paths:
+            _merge_skills_hooks(
+                *discover_skill_and_hook_files(
+                    cwd=cwd,
+                    include_global=include_global,
+                    home=home,
+                    extra_dirs=skill_paths,
+                    include_cwd=True,
+                )
+            )
+        else:
+            combined_explicit_skills = [*explicit_skill_files, *skill_paths]
+            if combined_explicit_skills:
+                _merge_skills_hooks(
+                    *discover_skill_and_hook_files(
+                        cwd=cwd,
+                        include_global=False,
+                        home=home,
+                        extra_dirs=combined_explicit_skills,
+                        include_cwd=False,
+                    )
+                )
+            for target_dir in explicit_dirs:
+                if _has_workspace_markers(target_dir):
+                    _merge_skills_hooks(
+                        *discover_skill_and_hook_files(
+                            cwd=target_dir,
+                            include_global=False,
+                            home=home,
+                            include_cwd=True,
+                        )
+                    )
+                else:
+                    _merge_skills_hooks(
+                        *discover_skill_and_hook_files(
+                            cwd=target_dir,
+                            include_global=False,
+                            home=home,
+                            extra_dirs=[str(target_dir)],
+                            include_cwd=False,
+                        )
+                    )
         for slabel, spath in disc_skills:
             skills_scanned.append(str(spath))
             sfindings, content = audit_skill_file(slabel, spath)

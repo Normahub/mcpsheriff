@@ -60,10 +60,11 @@ mcpsheriff = "mcpsheriff.cli:main"
 mcpsheriff-badge = "mcpsheriff.badge:main"
 
 [project.urls]
-Homepage = "https://github.com/normahubcc/mcpsheriff"
+Homepage = "https://normahubcc.github.io/mcpsheriff/"
 Documentation = "https://github.com/normahubcc/mcpsheriff#readme"
 Repository = "https://github.com/normahubcc/mcpsheriff"
 Issues = "https://github.com/normahubcc/mcpsheriff/issues"
+Norma = "https://normahub.cc"
 
 [tool.setuptools.packages.find]
 include = ["mcpsheriff*"]

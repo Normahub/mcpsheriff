@@ -182,7 +182,7 @@
         <div class="brand-icon" aria-hidden="true">M</div>
         <div>
           <h1>mcpsheriff <span class="pill" id="version-pill">v2.0.1</span></h1>
-          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · 119 Live Servers Audited</p>
+          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · 119 Live Servers Audited · by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a></p>
         </div>
       </div>
       <div class="header-actions">
@@ -371,7 +371,7 @@ uvx mcpsheriff scan --baseline .mcpsheriff-baseline.json</pre>
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.0", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.1", "mcp-serve"]
     }
   }
 }</pre>
@@ -392,6 +392,17 @@ uvx mcpsheriff lock --file mcp.lock.json -- python server.py
 
 # Fail CI on any unapproved tool drift
 uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 14px;">
+        <h3 style="margin: 0 0 8px; font-size: 15px;">Norma Open-Source Ecosystem</h3>
+        <p style="margin: 0 0 10px; font-size: 13px; color: var(--muted);"><code>mcpsheriff</code> stays 100% offline with zero LLM dependencies. Built by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a> alongside our unified AI gateway and MCP developer tooling:</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn" href="https://normahub.cc" target="_blank" rel="noopener">Norma Gateway</a>
+          <a class="btn" href="https://normahub.cc/docs" target="_blank" rel="noopener">API Docs</a>
+          <a class="btn" href="https://normahub.cc/models" target="_blank" rel="noopener">Models Catalog</a>
+          <a class="btn" href="https://github.com/normahubcc/mcp-server-normahub" target="_blank" rel="noopener">@normahub/mcp-server (100/100 A+)</a>
+          <a class="btn" href="https://github.com/normahubcc/normahub-vscode-extension" target="_blank" rel="noopener">VS Code Extension</a>
         </div>
       </div>
     </section>
@@ -421,7 +432,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
     </section>
 
     <footer>
-      <span>Maintained by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma Team</a> · MIT License</span>
+      <span>Built by <a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a> (<a href="https://normahub.cc/docs" target="_blank" rel="noopener">Docs</a> · <a href="https://normahub.cc/models" target="_blank" rel="noopener">Models</a>) · MIT License</span>
       <span><a href="reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">2026 PDF Whitepaper</a> · <a href="install.sh" target="_blank" rel="noopener">install.sh</a> · <a href="https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">Raw Benchmark Dataset</a></span>
     </footer>
   </div>

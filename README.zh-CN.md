@@ -12,6 +12,8 @@
 
 <p>
   <strong>面向 Model Context Protocol (MCP) 服务器、IDE 配置、AI Agent Skills 与 Hooks、OAuth 2.1 RFC 9728 端点以及防 Rug-Pull 锁文件的确定性、零 LLM 安全与合规审计工具。</strong>
+  <br>
+  <sub>由 <a href="https://normahub.cc"><strong>Norma</strong></a> 开源维护 — 统一多模型 AI 网关与 MCP 开发者工具链。</sub>
 </p>
 
 <p>
@@ -30,6 +32,7 @@
   <a href="#2026-全生态实测119-台真实-mcp-服务器">119 服务器实测</a> ·
   <a href="#40-条确定性安全与合规规则">40 条规则</a> ·
   <a href="#ci-与-mcp-server-集成">CI 与集成</a> ·
+  <a href="#norma-开源生态">Norma 生态</a> ·
   <a href="https://normahubcc.github.io/mcpsheriff/">在线排行榜</a>
 </p>
 
@@ -235,7 +238,25 @@ RFC 9728 端点）：
 
 ---
 
+## Norma 开源生态
+
+`mcpsheriff` 由 [Norma](https://normahub.cc)（`normahub.cc`）团队开源维护。如果你在离线安全审计之外还需要统一的多模型路由或即装即用的 MCP 工具：
+
+| 项目 | 定位与能力 | 相关链接 |
+| :--- | :--- | :--- |
+| **Norma 网关** | 统一 OpenAI 兼容多模型 API 网关（`https://api.normahub.cc/v1`），一站接入前沿闭源与开源模型 | [normahub.cc](https://normahub.cc) · [文档](https://normahub.cc/docs) · [模型库](https://normahub.cc/models) |
+| **`@normahub/mcp-server`** | 官方多模型推理与成本对比 MCP 服务器 — 已通过 `mcpsheriff` **`100/100 (A+)`** 合规验证 | [GitHub](https://github.com/normahubcc/mcp-server-normahub) · [接入指南](https://normahub.cc/guides) |
+| **`normahub-vscode-extension`** | 面向 VS Code / Cursor 的多模型 AI 编程助手与并排对比扩展 | [GitHub](https://github.com/normahubcc/normahub-vscode-extension) |
+| **`mcpsheriff`** | 零 LLM 调用的 MCP、Skills、Hooks 与 OAuth 2.1 安全审计器（本仓库） | [在线排行榜](https://normahubcc.github.io/mcpsheriff/) · [PyPI](https://pypi.org/project/mcpsheriff/) |
+
+---
+
 ## 参与贡献与开源协议
 
 欢迎提交新规则、误报案例与社区基准测试！详见 [CONTRIBUTING.md](CONTRIBUTING.md)、[ROADMAP.md](ROADMAP.md)、
 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) 与 [SECURITY.md](SECURITY.md)。本项目基于 [MIT](LICENSE) 协议开源。
+
+<div align="center">
+  <br>
+  <sub>由 <a href="https://normahub.cc">Norma</a>（<a href="https://github.com/normahubcc">@normahubcc</a>）精心构建 · 基于 <a href="LICENSE">MIT 协议</a>开源</sub>
+</div>

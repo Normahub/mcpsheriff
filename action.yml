@@ -388,7 +388,7 @@ runs:
             f"### {badge_icon} mcpsheriff Security Audit — `{verdict}` ({score}/100 · {grade})\n\n"
             f"{raw_md}\n"
             f"---\n"
-            f"<sub>Generated offline by [mcpsheriff](https://github.com/normahubcc/mcpsheriff) · Zero LLM calls</sub>\n"
+            f"<sub>Generated offline by [mcpsheriff](https://github.com/normahubcc/mcpsheriff) (by [Norma](https://normahub.cc)) · Zero LLM calls</sub>\n"
         )
 
         api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")

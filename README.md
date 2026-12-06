@@ -12,6 +12,8 @@
 
 <p>
   <strong>The deterministic, zero-LLM security &amp; conformance auditor for Model Context Protocol (MCP) servers, IDE configs, AI agent skills &amp; hooks, OAuth 2.1 RFC 9728 endpoints, and rug-pull lockfiles.</strong>
+  <br>
+  <sub>Open-source by <a href="https://normahub.cc"><strong>Norma</strong></a> — unified multi-model AI gateway &amp; MCP developer tooling.</sub>
 </p>
 
 <p>
@@ -30,6 +32,7 @@
   <a href="#2026-live-ecosystem-audit-119-servers">119-Server Audit</a> ·
   <a href="#complete-40-rule-catalog">40 Rules</a> ·
   <a href="#integrations--ci">CI &amp; MCP Server</a> ·
+  <a href="#norma-open-source-ecosystem">Norma Ecosystem</a> ·
   <a href="https://normahubcc.github.io/mcpsheriff/">Live Hub</a>
 </p>
 
@@ -361,6 +364,19 @@ Hook, and Vulnerable Demo Workspace) in [examples/](examples/).
 
 ---
 
+## Norma Open-Source Ecosystem
+
+`mcpsheriff` is maintained as open-source software by [Norma](https://normahub.cc) (`normahub.cc`). Looking for unified multi-model routing or ready-to-use MCP tooling alongside offline security auditing?
+
+| Project | Purpose | Links |
+| :--- | :--- | :--- |
+| **Norma Gateway** | Unified OpenAI-compatible multi-model API (`https://api.normahub.cc/v1`) across Frontier &amp; open-weights models | [normahub.cc](https://normahub.cc) · [Docs](https://normahub.cc/docs) · [Models](https://normahub.cc/models) |
+| **`@normahub/mcp-server`** | Official MCP server for multi-model inference &amp; cost comparison — verified **`100/100 (A+)`** by `mcpsheriff` | [GitHub](https://github.com/normahubcc/mcp-server-normahub) · [Guides](https://normahub.cc/guides) |
+| **`normahub-vscode-extension`** | Multi-model AI coding assistant &amp; side-by-side comparison inside VS Code / Cursor | [GitHub](https://github.com/normahubcc/normahub-vscode-extension) |
+| **`mcpsheriff`** | Zero-LLM MCP, AI skills, IDE hooks &amp; OAuth 2.1 security auditor (this repository) | [Live Hub](https://normahubcc.github.io/mcpsheriff/) · [PyPI](https://pypi.org/project/mcpsheriff/) |
+
+---
+
 ## Contributing & Community
 
 Contributions, new deterministic rules, false-positive reports, and ecosystem benchmarks are warmly welcome!
@@ -371,5 +387,5 @@ Contributions, new deterministic rules, false-positive reports, and ecosystem be
 
 <div align="center">
   <br>
-  <sub>Built with care by <a href="https://github.com/normahubcc">Norma Team</a> · Released under the <a href="LICENSE">MIT License</a></sub>
+  <sub>Built with care by <a href="https://normahub.cc">Norma</a> (<a href="https://github.com/normahubcc">@normahubcc</a>) · Released under the <a href="LICENSE">MIT License</a></sub>
 </div>

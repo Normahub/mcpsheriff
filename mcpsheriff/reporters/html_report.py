@@ -162,6 +162,7 @@ def _build_html_document(
       background:var(--surface2); color:var(--muted); border:1px solid var(--border);
     }}
     footer {{ margin-top:26px; text-align:center; font-size:12px; color:var(--muted); }}
+    footer a {{ color:var(--muted); text-decoration:underline; }}
   </style>
 </head>
 <body>
@@ -230,7 +231,12 @@ def _build_html_document(
     </section>
 
     <footer>
-      Generated offline by mcpsheriff v{_esc(__version__)} · Zero LLM calls · Zero external assets
+      Generated offline by
+      <a href="https://github.com/normahubcc/mcpsheriff"
+         target="_blank" rel="noopener">mcpsheriff</a>
+      v{_esc(__version__)}
+      (<a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a>)
+      · Zero LLM calls · Zero external assets
     </footer>
   </div>
   <script>

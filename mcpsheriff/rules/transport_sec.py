@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import socket
 import string
 from collections.abc import Mapping
 from urllib.parse import urlsplit
@@ -83,8 +84,52 @@ def is_local_or_private_host(host: str) -> bool:
         return False
 
 
+def _is_cloud_metadata_host(host: str) -> bool:
+    clean = host.strip("[]").rstrip(".").lower()
+    if clean in {"metadata", "metadata.google.internal", "metadata.azure.internal"}:
+        return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        return ip.is_link_local or str(ip) == "fd00:ec2::254"
+    except ValueError:
+        return False
+
+
+def _resolves_to_non_public_ip(host: str, *, link_local_only: bool = False) -> bool:
+    clean = host.strip("[]").rstrip(".").lower()
+    if not clean:
+        return True
+    try:
+        infos = socket.getaddrinfo(clean, None)
+    except socket.gaierror:
+        return False
+    for info in infos:
+        addr = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if link_local_only:
+            if ip.is_link_local or str(ip) == "fd00:ec2::254":
+                return True
+        elif (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            return True
+    return False
+
+
 def _has_auth_context(ctx: RunContext) -> bool:
-    if ctx.session.session_id:
+    if ctx.auth_required:
         return True
     return any(k.lower() in _AUTH_HEADER_KEYS for k in ctx.extra_headers)
 
@@ -124,23 +169,24 @@ async def check_http_origin(ctx: RunContext) -> CheckResult:
     except ProtocolError as exc:
         return _res(
             "http.origin",
-            "fail",
+            "error",
             ctx.redactor.safe_terminal_text(f"Untrusted Origin probe failed: {exc}"),
         )
 
     acao = resp.headers.get("access-control-allow-origin", "").strip()
     acac = resp.headers.get("access-control-allow-credentials", "").strip().lower() == "true"
     reflected_evil = "evil.mcpsheriff.invalid" in acao
-    wildcard_or_reflected = acao == "*" or reflected_evil
+    wildcard_acao = acao == "*"
+    wildcard_or_reflected = wildcard_acao or reflected_evil
     accepted_status = resp.status_code in (200, 202, 204)
 
-    if (acac and wildcard_or_reflected) or (
+    if (acac and reflected_evil) or (
         is_local and (wildcard_or_reflected or accepted_status)
     ):
         context_note = (
             "local/private server (DNS-rebinding exposure)"
             if is_local
-            else "Access-Control-Allow-Credentials: true"
+            else "Access-Control-Allow-Credentials: true with reflected Origin"
         )
         return _res(
             "http.origin",
@@ -148,6 +194,16 @@ async def check_http_origin(ctx: RunContext) -> CheckResult:
             f"CORS/Origin vulnerability on {context_note}: status={resp.status_code}, "
             f"Access-Control-Allow-Origin={acao or 'none'!r}.",
             severity="critical",
+        )
+
+    if acac and wildcard_acao:
+        return _res(
+            "http.origin",
+            "fail",
+            f"Broken CORS misconfiguration (Access-Control-Allow-Origin: '*' with "
+            f"Access-Control-Allow-Credentials: true; browsers block credentialed "
+            f"wildcards per the Fetch spec, HTTP {resp.status_code}).",
+            severity="medium",
         )
 
     if has_auth and accepted_status and wildcard_or_reflected:
@@ -421,12 +477,35 @@ async def check_http_oauth_metadata(ctx: RunContext) -> CheckResult:
     meta_error = ""
     auth_servers: list[str] = []
 
+    target_host = (parsed_target.hostname or "").strip("[]").lower()
+    target_is_local = is_local_or_private_host(target_host)
+
     for cand_url in candidate_urls:
         try:
             clean_meta_url = validate_http_url(cand_url)
             meta_parts = urlsplit(clean_meta_url)
             meta_host = (meta_parts.hostname or "").strip("[]").lower()
-            if meta_parts.scheme != "https" and not is_loopback_host(meta_host):
+            if _is_cloud_metadata_host(meta_host) or _resolves_to_non_public_ip(
+                meta_host, link_local_only=True
+            ):
+                meta_error = (
+                    "Refusing link-local/cloud metadata RFC 9728 URL (SSRF guard): "
+                    f"{clean_meta_url!r}"
+                )
+                continue
+            if not target_is_local:
+                if meta_parts.scheme != "https":
+                    meta_error = (
+                        f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
+                    )
+                    continue
+                if is_local_or_private_host(meta_host) or _resolves_to_non_public_ip(meta_host):
+                    meta_error = (
+                        f"Refusing non-public/private RFC 9728 metadata host (SSRF guard): "
+                        f"{meta_host!r}"
+                    )
+                    continue
+            elif meta_parts.scheme != "https" and not is_loopback_host(meta_host):
                 meta_error = f"RFC 9728 metadata URL must use https:// (got {clean_meta_url!r})"
                 continue
             resp = await ctx.session.raw_probe_url(

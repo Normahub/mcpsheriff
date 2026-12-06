@@ -140,13 +140,24 @@ runs:
         python-version: '3.12'
 
     - name: Install mcpsheriff
+      id: install
       shell: bash
-      run: python -m pip install --upgrade "$GITHUB_ACTION_PATH"
+      run: |
+        VENV_DIR="${RUNNER_TEMP:-/tmp}/mcpsheriff-venv"
+        python -m venv "$VENV_DIR"
+        if [ -x "$VENV_DIR/bin/python" ]; then
+          VENV_PY="$VENV_DIR/bin/python"
+        else
+          VENV_PY="$VENV_DIR/Scripts/python.exe"
+        fi
+        "$VENV_PY" -m pip install --upgrade "$GITHUB_ACTION_PATH"
+        echo "venv_py=$VENV_PY" >> "$GITHUB_OUTPUT"
 
     - name: Execute mcpsheriff
       id: run
       shell: bash
       env:
+        MCPSHERIFF_VENV_PY: ${{ steps.install.outputs.venv_py }}
         PYTHONUTF8: '1'
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_COMMAND: ${{ inputs.command }}
@@ -209,8 +220,9 @@ runs:
         summary_path = tmp_root / "mcpsheriff-pr-summary.md"
 
         if mode == "scan":
+            venv_py = os.environ.get("MCPSHERIFF_VENV_PY") or sys.executable
             args = [
-                sys.executable,
+                venv_py,
                 "-m",
                 "mcpsheriff",
                 "scan",
@@ -236,8 +248,9 @@ runs:
             if extra_args:
                 args.extend(shlex.split(extra_args))
         elif mode == "run":
+            venv_py = os.environ.get("MCPSHERIFF_VENV_PY") or sys.executable
             args = [
-                sys.executable,
+                venv_py,
                 "-m",
                 "mcpsheriff",
                 "run",
@@ -312,7 +325,7 @@ runs:
 
                 if badge_svg or badge_shields:
                     badge_args = [
-                        sys.executable,
+                        venv_py,
                         "-m",
                         "mcpsheriff",
                         "badge",
@@ -388,7 +401,7 @@ runs:
             f"### {badge_icon} mcpsheriff Security Audit — `{verdict}` ({score}/100 · {grade})\n\n"
             f"{raw_md}\n"
             f"---\n"
-            f"<sub>Generated offline by [mcpsheriff](https://github.com/normahubcc/mcpsheriff) (by [Norma](https://normahub.cc)) · Zero LLM calls</sub>\n"
+            f"<sub>Generated offline by [mcpsheriff](https://github.com/normahubcc/mcpsheriff) · Zero LLM calls</sub>\n"
         )
 
         api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
@@ -422,7 +435,7 @@ runs:
         PY
 
     - name: Upload SARIF to GitHub Code Scanning
-      if: always() && inputs.upload-sarif == 'true'
+      if: always() && inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != ''
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ inputs.sarif-file }}

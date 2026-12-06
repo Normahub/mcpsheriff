@@ -13,7 +13,7 @@
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff==2.0.1", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.1", "mcp-serve"]
     }
   }
 }

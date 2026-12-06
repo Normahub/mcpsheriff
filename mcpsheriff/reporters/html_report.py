@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from mcpsheriff import __version__
 from mcpsheriff.compliance import build_owasp_matrix, compliance_dict
@@ -352,17 +352,21 @@ def render_run_html(report: RunReport, redactor: SecretRedactor) -> str:
     )
 
 
-def render_scan_html(report: ScanReport) -> str:
+def render_scan_html(
+    report: ScanReport,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] = "high",
+) -> str:
     """Renders a self-contained interactive HTML report for a local workspace/IDE scan."""
-    verdict = (
-        "PASS"
-        if not report.all_findings
-        and all(
-            r.summary["failed"] == 0 and r.summary["errors"] == 0
-            for r in report.live_reports.values()
-        )
-        else "FAIL"
-    )
+    if not report.has_scanned_targets:
+        verdict = "NO TARGETS"
+    elif report.should_fail(fail_on) or any(
+        r.summary["errors"] > 0 for r in report.live_reports.values()
+    ):
+        verdict = "FAIL"
+    else:
+        verdict = "PASS"
+
     rows: list[dict[str, Any]] = []
     failed_ids: list[str] = []
 
@@ -381,10 +385,32 @@ def render_scan_html(report: ScanReport) -> str:
             }
         )
 
+    for srv_label, live_rep in sorted(report.live_reports.items()):
+        for res in live_rep.results:
+            if res.status not in ("fail", "error"):
+                continue
+            comp = compliance_dict(res.rule_id)
+            tags = [*comp["owasp_mcp"], *comp["mitre_atlas"], *comp["cwe"]]
+            failed_ids.append(res.rule_id)
+            rows.append(
+                {
+                    "status": res.status,
+                    "rule_id": res.rule_id,
+                    "severity": res.severity,
+                    "target": f"{srv_label}/{res.name}",
+                    "message": strip_terminal_escapes(report.redactor.redact(res.message)),
+                    "tags": tags,
+                }
+            )
+
     sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
     for f in report.all_findings:
         if f.severity in sev_counts:
             sev_counts[f.severity] += 1
+    for live_rep in report.live_reports.values():
+        for res in live_rep.results:
+            if res.status in ("fail", "error") and res.severity in sev_counts:
+                sev_counts[res.severity] += 1
 
     total_targets = (
         len(report.configs_scanned) + len(report.skills_scanned) + len(report.hooks_scanned)
@@ -416,7 +442,7 @@ def render_scan_html(report: ScanReport) -> str:
         verdict=verdict,
         kpis=kpis,
         rows=rows,
-        owasp_rows=build_owasp_matrix(failed_ids, None),
+        owasp_rows=build_owasp_matrix(failed_ids, report.evaluated_rule_ids),
     )
 
 
@@ -425,6 +451,11 @@ def write_run_html(path: Path, report: RunReport, redactor: SecretRedactor) -> N
     path.write_text(render_run_html(report, redactor), encoding="utf-8")
 
 
-def write_scan_html(path: Path, report: ScanReport) -> None:
+def write_scan_html(
+    path: Path,
+    report: ScanReport,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] = "high",
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_scan_html(report), encoding="utf-8")
+    path.write_text(render_scan_html(report, fail_on=fail_on), encoding="utf-8")

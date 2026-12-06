@@ -158,7 +158,12 @@ def _add_run_arguments(
             default="mcp.lock.json",
             help="Lockfile path for schema & rug-pull hashes (default: mcp.lock.json)",
         )
-    sub_p.add_argument("--json", dest="json_path", default=None, help="Write JSON report")
+    sub_p.add_argument(
+        "--json",
+        dest="json_path",
+        default=None,
+        help="Write JSON report to file path (or '-' for stdout)",
+    )
     sub_p.add_argument("--sarif", dest="sarif_path", default=None, help="Write SARIF 2.1.0 report")
     sub_p.add_argument("--junit", dest="junit_path", default=None, help="Write JUnit XML report")
     sub_p.add_argument(
@@ -331,7 +336,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default="high",
         help="Lowest severity that causes exit code 1 (default: high)",
     )
-    scan_p.add_argument("--json", dest="json_path", default=None, help="Write JSON scan report")
+    scan_p.add_argument(
+        "--json",
+        dest="json_path",
+        default=None,
+        help="Write JSON scan report to file path (or '-' for stdout)",
+    )
     scan_p.add_argument("--sarif", dest="sarif_path", default=None, help="Write SARIF 2.1.0 report")
     scan_p.add_argument(
         "--markdown", dest="markdown_path", default=None, help="Write Markdown PR summary"
@@ -356,8 +366,32 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     subparsers.add_parser(
+        "badge",
+        help="Generate an SVG or Shields.io JSON badge from a mcpsheriff JSON report",
+    )
+    mcp_p = subparsers.add_parser(
         "mcp-serve",
         help="Run mcpsheriff as a stdio MCP server for Claude Code, Cursor, and OpenCode",
+    )
+    mcp_p.add_argument(
+        "--workspace",
+        default=None,
+        help="Allowed workspace root directory for file/config audits (default: current directory)",
+    )
+    mcp_p.add_argument(
+        "--allow-exec",
+        action="store_true",
+        help="Allow audit_mcp_server to execute stdio child commands (unsafe if prompt-injected)",
+    )
+    mcp_p.add_argument(
+        "--allow-private-http",
+        action="store_true",
+        help="Allow audit_mcp_server to probe loopback/private http:// targets",
+    )
+    mcp_p.add_argument(
+        "--allow-global",
+        action="store_true",
+        help="Allow audit_local_configs to read global user IDE configs outside workspace",
     )
 
     return parser
@@ -569,7 +603,7 @@ async def _execute_run(
     if getattr(ns, "html_path", None):
         write_run_html(Path(ns.html_path), report, redactor)
 
-    if not ns.quiet:
+    if not ns.quiet and ns.json_path != "-":
         use_color = (
             not ns.no_color
             and sys.stdout.isatty()
@@ -610,6 +644,10 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
+    if ns.dry_run and not ns.fix:
+        print("warning: --dry-run has no effect without --fix.", file=sys.stderr)
+
+    baseline_written_msg = ""
     if ns.write_baseline_path:
         entries = [
             BaselineEntry(
@@ -620,6 +658,9 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
             for f in report.all_findings
         ]
         write_baseline(Path(ns.write_baseline_path), entries)
+        baseline_written_msg = (
+            f"Wrote {len(entries)} baseline fingerprint(s) to {ns.write_baseline_path}."
+        )
 
     fix_report = None
     if ns.fix:
@@ -636,15 +677,24 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
                 check_cve=bool(ns.check_cve),
             )
 
+    fail_on: Literal["critical", "high", "medium", "low"] = ns.fail_on
     write_scan_reports(
         report,
         json_path=ns.json_path,
         sarif_path=ns.sarif_path,
         markdown_path=ns.markdown_path,
         html_path=ns.html_path,
+        fail_on=fail_on,
     )
 
-    if not ns.quiet:
+    suppress_stdout = bool(ns.quiet or ns.json_path == "-")
+    if baseline_written_msg and not ns.quiet:
+        if ns.json_path == "-":
+            print(baseline_written_msg, file=sys.stderr)
+        else:
+            _safe_print(baseline_written_msg)
+
+    if not suppress_stdout:
         use_color = (
             not ns.no_color
             and sys.stdout.isatty()
@@ -653,15 +703,18 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
         if fix_report is not None:
             _safe_print(fix_report.render_summary())
             _safe_print("")
-        _safe_print(render_scan_table(report, color=use_color))
+        _safe_print(render_scan_table(report, color=use_color, fail_on=fail_on))
         if ns.compliance == "owasp-mcp":
             failed_ids = [f.rule_id for f in report.all_findings]
+            for live_rep in report.live_reports.values():
+                failed_ids.extend(
+                    r.rule_id for r in live_rep.results if r.status in ("fail", "error")
+                )
             _safe_print("")
-            _safe_print(render_owasp_table(failed_ids, None))
+            _safe_print(render_owasp_table(failed_ids, report.evaluated_rule_ids))
 
     if any(r.summary["errors"] > 0 for r in report.live_reports.values()):
         return EXIT_ERROR
-    fail_on: Literal["critical", "high", "medium", "low"] = ns.fail_on
     return EXIT_FAIL if report.should_fail(fail_on) else EXIT_OK
 
 
@@ -710,7 +763,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(_execute_scan(ns))
 
     if ns.subcommand == "mcp-serve":
-        return serve_stdio()
+        ws = Path(ns.workspace).expanduser().resolve() if ns.workspace else None
+        return serve_stdio(
+            allow_exec=bool(ns.allow_exec),
+            allow_private_http=bool(ns.allow_private_http),
+            allow_global=bool(ns.allow_global),
+            workspace_root=ws,
+        )
 
     parser.print_help()
     return EXIT_OK if not raw_argv else EXIT_ERROR

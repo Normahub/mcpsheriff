@@ -413,7 +413,8 @@ class HttpSession(AsyncMcpSession):
         safe_url = validate_http_url(url)
         client = await self._require_client()
 
-        req_timeout = httpx.Timeout(timeout if timeout is not None else self._timeout)
+        effective_timeout = timeout if timeout is not None else self._timeout
+        req_timeout = httpx.Timeout(effective_timeout)
         hdrs = {str(k): str(v) for k, v in (headers or {}).items()}
         try:
             async with client.stream(
@@ -423,8 +424,29 @@ class HttpSession(AsyncMcpSession):
                 content=body,
                 timeout=req_timeout,
             ) as response:
-                raw_body = await self._read_bounded_body(response)
                 lowered_headers = {k.lower(): v for k, v in response.headers.items()}
+                content_type = lowered_headers.get("content-type", "").lower()
+                if "text/event-stream" in content_type:
+                    # Persistent SSE streams stay open without sending EOF.
+                    chunks: list[bytes] = []
+                    total = 0
+                    sse_budget = min(1.5, max(0.2, effective_timeout))
+
+                    async def _read_initial_sse() -> None:
+                        nonlocal total
+                        async for chunk in response.aiter_bytes():
+                            total += len(chunk)
+                            if total > MAX_RESPONSE_BYTES:
+                                break
+                            chunks.append(chunk)
+                            if total >= 4096 or b"\n\n" in chunk or b"\r\n\r\n" in chunk:
+                                break
+
+                    with contextlib.suppress(TimeoutError, asyncio.TimeoutError):
+                        await asyncio.wait_for(_read_initial_sse(), timeout=sse_budget)
+                    raw_body = b"".join(chunks)
+                else:
+                    raw_body = await self._read_bounded_body(response)
                 return RawHttpResponse(
                     status_code=response.status_code,
                     headers=lowered_headers,

@@ -13,12 +13,11 @@ from mcpsheriff.runner import run_suite
 from mcpsheriff.transport.http import HttpSession
 from mcpsheriff.transport.stdio import StdioSession
 
-NORMAHUB_MCP_ROOT = Path(
-    "/home/user/Documents/ConcurentsNormahub/release-work/video-cleanup/mcp-server-normahub"
-)
+_SDK_ROOT_RAW = os.environ.get("MCPSHERIFF_SDK_SERVER_ROOT", "").strip()
+NORMAHUB_MCP_ROOT = Path(_SDK_ROOT_RAW) if _SDK_ROOT_RAW else Path("__unset_sdk_root__")
 STDIO_ENTRY = NORMAHUB_MCP_ROOT / "dist" / "index.js"
 HTTP_ENTRY = NORMAHUB_MCP_ROOT / "dist" / "sse.js"
-NODE_BIN = shutil.which("node", path=f"/home/user/node22/bin:{os.environ.get('PATH', '')}")
+NODE_BIN = shutil.which("node")
 
 
 def _free_port() -> int:
@@ -28,8 +27,8 @@ def _free_port() -> int:
 
 
 @pytest.mark.skipif(
-    not (STDIO_ENTRY.exists() and NODE_BIN),
-    reason="Sibling @normahub/mcp-server dist/index.js not built",
+    not (_SDK_ROOT_RAW and STDIO_ENTRY.exists() and NODE_BIN),
+    reason="Set MCPSHERIFF_SDK_SERVER_ROOT to run live SDK stdio integration test",
 )
 async def test_mcpsheriff_against_real_normahub_mcp_server_stdio(monkeypatch):
     monkeypatch.setenv("NORMAHUB_OFFLINE", "1")
@@ -49,8 +48,8 @@ async def test_mcpsheriff_against_real_normahub_mcp_server_stdio(monkeypatch):
 
 
 @pytest.mark.skipif(
-    not (HTTP_ENTRY.exists() and NODE_BIN),
-    reason="Sibling @normahub/mcp-server dist/sse.js not built",
+    not (_SDK_ROOT_RAW and HTTP_ENTRY.exists() and NODE_BIN),
+    reason="Set MCPSHERIFF_SDK_SERVER_ROOT to run live SDK HTTP integration test",
 )
 async def test_mcpsheriff_against_real_normahub_mcp_server_http():
     port = _free_port()

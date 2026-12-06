@@ -18,15 +18,15 @@ lockfiles.
 ## Key Architecture Map
 
 - `mcpsheriff/cli.py` — CLI entry point (`run`, `scan`, `lock`, `verify`, `badge`, `list-checks`, `mcp-serve`)
-- `mcpsheriff/rules/` — Live wire-protocol, schema, HTTP, OAuth 2.1, and tool security rules (`22` rules)
+- `mcpsheriff/rules/` — Live wire-protocol, schema, HTTP, OAuth 2.1, and tool security rules (`23` rules)
 - `mcpsheriff/scanner.py` — Static IDE config discovery (`MCP-CFG-001..005`, `MCP-SEC-004`)
 - `mcpsheriff/skills_scanner.py` — AI skills, rules, and hooks static auditor (`MCP-SKILL-001..006`, `MCP-HOOK-001..003`)
-- `mcpsheriff/compliance.py` — Authoritative OWASP MCP Top 10, MITRE ATLAS, and CWE mapping for all `40` rules
+- `mcpsheriff/compliance.py` — OWASP MCP Top 10, MITRE ATLAS, and CWE mapping for all `40` rules
 - `mcpsheriff/policy.py` — Custom YAML/JSON/TOML policy loader (`MCP-POLICY-001`) and expiring SHA-256 baseline engine
-- `mcpsheriff/fixer.py` — Safe config auto-remediation (`--fix`, `--dry-run`) with `0600` `.mcpsheriff.bak` backups
+- `mcpsheriff/fixer.py` — Safe config auto-remediation (`--fix`, `--dry-run`) with atomic `0600` `.mcpsheriff.bak` backups
 - `mcpsheriff/supply_chain.py` — Opt-in OSV.dev batch CVE lookup (`MCP-SUPPLY-001`, `--check-cve`)
-- `mcpsheriff/mcp_server.py` — Built-in stdio MCP server (`mcpsheriff mcp-serve`) with 4 read-only annotated tools
-- `mcpsheriff/reporters/` — Terminal, JSON, SARIF 2.1.0, Markdown, Badge SVG, and offline Interactive HTML reporters
+- `mcpsheriff/mcp_server.py` — Built-in stdio MCP server (`mcpsheriff mcp-serve`), workspace-jailed & read-only by default (`--allow-exec` / `--allow-private-http` / `--allow-global` opt-in)
+- `mcpsheriff/reporters/` — Terminal, JSON, SARIF 2.1.0, JUnit XML, Markdown, Badge SVG, and offline Interactive HTML reporters
 - `evals/` — Empirical false-positive / true-positive evaluation corpus (`python evals/run_evals.py`)
 
 ## Standard Verification Commands

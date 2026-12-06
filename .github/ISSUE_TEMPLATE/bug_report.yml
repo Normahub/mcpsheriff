@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: mcpsheriff version & OS
-      placeholder: mcpsheriff 1.2.0 / Python 3.12 / macOS 15
+      placeholder: mcpsheriff 2.0.1 / Python 3.12 / macOS 15
     validations:
       required: true
   - type: textarea

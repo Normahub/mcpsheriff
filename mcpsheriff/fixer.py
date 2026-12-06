@@ -13,16 +13,12 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from mcpsheriff.rules.transport_sec import is_loopback_host
-from mcpsheriff.security.sanitize import SecretRedactor
-
-_SENSITIVE_KEY_RE = re.compile(
-    r"(?:^|_|-)(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|AUTH|CREDENTIAL|PAT)$",
-    re.IGNORECASE,
+from mcpsheriff.security.sanitize import (
+    _SENSITIVE_KEY_RE,
+    SecretRedactor,
+    is_placeholder_secret,
+    strip_jsonc,
 )
-_PLACEHOLDER_RE = re.compile(
-    r"^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|\*{3,})$"
-)
-_DUMMY_WORDS = frozenset({"example", "changeme", "placeholder", "dummy", "test_token"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,60 +47,31 @@ class FixReport:
             ),
             *(f"  backup: {bkp}" for bkp in self.backups),
         ]
+        if self.backups:
+            lines.append(
+                "  note: .mcpsheriff.bak backups keep original secrets (mode 0600) — "
+                "do not commit them to git."
+            )
+            if any("claude_desktop" in b.lower() for b in self.backups):
+                lines.append(
+                    "  note: Claude Desktop does not expand ${VAR} placeholders natively; "
+                    "inject secrets via wrapper/keychain before launch."
+                )
         for path, diff in self.diffs.items():
             if diff.strip():
                 lines.extend(["", f"--- diff: {path} ---", diff.rstrip()])
         return "\n".join(lines)
 
 
-def _strip_jsonc_simple(raw: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(raw)
-    in_str = False
-    esc = False
-    while i < n:
-        ch = raw[i]
-        if in_str:
-            out.append(ch)
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                in_str = False
-            i += 1
-            continue
-        if ch == '"':
-            in_str = True
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "/" and i + 1 < n and raw[i + 1] == "/":
-            i += 2
-            while i < n and raw[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and raw[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (raw[i] == "*" and raw[i + 1] == "/"):
-                i += 1
-            i += 2
-            continue
-        out.append(ch)
-        i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
-
-
 def _is_plaintext_secret(key: str, value: str) -> bool:
     v = value.strip()
-    if not v or len(v) < 8:
+    if not v or len(v) < 8 or is_placeholder_secret(v):
         return False
-    if _PLACEHOLDER_RE.match(v) or v.lower() in _DUMMY_WORDS:
-        return False
-    if _SENSITIVE_KEY_RE.search(key):
+    if SecretRedactor().detect_secret_leaks(v, include_bearer=False):
         return True
-    return v.startswith(("ghp_", "gho_", "github_pat_", "sk-", "xoxb-", "xoxp_", "AKIA"))
+    if _SENSITIVE_KEY_RE.search(key):
+        return not v.startswith(("http://", "https://", "/", "./"))
+    return False
 
 
 def _env_var_name(server: str, key: str) -> str:
@@ -149,23 +116,26 @@ def _fix_server_dict(
             if not isinstance(raw_val, str):
                 continue
             hval = raw_val.strip()
-            if hkey.lower() == "authorization" and hval.lower().startswith("bearer "):
-                tok = hval[7:].strip()
-                if tok and not _PLACEHOLDER_RE.match(tok):
-                    var = _env_var_name(server_name, f"{server_name}_AUTH_TOKEN")
-                    headers[hkey] = f"Bearer ${{{var}}}"
-                    changed = True
-                    actions.append(
-                        FixAction(
-                            rule_id="MCP-CFG-001",
-                            config_path=config_path,
-                            server=server_name,
-                            description=(
-                                f"Replaced plaintext Bearer token in header '{hkey}' "
-                                f"with 'Bearer ${{{var}}}'."
-                            ),
+            if hkey.lower() in {"authorization", "proxy-authorization"}:
+                scheme_m = re.match(r"^(Bearer|Basic|Token)\s+(.+)$", hval, re.IGNORECASE)
+                if scheme_m:
+                    scheme_word, tok = scheme_m.group(1), scheme_m.group(2).strip()
+                    if tok and not is_placeholder_secret(tok):
+                        var = _env_var_name(server_name, f"{server_name}_AUTH_TOKEN")
+                        headers[hkey] = f"{scheme_word} ${{{var}}}"
+                        changed = True
+                        actions.append(
+                            FixAction(
+                                rule_id="MCP-CFG-001",
+                                config_path=config_path,
+                                server=server_name,
+                                description=(
+                                    f"Replaced plaintext {scheme_word} token in header '{hkey}' "
+                                    f"with '{scheme_word} ${{{var}}}'."
+                                ),
+                            )
                         )
-                    )
+                    continue
             elif _is_plaintext_secret(str(hkey), hval):
                 var = _env_var_name(server_name, str(hkey))
                 headers[hkey] = f"${{{var}}}"
@@ -225,7 +195,7 @@ def apply_config_fixes(
 
         try:
             original_text = path.read_text(encoding="utf-8")
-            data = json.loads(_strip_jsonc_simple(original_text))
+            data = json.loads(strip_jsonc(original_text))
         except (OSError, json.JSONDecodeError):
             report.skipped_files.append(raw_path)
             continue
@@ -270,7 +240,10 @@ def apply_config_fixes(
         for line in diff_lines:
             is_removed = line.startswith("-") and not line.startswith("---")
             key_prefix = line.split(":", 1)[0].strip().lstrip("-").strip().strip('"')
-            if is_removed and ":" in line and _SENSITIVE_KEY_RE.search(key_prefix):
+            if is_removed and ":" in line and (
+                _SENSITIVE_KEY_RE.search(key_prefix)
+                or key_prefix.lower() in {"authorization", "proxy-authorization", "x-api-key"}
+            ):
                 safe_diff_lines.append(f'{line.split(":", 1)[0]}: "[REDACTED]"')
             else:
                 safe_diff_lines.append(redactor.redact(line))
@@ -278,11 +251,16 @@ def apply_config_fixes(
 
         if not dry_run:
             backup_path = path.with_name(f"{path.name}.mcpsheriff.bak")
-            backup_path.write_text(original_text, encoding="utf-8")
             try:
-                os.chmod(backup_path, 0o600)
+                fd = os.open(
+                    backup_path,
+                    os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+                    0o600,
+                )
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(original_text)
             except OSError:
-                pass
+                backup_path.write_text(original_text, encoding="utf-8")
             path.write_text(new_text, encoding="utf-8")
             report.backups.append(str(backup_path))
 

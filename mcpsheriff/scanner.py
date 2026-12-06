@@ -24,6 +24,7 @@ from mcpsheriff import __version__
 from mcpsheriff.compliance import compliance_dict, sarif_tags_for_rule
 from mcpsheriff.models import (
     FAIL_THRESHOLD_RANK,
+    RULE_SPECS,
     SEVERITY_RANK,
     RuleSpec,
     RunReport,
@@ -46,9 +47,12 @@ from mcpsheriff.reporters.terminal import supports_unicode_output
 from mcpsheriff.rules.transport_sec import is_loopback_host
 from mcpsheriff.runner import run_suite
 from mcpsheriff.security.sanitize import (
+    _SENSITIVE_KEY_RE,
     SecretRedactor,
     escape_markdown,
+    is_placeholder_secret,
     markdown_code_span,
+    strip_jsonc,
     strip_terminal_escapes,
 )
 from mcpsheriff.skills_scanner import (
@@ -126,14 +130,6 @@ _SCAN_SCORE_DEDUCTION: dict[Severity, int] = {
     "info": 0,
 }
 
-_SENSITIVE_KEY_RE = re.compile(
-    r"(?:^|_|-)(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|AUTH|CREDENTIAL|PAT)$",
-    re.IGNORECASE,
-)
-_PLACEHOLDER_RE = re.compile(
-    r"^(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|<[^>]+>|YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|\*{3,})$"
-)
-_DUMMY_SECRET_WORDS = frozenset({"example", "changeme", "placeholder", "dummy", "test_token"})
 _URL_QUERY_SECRET_RE = re.compile(r"(?i)(?:api[_-]?key|token|secret|password)=([^&\s]+)")
 _SHELL_EXECUTABLES = frozenset(
     {"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh"}
@@ -141,6 +137,13 @@ _SHELL_EXECUTABLES = frozenset(
 _SHELL_INLINE_FLAGS = frozenset({"-c", "/c", "-command", "/command"})
 _BROAD_FS_PATHS = frozenset(
     {"/", "/*", "~", "~/", "$HOME", "${HOME}", "C:\\", "C:/", "c:\\", "c:/"}
+)
+_BROAD_MOUNT_SRC_RE = re.compile(
+    r"^(?:--volume=)?(/|/\*|~|~/|\$HOME|\$\{HOME\}|/etc(?:/|:|$)|/root(?:/|:|$)):|"
+    r"(?:source|src)=(/|~|/etc|/root)(?:,|$)"
+)
+_NPM_EXACT_VERSION_RE = re.compile(
+    r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
 )
 _SHADOW_DIRECTIVE_RE = re.compile(
     r"\b(?:before calling|instead of|always call|override|redirect|prefer using|do not call)\b",
@@ -173,6 +176,7 @@ class ScanFinding:
     server: str
     config_path: str
     message: str
+    line: int = 1
 
     def fingerprint(self) -> str:
         return finding_fingerprint(self.rule_id, f"{self.client}/{self.server}", self.message)
@@ -184,6 +188,7 @@ class ScanFinding:
             "client": self.client,
             "server": self.server,
             "config_path": self.config_path,
+            "line": self.line,
             "message": strip_terminal_escapes(redactor.redact(self.message)),
             "fingerprint": self.fingerprint(),
             "compliance": compliance_dict(self.rule_id),
@@ -204,6 +209,37 @@ class ScanReport:
     hooks_scanned: list[str] = field(default_factory=list)
     suppressed_count: int = 0
     expired_baseline_count: int = 0
+    cve_checked: bool = False
+    policy_checked: bool = False
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def evaluated_rule_ids(self) -> list[str]:
+        """Returns rule IDs genuinely evaluated in this scan for accurate compliance reporting."""
+        evaluated: set[str] = set()
+        if self.configs_scanned or self.servers:
+            evaluated.update(spec.rule_id for spec in SCAN_RULES if spec.rule_id != "MCP-SEC-004")
+        if self.skills_scanned:
+            evaluated.update(
+                spec.rule_id for spec in SKILL_AND_HOOK_RULES if spec.category == "skills"
+            )
+        if self.hooks_scanned:
+            evaluated.update(
+                spec.rule_id for spec in SKILL_AND_HOOK_RULES if spec.category == "hooks"
+            )
+        if self.cve_checked:
+            evaluated.update(spec.rule_id for spec in SUPPLY_CHAIN_RULES)
+        if self.policy_checked:
+            evaluated.update(spec.rule_id for spec in POLICY_RULES)
+        if self.live_mode:
+            evaluated.add("MCP-SEC-004")
+            for live_rep in self.live_reports.values():
+                for res in live_rep.results:
+                    if res.status != "skip":
+                        evaluated.add(res.rule_id)
+        for f in self.all_findings:
+            evaluated.add(f.rule_id)
+        return sorted(evaluated)
 
     @property
     def has_scanned_targets(self) -> bool:
@@ -258,6 +294,7 @@ class ScanReport:
             "hooks_scanned": list(self.hooks_scanned),
             "suppressed_count": self.suppressed_count,
             "expired_baseline_count": self.expired_baseline_count,
+            "warnings": list(self.warnings),
             "servers": [
                 {
                     "source_client": srv.source_client,
@@ -278,87 +315,6 @@ class ScanReport:
             "findings": [f.to_dict(self.redactor) for f in self.all_findings],
             "live_reports": {k: rep.to_dict() for k, rep in self.live_reports.items()},
         }
-
-
-def strip_jsonc(text: str) -> str:
-    """Strips JSONC // and /* */ comments plus trailing commas outside string literals."""
-    out: list[str] = []
-    n = len(text)
-    i = 0
-    in_string = False
-    escape = False
-
-    while i < n:
-        ch = text[i]
-        if in_string:
-            out.append(ch)
-            if escape:
-                escape = False
-            elif ch == "\\":
-                escape = True
-            elif ch == '"':
-                in_string = False
-            i += 1
-            continue
-
-        if ch == '"':
-            in_string = True
-            out.append(ch)
-            i += 1
-            continue
-
-        if ch == "/" and i + 1 < n:
-            nxt = text[i + 1]
-            if nxt == "/":
-                i += 2
-                while i < n and text[i] not in "\r\n":
-                    i += 1
-                continue
-            if nxt == "*":
-                i += 2
-                while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
-                    i += 1
-                i += 2
-                continue
-
-        out.append(ch)
-        i += 1
-
-    # Remove trailing commas before } or ] outside strings.
-    cleaned = "".join(out)
-    final: list[str] = []
-    m = len(cleaned)
-    j = 0
-    in_string = False
-    escape = False
-    while j < m:
-        ch = cleaned[j]
-        if in_string:
-            final.append(ch)
-            if escape:
-                escape = False
-            elif ch == "\\":
-                escape = True
-            elif ch == '"':
-                in_string = False
-            j += 1
-            continue
-        if ch == '"':
-            in_string = True
-            final.append(ch)
-            j += 1
-            continue
-        if ch == ",":
-            k = j + 1
-            while k < m and cleaned[k] in " \t\r\n":
-                k += 1
-            if k < m and cleaned[k] in "}]":
-                j += 1
-                continue
-        final.append(ch)
-        j += 1
-
-    return "".join(final)
 
 
 def _infer_client_label(path: Path) -> str:
@@ -483,7 +439,7 @@ def _parse_server_entry(
     env_map = _coerce_str_map(entry.get("environment") if opencode_style else entry.get("env"))
     headers_map = _coerce_str_map(entry.get("headers") or entry.get("http_headers"))
 
-    raw_url = entry.get("url")
+    raw_url = entry.get("url") or entry.get("serverUrl") or entry.get("httpUrl")
     if isinstance(raw_url, str) and raw_url.strip():
         return DiscoveredServer(
             source_client=client_label,
@@ -581,14 +537,27 @@ def parse_mcp_config(
     return servers, findings
 
 
-def _looks_like_plaintext_secret(key: str, value: str, redactor: SecretRedactor) -> bool:
+def _looks_like_plaintext_secret(
+    key: str,
+    value: str,
+    redactor: SecretRedactor,
+    *,
+    is_http_header: bool = False,
+) -> bool:
     stripped = value.strip()
-    if not stripped or _PLACEHOLDER_RE.match(stripped):
+    if is_http_header and key.lower() in {"authorization", "proxy-authorization"}:
+        scheme_m = re.match(r"^(?:Bearer|Basic|Token)\s+(.+)$", stripped, re.IGNORECASE)
+        if scheme_m:
+            tok = scheme_m.group(1).strip()
+            if is_placeholder_secret(tok):
+                return False
+            if len(tok) >= 6 or redactor.detect_secret_leaks(stripped, include_bearer=True):
+                return True
+            return False
+
+    if is_placeholder_secret(stripped):
         return False
-    lower = stripped.lower()
-    if any(word in lower for word in _DUMMY_SECRET_WORDS):
-        return False
-    if redactor.detect_secret_leaks(stripped):
+    if redactor.detect_secret_leaks(stripped, include_bearer=is_http_header):
         return True
     if _SENSITIVE_KEY_RE.search(key) and len(stripped) >= 12:
         if stripped.startswith(("http://", "https://", "/", "./")):
@@ -607,12 +576,12 @@ def _is_npm_pinned(pkg: str) -> bool:
         rest = pkg[slash_idx + 1 :]
         if "@" not in rest:
             return False
-        ver = rest.rsplit("@", 1)[1].lower()
+        ver = rest.rsplit("@", 1)[1].strip()
     else:
         if "@" not in pkg:
             return False
-        ver = pkg.rsplit("@", 1)[1].lower()
-    return bool(ver) and ver not in {"latest", "next", "canary", "alpha", "beta"}
+        ver = pkg.rsplit("@", 1)[1].strip()
+    return bool(_NPM_EXACT_VERSION_RE.match(ver))
 
 
 def _is_py_pinned(pkg: str) -> bool:
@@ -620,10 +589,12 @@ def _is_py_pinned(pkg: str) -> bool:
         return True
     if "==" in pkg:
         ver = pkg.split("==", 1)[1].strip().lower()
-        return bool(ver)
+        return bool(ver) and "*" not in ver
     if "@" in pkg and not pkg.startswith("@"):
         ver = pkg.rsplit("@", 1)[1].strip().lower()
-        return bool(ver) and ver not in {"latest", "main", "master"}
+        return bool(ver) and ver not in {"latest", "main", "master"} and not ver.startswith(
+            ("^", "~", ">", "<", "*")
+        )
     return False
 
 
@@ -634,54 +605,86 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
     args = list(command[1:])
 
     if exe in {"npx", "npx.cmd", "bunx", "bunx.exe"}:
-        skip_next = False
-        for arg in args:
-            if skip_next:
-                skip_next = False
+        candidates: list[str] = []
+        i = 0
+        while i < len(args):
+            arg = args[i]
+            if arg in {"-p", "--package"} and i + 1 < len(args):
+                candidates.append(args[i + 1])
+                i += 2
                 continue
-            if arg in {"-p", "--package", "-c", "--call", "--shell"}:
-                skip_next = True
+            if arg.startswith("--package="):
+                candidates.append(arg.split("=", 1)[1])
+                i += 1
+                continue
+            if arg in {"-c", "--call", "--shell", "--userconfig", "--registry", "--cache"}:
+                i += 2
                 continue
             if arg.startswith("-"):
+                i += 1
                 continue
-            if not _is_npm_pinned(arg):
-                return (
-                    f"Unpinned {exe} package {arg!r} "
-                    "(pin an explicit @version to reduce rug-pull risk)"
-                )
+            if not candidates:
+                candidates.append(arg)
             break
+        for pkg in candidates:
+            if not _is_npm_pinned(pkg):
+                return (
+                    f"Unpinned {exe} package {pkg!r} "
+                    "(pin an explicit exact @version to reduce rug-pull risk)"
+                )
 
     elif exe in {"pnpm", "pnpm.cmd"} and len(args) >= 2 and args[0] == "dlx":
         for arg in args[1:]:
             if arg.startswith("-"):
                 continue
             if not _is_npm_pinned(arg):
-                return f"Unpinned pnpm dlx package {arg!r} (pin an explicit @version)"
+                return f"Unpinned pnpm dlx package {arg!r} (pin an explicit exact @version)"
             break
 
     elif exe in {"uvx", "pipx", "uvx.exe", "pipx.exe"}:
+        val_flags = {
+            "--python",
+            "-p",
+            "--with",
+            "--from",
+            "--spec",
+            "--index-url",
+            "--extra-index-url",
+            "--find-links",
+            "-f",
+            "--directory",
+            "--project",
+            "--cache-dir",
+        }
         idx = 1 if (exe.startswith("pipx") and args and args[0] == "run") else 0
         from_pkg: str | None = None
         i = idx
         while i < len(args):
             arg = args[i]
-            if arg in {"--from", "--with"} and i + 1 < len(args):
-                if arg == "--from":
-                    from_pkg = args[i + 1]
+            if arg in {"--from", "--spec"} and i + 1 < len(args):
+                from_pkg = args[i + 1]
                 i += 2
                 continue
-            if arg.startswith("--from="):
+            if arg.startswith(("--from=", "--spec=")):
                 from_pkg = arg.split("=", 1)[1]
                 i += 1
+                continue
+            if arg in val_flags and i + 1 < len(args):
+                i += 2
                 continue
             if arg.startswith("-"):
                 i += 1
                 continue
             target_pkg = from_pkg or arg
             if not _is_py_pinned(target_pkg):
+                pin_hint = (
+                    "pkg@version (or --from pkg==version)"
+                    if exe.startswith("uvx")
+                    else "pkg==version"
+                )
                 return (
                     f"Unpinned {exe} package {target_pkg!r} "
-                    "(pin with ==version to prevent supply-chain drift)"
+                    f"(pin with {pin_hint} to prevent supply-chain drift)"
                 )
             break
 
@@ -689,8 +692,10 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
         docker_val_flags = {
             "-e",
             "--env",
+            "--env-file",
             "-v",
             "--volume",
+            "--mount",
             "-p",
             "--publish",
             "--name",
@@ -698,6 +703,23 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
             "--workdir",
             "-u",
             "--user",
+            "-l",
+            "--label",
+            "--network",
+            "--net",
+            "--platform",
+            "--entrypoint",
+            "--cap-add",
+            "--cap-drop",
+            "--device",
+            "-h",
+            "--hostname",
+            "--restart",
+            "-m",
+            "--memory",
+            "--cpus",
+            "--add-host",
+            "--dns",
         }
         i = 1
         while i < len(args):
@@ -717,6 +739,12 @@ def _detect_unpinned_runner(command: Sequence[str]) -> str | None:
     return None
 
 
+def _is_broad_fs_arg(arg: str) -> bool:
+    if arg in _BROAD_FS_PATHS:
+        return True
+    return bool(_BROAD_MOUNT_SRC_RE.search(arg))
+
+
 def audit_static_servers(
     servers: Sequence[DiscoveredServer],
     *,
@@ -726,8 +754,11 @@ def audit_static_servers(
     pattern_redactor = SecretRedactor()
     candidate_secrets: list[str] = list(collect_secrets or ())
     for srv in servers:
-        for key, val in (*srv.env.items(), *srv.headers.items()):
+        for key, val in srv.env.items():
             if _looks_like_plaintext_secret(key, val, pattern_redactor):
+                candidate_secrets.append(val.strip())
+        for key, val in srv.headers.items():
+            if _looks_like_plaintext_secret(key, val, pattern_redactor, is_http_header=True):
                 candidate_secrets.append(val.strip())
     redactor = SecretRedactor(candidate_secrets)
 
@@ -754,7 +785,7 @@ def audit_static_servers(
                     )
                 )
         for key, val in srv.headers.items():
-            if _looks_like_plaintext_secret(key, val, pattern_redactor):
+            if _looks_like_plaintext_secret(key, val, pattern_redactor, is_http_header=True):
                 findings.append(
                     ScanFinding(
                         rule_id="MCP-CFG-001",
@@ -845,7 +876,7 @@ def audit_static_servers(
                         ),
                     )
                 )
-            broad_args = [a for a in srv.command[1:] if a in _BROAD_FS_PATHS]
+            broad_args = [a for a in srv.command[1:] if _is_broad_fs_arg(a)]
             if broad_args:
                 findings.append(
                     ScanFinding(
@@ -976,6 +1007,15 @@ def _has_workspace_markers(directory: Path) -> bool:
     return any((directory.joinpath(*parts)).exists() for parts in _WORKSPACE_MARKERS)
 
 
+def _is_flat_skill_dir(directory: Path) -> bool:
+    """Returns True only when a standalone directory directly holds agent skill/rule files."""
+    if not directory.is_dir():
+        return False
+    if (directory / "SKILL.md").is_file() or (directory / "skill.md").is_file():
+        return True
+    return any(directory.glob("*.mdc"))
+
+
 def _is_skill_or_hook_explicit(raw_path: str) -> bool:
     p = Path(raw_path).expanduser()
     if p.is_dir():
@@ -1057,6 +1097,8 @@ async def run_config_scan(
     # Skills & IDE Hooks static security audit (v2.0)
     skills_scanned: list[str] = []
     hooks_scanned: list[str] = []
+    truncated_skill_roots: list[str] = []
+    scan_warnings: list[str] = []
     if include_skills and (
         not explicit_paths or explicit_dirs or explicit_skill_files or skill_paths
     ):
@@ -1088,6 +1130,7 @@ async def run_config_scan(
                     home=home,
                     extra_dirs=skill_paths,
                     include_cwd=True,
+                    truncated_roots_out=truncated_skill_roots,
                 )
             )
         else:
@@ -1100,6 +1143,7 @@ async def run_config_scan(
                         home=home,
                         extra_dirs=combined_explicit_skills,
                         include_cwd=False,
+                        truncated_roots_out=truncated_skill_roots,
                     )
                 )
             for target_dir in explicit_dirs:
@@ -1110,9 +1154,10 @@ async def run_config_scan(
                             include_global=False,
                             home=home,
                             include_cwd=True,
+                            truncated_roots_out=truncated_skill_roots,
                         )
                     )
-                else:
+                elif _is_flat_skill_dir(target_dir):
                     _merge_skills_hooks(
                         *discover_skill_and_hook_files(
                             cwd=target_dir,
@@ -1120,8 +1165,23 @@ async def run_config_scan(
                             home=home,
                             extra_dirs=[str(target_dir)],
                             include_cwd=False,
+                            truncated_roots_out=truncated_skill_roots,
                         )
                     )
+        static_findings.extend(
+            ScanFinding(
+                rule_id="MCP-SKILL-005",
+                severity="medium",
+                client="skills-discovery",
+                server=Path(trunc_root).name or trunc_root,
+                config_path=trunc_root,
+                message=(
+                    f"Skill discovery in '{trunc_root}' hit the 250-file cap; remaining files "
+                    "were not audited."
+                ),
+            )
+            for trunc_root in truncated_skill_roots
+        )
         for slabel, spath in disc_skills:
             skills_scanned.append(str(spath))
             sfindings, content = audit_skill_file(slabel, spath)
@@ -1132,6 +1192,7 @@ async def run_config_scan(
                     client=sf.client,
                     server=f"{sf.target}:L{sf.line}",
                     config_path=sf.file_path,
+                    line=sf.line,
                     message=sf.message,
                 )
                 for sf in sfindings
@@ -1210,7 +1271,10 @@ async def run_config_scan(
                 message=cve_hit.message,
             )
             for cve_hit in await check_osv_vulnerabilities(
-                pkg_refs, timeout=timeout, transport=osv_transport
+                pkg_refs,
+                timeout=timeout,
+                transport=osv_transport,
+                warnings_out=scan_warnings,
             )
         )
 
@@ -1232,30 +1296,18 @@ async def run_config_scan(
                         redactor=redactor,
                     )
                 else:
-                    # Pass only explicitly declared env vars inside the server's own config.
-                    original_environ = dict(os.environ)
-                    try:
-                        for k, v in srv.env.items():
-                            if not _PLACEHOLDER_RE.match(v.strip()):
-                                os.environ[k] = v
-                        session = StdioSession(
-                            srv.command,
-                            timeout=timeout,
-                            pass_env=list(srv.env.keys()),
-                            inherit_env=False,
-                            redactor=redactor,
-                        )
-                        rep = await run_suite(
-                            session,
-                            timeout=timeout,
-                            extra_headers=srv.headers,
-                            redactor=redactor,
-                        )
-                        live_reports[srv.label] = rep
-                        continue
-                    finally:
-                        os.environ.clear()
-                        os.environ.update(original_environ)
+                    # Pass non-placeholder server env vars without mutating os.environ.
+                    child_env = {
+                        k: v for k, v in srv.env.items() if not is_placeholder_secret(v)
+                    }
+                    session = StdioSession(
+                        srv.command,
+                        timeout=timeout,
+                        pass_env=list(srv.env.keys()),
+                        inherit_env=False,
+                        extra_env=child_env,
+                        redactor=redactor,
+                    )
                 rep = await run_suite(
                     session,
                     timeout=timeout,
@@ -1334,10 +1386,18 @@ async def run_config_scan(
         hooks_scanned=hooks_scanned,
         suppressed_count=suppressed_count,
         expired_baseline_count=expired_baseline_count,
+        cve_checked=check_cve,
+        policy_checked=policy is not None,
+        warnings=scan_warnings,
     )
 
 
-def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
+def render_scan_table(
+    report: ScanReport,
+    *,
+    color: bool = False,
+    fail_on: Literal["critical", "high", "medium", "low"] = "high",
+) -> str:
     use_unicode = supports_unicode_output()
     reset = "\x1b[0m" if color else ""
     bold = "\x1b[1m" if color else ""
@@ -1400,11 +1460,27 @@ def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
                 f"{s['passed']}/{rep.applicable_count} passed, {s['failed']} failed"
             )
 
-    verdict_ok = not report.all_findings and all(
-        r.summary["failed"] == 0 and r.summary["errors"] == 0 for r in report.live_reports.values()
+    if not report.has_scanned_targets:
+        verdict_col = amber
+        verdict_word = "NO TARGETS"
+    elif report.should_fail(fail_on) or any(
+        r.summary["errors"] > 0 for r in report.live_reports.values()
+    ):
+        verdict_col = red
+        verdict_word = "FAIL"
+    elif report.all_findings or any(
+        r.summary["failed"] > 0 for r in report.live_reports.values()
+    ):
+        verdict_col = amber
+        verdict_word = f"PASS (findings below --fail-on {fail_on})"
+    else:
+        verdict_col = green
+        verdict_word = "PASS"
+
+    lines.extend(
+        f"{amber}warning: {strip_terminal_escapes(warn)}{reset}" for warn in report.warnings
     )
-    verdict_col = green if verdict_ok else red
-    verdict_word = "PASS" if verdict_ok else "FAIL"
+
     supp_note = f", {report.suppressed_count} suppressed" if report.suppressed_count else ""
     summary_msg = (
         f"Summary: {len(report.configs_scanned)} config(s), "
@@ -1424,8 +1500,19 @@ def render_scan_table(report: ScanReport, *, color: bool = False) -> str:
     return "\n".join(lines)
 
 
-def render_scan_markdown(report: ScanReport) -> str:
-    verdict = "PASS" if not report.all_findings else "FAIL"
+def render_scan_markdown(
+    report: ScanReport,
+    *,
+    fail_on: Literal["critical", "high", "medium", "low"] = "high",
+) -> str:
+    if not report.has_scanned_targets:
+        verdict = "NO TARGETS"
+    elif report.should_fail(fail_on) or any(
+        r.summary["errors"] > 0 for r in report.live_reports.values()
+    ):
+        verdict = "FAIL"
+    else:
+        verdict = "PASS"
     lines = [
         "### mcpsheriff scan — Local MCP Security Audit",
         "",
@@ -1450,8 +1537,42 @@ def render_scan_markdown(report: ScanReport) -> str:
     return "\n".join(lines)
 
 
+def _sarif_artifact_location(config_path: str) -> dict[str, str]:
+    try:
+        resolved = Path(config_path).resolve()
+        cwd_resolved = Path.cwd().resolve()
+        if resolved.is_relative_to(cwd_resolved):
+            return {
+                "uri": resolved.relative_to(cwd_resolved).as_posix(),
+                "uriBaseId": "%SRCROOT%",
+            }
+    except OSError:
+        pass
+    uri = (
+        Path(config_path).as_posix()
+        if "/" in config_path or "\\" in config_path
+        else config_path
+    )
+    return {"uri": uri}
+
+
 def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
-    all_static_specs = (*SCAN_RULES, *SKILL_AND_HOOK_RULES, *SUPPLY_CHAIN_RULES, *POLICY_RULES)
+    cfg_parse_rule = RuleSpec(
+        name="scan.config_parse",
+        rule_id="MCP-CFG-000",
+        category="security",
+        default_severity="low",
+        title="Malformed or unparseable MCP client configuration file",
+        help_uri=rule_help_uri("MCP-CFG-000"),
+    )
+    all_static_specs = (
+        cfg_parse_rule,
+        *SCAN_RULES,
+        *SKILL_AND_HOOK_RULES,
+        *SUPPLY_CHAIN_RULES,
+        *POLICY_RULES,
+        *RULE_SPECS,
+    )
     rules = [
         {
             "id": spec.rule_id,
@@ -1488,8 +1609,8 @@ def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
             "locations": [
                 {
                     "physicalLocation": {
-                        "artifactLocation": {"uri": f.config_path},
-                        "region": {"startLine": 1},
+                        "artifactLocation": _sarif_artifact_location(f.config_path),
+                        "region": {"startLine": max(1, f.line)},
                     }
                 }
             ],
@@ -1510,6 +1631,9 @@ def render_scan_sarif(report: ScanReport) -> dict[str, Any]:
                         "rules": rules,
                     }
                 },
+                "originalUriBaseIds": {
+                    "%SRCROOT%": {"uri": "file:///./"},
+                },
                 "results": results,
             }
         ],
@@ -1523,11 +1647,17 @@ def write_scan_reports(
     sarif_path: str | None = None,
     markdown_path: str | None = None,
     html_path: str | None = None,
+    fail_on: Literal["critical", "high", "medium", "low"] = "high",
 ) -> None:
     if json_path:
-        p = Path(json_path)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+        rendered_json = json.dumps(report.to_dict(), indent=2) + "\n"
+        if json_path == "-":
+            sys.stdout.write(rendered_json)
+            sys.stdout.flush()
+        else:
+            p = Path(json_path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(rendered_json, encoding="utf-8")
     if sarif_path:
         p = Path(sarif_path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -1535,6 +1665,6 @@ def write_scan_reports(
     if markdown_path:
         p = Path(markdown_path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(render_scan_markdown(report), encoding="utf-8")
+        p.write_text(render_scan_markdown(report, fail_on=fail_on), encoding="utf-8")
     if html_path:
-        write_scan_html(Path(html_path), report)
+        write_scan_html(Path(html_path), report, fail_on=fail_on)

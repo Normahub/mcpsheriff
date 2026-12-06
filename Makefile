@@ -17,10 +17,10 @@ install:
 	$(PYTHON) -m pip install -e ".[dev]"
 
 lint:
-	ruff check .
+	$(PYTHON) -m ruff check .
 
 typecheck:
-	mypy --strict mcpsheriff
+	$(PYTHON) -m mypy --strict mcpsheriff
 
 test:
 	$(PYTHON) -m pytest --cov=mcpsheriff --cov-report=term-missing --cov-fail-under=85
@@ -29,12 +29,12 @@ eval:
 	$(PYTHON) evals/run_evals.py
 
 self-scan:
-	mcpsheriff scan --no-global --fail-on high
-	mcpsheriff run -- $(PYTHON) -m mcpsheriff mcp-serve
+	$(PYTHON) -m mcpsheriff scan --no-global --fail-on high
+	$(PYTHON) -m mcpsheriff run -- $(PYTHON) -m mcpsheriff mcp-serve
 
 build:
 	$(PYTHON) -m build
-	twine check dist/*
+	$(PYTHON) -m twine check dist/*
 
 clean:
 	rm -rf build dist .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov *.egg-info

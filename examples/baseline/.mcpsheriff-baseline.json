@@ -1,11 +1,11 @@
 {
-  "version": 1,
-  "generated_by": "mcpsheriff 2.0.0",
-  "entries": [
+  "schema_version": 1,
+  "generated_at": "2026-12-06T00:00:00Z",
+  "fingerprints": [
     {
-      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+      "fingerprint": "9f8e7d6c5b4a3210",
       "rule_id": "MCP-CFG-002",
-      "target": "example-server",
+      "target": "Cursor/example-server",
       "reason": "Temporary exception tracked in SEC-1042 while pinning upstream package version",
       "expires": "2027-06-01"
     }

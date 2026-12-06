@@ -46,8 +46,7 @@ representing the community in public spaces.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project maintainers at
-`security@normahub.cc` or via GitHub Private Vulnerability Reporting / Maintainer contact. All complaints will be
-reviewed and investigated promptly and fairly.
+`security@normahub.cc`. All complaints will be reviewed and investigated promptly and fairly.
 
 ## Attribution
 

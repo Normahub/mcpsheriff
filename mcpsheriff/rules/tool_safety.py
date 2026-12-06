@@ -93,10 +93,11 @@ def _iter_strings(node: Any, prefix: str = "") -> list[tuple[str, str]]:
 
 
 def _has_suspicious_invisible_chars(text: str) -> bool:
-    if _INVISIBLE_CHAR_RE.search(text):
+    check_text = text[1:] if text.startswith("\ufeff") else text
+    if _INVISIBLE_CHAR_RE.search(check_text):
         return True
-    if "\u200d" in text:
-        stripped = _EMOJI_ZWJ_CONTEXT_RE.sub("", text)
+    if "\u200d" in check_text:
+        stripped = _EMOJI_ZWJ_CONTEXT_RE.sub("", check_text)
         return "\u200d" in stripped
     return False
 

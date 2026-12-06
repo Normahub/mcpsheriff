@@ -86,6 +86,11 @@ class PolicyViolation:
     message: str
 
 
+_VALID_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
+    {"version", "deny_servers", "deny_tools", "allow_hosts", "rules"}
+)
+
+
 def _parse_policy_document(path: Path) -> dict[str, Any]:
     raw = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
@@ -105,6 +110,12 @@ def load_policy(path: Path) -> CustomPolicy:
     if not path.is_file():
         raise FileNotFoundError(f"Policy file not found: {path}")
     data = _parse_policy_document(path)
+    unknown = sorted(str(k) for k in data if str(k) not in _VALID_TOP_LEVEL_KEYS)
+    if unknown:
+        raise ValueError(
+            f"Unknown top-level key(s) in policy '{path}': {', '.join(unknown)} "
+            f"(allowed: {', '.join(sorted(_VALID_TOP_LEVEL_KEYS))})."
+        )
     policy = CustomPolicy(source_path=str(path))
 
     for key, attr in (
@@ -332,7 +343,7 @@ class BaselineEntry:
         try:
             exp_date = dt.date.fromisoformat(self.expires)
         except ValueError:
-            return False
+            return True
         return exp_date < ref
 
     def to_dict(self) -> dict[str, str]:
@@ -357,22 +368,36 @@ def load_baseline(path: Path) -> dict[str, BaselineEntry]:
     if not path.is_file():
         raise FileNotFoundError(f"Baseline file not found: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
-    raw_entries = data.get("fingerprints", []) if isinstance(data, dict) else []
+    if not isinstance(data, dict) or "fingerprints" not in data:
+        raise ValueError(
+            f"Invalid baseline format in '{path}': expected JSON object with 'fingerprints' list."
+        )
+    raw_entries = data["fingerprints"]
     if not isinstance(raw_entries, list):
         raise ValueError(f"Invalid baseline format in '{path}': 'fingerprints' must be a list.")
     entries: dict[str, BaselineEntry] = {}
-    for item in raw_entries:
+    for idx, item in enumerate(raw_entries):
         if not isinstance(item, dict):
-            continue
+            raise ValueError(
+                f"Invalid baseline entry #{idx + 1} in '{path}': expected JSON object."
+            )
         fp = str(item.get("fingerprint", "")).strip()
         if not fp:
-            continue
+            raise ValueError(f"Baseline entry #{idx + 1} in '{path}' missing 'fingerprint'.")
+        exp = str(item.get("expires", "")).strip()
+        if exp:
+            try:
+                dt.date.fromisoformat(exp)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Baseline entry '{fp}' in '{path}' has invalid ISO expires date {exp!r}."
+                ) from exc
         entries[fp] = BaselineEntry(
             fingerprint=fp,
             rule_id=str(item.get("rule_id", "")),
             target=str(item.get("target", "")),
             reason=str(item.get("reason", "accepted baseline finding")),
-            expires=str(item.get("expires", "")),
+            expires=exp,
         )
     return entries
 

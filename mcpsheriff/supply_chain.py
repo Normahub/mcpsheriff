@@ -59,23 +59,79 @@ def extract_package_from_command(
     if not command:
         return None
     exe = command[0].rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
-    args = [a for a in command[1:] if a and not a.startswith("-")]
-    if not args:
+    raw_args = list(command[1:])
+    if not raw_args:
         return None
-    pkg_token = args[0].strip()
 
-    if exe in {"npx", "npx.cmd", "pnpx", "bunx"}:
-        m = _NPM_PINNED_RE.match(pkg_token)
-        if m:
-            return PackageRef(
-                ecosystem="npm",
-                name=m.group(1),
-                version=m.group(2),
-                client=client,
-                server=server,
-                config_path=config_path,
-            )
-    elif exe in {"uvx", "pipx"}:
+    if exe in {"npx", "npx.cmd", "pnpx", "bunx", "bunx.exe"}:
+        candidates: list[str] = []
+        i = 0
+        while i < len(raw_args):
+            arg = raw_args[i]
+            if arg in {"-p", "--package"} and i + 1 < len(raw_args):
+                candidates.append(raw_args[i + 1].strip())
+                i += 2
+                continue
+            if arg.startswith("--package="):
+                candidates.append(arg.split("=", 1)[1].strip())
+                i += 1
+                continue
+            if arg in {"-c", "--call", "--shell", "--userconfig", "--registry", "--cache"}:
+                i += 2
+                continue
+            if arg.startswith("-"):
+                i += 1
+                continue
+            candidates.append(arg.strip())
+            break
+        for pkg_token in candidates:
+            m = _NPM_PINNED_RE.match(pkg_token)
+            if m:
+                return PackageRef(
+                    ecosystem="npm",
+                    name=m.group(1),
+                    version=m.group(2),
+                    client=client,
+                    server=server,
+                    config_path=config_path,
+                )
+    elif exe in {"uvx", "pipx", "uvx.exe", "pipx.exe"}:
+        val_flags = {
+            "--python",
+            "-p",
+            "--with",
+            "--from",
+            "--spec",
+            "--index-url",
+            "--extra-index-url",
+            "--find-links",
+            "-f",
+            "--directory",
+            "--project",
+            "--cache-dir",
+        }
+        i = 1 if (exe.startswith("pipx") and raw_args[0] == "run") else 0
+        from_pkg: str | None = None
+        pos_pkg: str | None = None
+        while i < len(raw_args):
+            arg = raw_args[i]
+            if arg in {"--from", "--spec"} and i + 1 < len(raw_args):
+                from_pkg = raw_args[i + 1].strip()
+                i += 2
+                continue
+            if arg.startswith(("--from=", "--spec=")):
+                from_pkg = arg.split("=", 1)[1].strip()
+                i += 1
+                continue
+            if arg in val_flags and i + 1 < len(raw_args):
+                i += 2
+                continue
+            if arg.startswith("-"):
+                i += 1
+                continue
+            pos_pkg = arg.strip()
+            break
+        pkg_token = from_pkg or pos_pkg or ""
         m = _PYPI_PINNED_RE.match(pkg_token)
         if m:
             return PackageRef(
@@ -94,6 +150,7 @@ async def check_osv_vulnerabilities(
     *,
     timeout: float = 10.0,
     transport: httpx.AsyncBaseTransport | None = None,
+    warnings_out: list[str] | None = None,
 ) -> list[SupplyChainFinding]:
     """Queries OSV.dev batch API for known advisories on pinned packages (opt-in only)."""
     if not packages:
@@ -108,13 +165,24 @@ async def check_osv_vulnerabilities(
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
             resp = await client.post(OSV_BATCH_URL, json={"queries": queries})
             if resp.status_code != 200:
+                if warnings_out is not None:
+                    warnings_out.append(
+                        f"OSV.dev advisory lookup returned HTTP {resp.status_code}; "
+                        "CVE scan incomplete."
+                    )
                 return []
             payload: Any = resp.json()
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        if warnings_out is not None:
+            warnings_out.append(f"OSV.dev advisory lookup failed ({exc}); CVE scan incomplete.")
         return []
 
     results = payload.get("results") if isinstance(payload, dict) else None
     if not isinstance(results, list):
+        if warnings_out is not None:
+            warnings_out.append(
+                "OSV.dev returned an unexpected response payload; CVE scan incomplete."
+            )
         return []
 
     findings: list[SupplyChainFinding] = []

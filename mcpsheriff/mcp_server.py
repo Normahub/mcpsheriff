@@ -12,11 +12,17 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from mcpsheriff import DEFAULT_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS, __version__
 from mcpsheriff.compliance import OWASP_MCP_CONTROLS, compliance_dict
 from mcpsheriff.models import RULE_SPECS
 from mcpsheriff.policy import POLICY_RULES
+from mcpsheriff.rules.transport_sec import (
+    _is_cloud_metadata_host,
+    _resolves_to_non_public_ip,
+    is_local_or_private_host,
+)
 from mcpsheriff.runner import run_suite
 from mcpsheriff.scanner import SCAN_RULES, run_config_scan
 from mcpsheriff.security.sanitize import SecretRedactor
@@ -35,126 +41,143 @@ SERVER_INSTRUCTIONS = (
     "and live MCP servers offline without LLM calls."
 )
 
-TOOLS: list[dict[str, Any]] = [
-    {
-        "name": "audit_local_configs",
-        "description": (
-            "Static-safe offline security audit of local IDE MCP configs, agent skills, and hooks "
-            "(executes zero third-party server code)."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "paths": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Optional explicit config/skill paths to scan.",
+def _tool_definitions(*, allow_exec: bool = False) -> list[dict[str, Any]]:
+    audit_server_props: dict[str, Any] = {
+        "http_url": {
+            "type": "string",
+            "description": (
+                "Public HTTPS Streamable HTTP MCP URL to probe "
+                "(local/private HTTP requires --allow-private-http)."
+            ),
+        },
+        "timeout": {
+            "type": "number",
+            "description": "Per-request timeout in seconds (default: 15).",
+        },
+    }
+    if allow_exec:
+        audit_server_props["command"] = {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "Stdio command argv list (spawns subprocess; enabled via --allow-exec, "
+                "mutually exclusive with http_url)."
+            ),
+        }
+
+    return [
+        {
+            "name": "audit_local_configs",
+            "description": (
+                "Static-safe offline security audit of workspace IDE MCP configs, agent skills, "
+                "and hooks inside the workspace root (executes zero third-party server code)."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional explicit config/skill paths within workspace.",
+                    },
+                    "include_global": {
+                        "type": "boolean",
+                        "description": (
+                            "Include global home directory configs/skills "
+                            "(requires --allow-global; default: false)."
+                        ),
+                    },
+                    "include_skills": {
+                        "type": "boolean",
+                        "description": "Include agent skills and IDE hooks checks (default: true).",
+                    },
                 },
-                "include_global": {
-                    "type": "boolean",
-                    "description": "Include global home directory configs/skills (default: false).",
-                },
-                "include_skills": {
-                    "type": "boolean",
-                    "description": "Include agent skills and IDE hooks checks (default: true).",
-                },
+                "additionalProperties": False,
             },
-            "additionalProperties": False,
-        },
-        "annotations": {
-            "title": "Audit Local MCP Configs & Skills",
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "audit_mcp_server",
-        "description": (
-            "Run passive mcpsheriff wire-protocol, JSON Schema, HTTP Origin/OAuth RFC 9728, "
-            "and OWASP tool-safety checks against a live stdio command or Streamable HTTP URL."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "http_url": {
-                    "type": "string",
-                    "description": "Streamable HTTP MCP URL (mutually exclusive with command).",
-                },
-                "command": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "Stdio command argv list (mutually exclusive with http_url).",
-                },
-                "timeout": {
-                    "type": "number",
-                    "description": "Per-request timeout in seconds (default: 15).",
-                },
+            "annotations": {
+                "title": "Audit Local MCP Configs & Skills",
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": False,
             },
-            "additionalProperties": False,
         },
-        "annotations": {
-            "title": "Audit Live MCP Server",
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": True,
-        },
-    },
-    {
-        "name": "audit_skill_file",
-        "description": (
-            "Statically audit a single SKILL.md, .cursorrules, CLAUDE.md, or skill script file "
-            "for prompt injection, pipe-to-shell, exfiltration, and secrets."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "file_path": {
-                    "type": "string",
-                    "description": "Absolute or workspace-relative path to the skill/rule file.",
-                },
+        {
+            "name": "audit_mcp_server",
+            "description": (
+                "Run passive mcpsheriff wire-protocol, JSON Schema, HTTP Origin/OAuth RFC 9728, "
+                "and OWASP tool-safety checks against a Streamable HTTP URL"
+                + (" or opt-in stdio command." if allow_exec else ".")
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": audit_server_props,
+                "additionalProperties": False,
             },
-            "required": ["file_path"],
-            "additionalProperties": False,
-        },
-        "annotations": {
-            "title": "Audit Single Agent Skill File",
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
-        },
-    },
-    {
-        "name": "list_security_rules",
-        "description": (
-            "List all deterministic mcpsheriff rules with severity, category, "
-            "and OWASP/MITRE/CWE mapping."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "category": {
-                    "type": "string",
-                    "description": (
-                        "Optional category filter (protocol, schema, http, auth, "
-                        "security, drift, skills, hooks, supply-chain, policy)."
-                    ),
-                },
+            "annotations": {
+                "title": "Audit Live MCP Server",
+                "readOnlyHint": not allow_exec,
+                "destructiveHint": allow_exec,
+                "idempotentHint": not allow_exec,
+                "openWorldHint": True,
             },
-            "additionalProperties": False,
         },
-        "annotations": {
-            "title": "List mcpsheriff Security Rules",
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
-            "openWorldHint": False,
+        {
+            "name": "audit_skill_file",
+            "description": (
+                "Statically audit a single SKILL.md, .cursorrules, CLAUDE.md, or skill script "
+                "inside the workspace root for prompt injection, pipe-to-shell, and secrets."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "Path to the skill/rule file inside the workspace root.",
+                    },
+                },
+                "required": ["file_path"],
+                "additionalProperties": False,
+            },
+            "annotations": {
+                "title": "Audit Single Agent Skill File",
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": False,
+            },
         },
-    },
-]
+        {
+            "name": "list_security_rules",
+            "description": (
+                "List all deterministic mcpsheriff rules with severity, category, "
+                "and OWASP/MITRE/CWE mapping."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "description": (
+                            "Optional category filter (protocol, schema, http, auth, "
+                            "security, drift, skills, hooks, supply-chain, policy)."
+                        ),
+                    },
+                },
+                "additionalProperties": False,
+            },
+            "annotations": {
+                "title": "List mcpsheriff Security Rules",
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": False,
+            },
+        },
+    ]
+
+
+TOOLS: list[dict[str, Any]] = _tool_definitions(allow_exec=False)
 
 RESOURCES: list[dict[str, Any]] = [
     {
@@ -228,7 +251,48 @@ def _err(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
-async def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+def _resolve_within_workspace(raw_path: str, workspace_root: Path) -> Path:
+    root = workspace_root.resolve()
+    raw = Path(raw_path).expanduser()
+    candidate = raw.resolve() if raw.is_absolute() else (root / raw).resolve()
+    if not candidate.is_relative_to(root):
+        raise ValueError(f"Path {raw_path!r} escapes allowed workspace root '{root}'.")
+    return candidate
+
+
+def _validate_mcp_server_http_target(url: str, *, allow_private_http: bool) -> str:
+    clean = validate_http_url(url)
+    parsed = urlsplit(clean)
+    host = (parsed.hostname or "").strip("[]").rstrip(".").lower()
+    if _is_cloud_metadata_host(host) or _resolves_to_non_public_ip(host, link_local_only=True):
+        raise ValueError(
+            f"Refusing link-local or cloud metadata URL {clean!r} in mcp-serve (SSRF guard)."
+        )
+    if not allow_private_http:
+        if parsed.scheme != "https":
+            raise ValueError(
+                "Cleartext http:// URLs are disabled by default in mcp-serve; "
+                "restart with --allow-private-http to allow local HTTP dev servers."
+            )
+        if is_local_or_private_host(host) or _resolves_to_non_public_ip(host):
+            raise ValueError(
+                f"Non-public/internal host {host!r} blocked by SSRF guard in mcp-serve; "
+                "restart with --allow-private-http to allow local targets."
+            )
+    return clean
+
+
+async def _call_tool(
+    name: str,
+    args: dict[str, Any],
+    *,
+    allow_exec: bool = False,
+    allow_private_http: bool = False,
+    allow_global: bool = False,
+    workspace_root: Path | None = None,
+) -> dict[str, Any]:
+    root = (workspace_root or Path.cwd()).resolve()
+
     if name == "list_security_rules":
         cat = str(args.get("category", "")).strip().lower()
         catalog = _all_catalog_specs()
@@ -241,7 +305,10 @@ async def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         raw_path = str(args.get("file_path", "")).strip()
         if not raw_path:
             return {"content": [{"type": "text", "text": "file_path is required"}], "isError": True}
-        p = Path(raw_path).expanduser().resolve()
+        try:
+            p = _resolve_within_workspace(raw_path, root)
+        except ValueError as exc:
+            return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
         if not p.is_file():
             return {
                 "content": [{"type": "text", "text": f"File not found: {raw_path}"}],
@@ -269,15 +336,35 @@ async def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if name == "audit_local_configs":
         raw_paths = args.get("paths") or []
-        paths = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
+        raw_list = [str(p) for p in raw_paths] if isinstance(raw_paths, list) else []
         include_global = bool(args.get("include_global", False))
         include_skills = bool(args.get("include_skills", True))
-        report = await run_config_scan(
-            paths,
-            include_global=include_global,
-            include_skills=include_skills,
-            live=False,
-        )
+        if include_global and not allow_global:
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Scanning global home IDE directories is disabled by default; "
+                            "restart mcpsheriff mcp-serve with --allow-global to enable it."
+                        ),
+                    }
+                ],
+                "isError": True,
+            }
+        try:
+            safe_paths = [
+                str(_resolve_within_workspace(item, root)) for item in raw_list if item.strip()
+            ]
+            report = await run_config_scan(
+                safe_paths,
+                cwd=root,
+                include_global=include_global and allow_global,
+                include_skills=include_skills,
+                live=False,
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
         return {
             "content": [{"type": "text", "text": json.dumps(report.to_dict(), indent=2)}],
             "isError": False,
@@ -288,17 +375,39 @@ async def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         cmd = args.get("command")
         timeout = float(args.get("timeout", 15.0))
         redactor = SecretRedactor([])
+        if cmd is not None and not allow_exec:
+            return {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Local stdio command execution is disabled by default; start "
+                            "`mcpsheriff mcp-serve --allow-exec` to opt in."
+                        ),
+                    }
+                ],
+                "isError": True,
+            }
         if bool(http_url) == bool(cmd):
             return {
                 "content": [
-                    {"type": "text", "text": "Provide exactly one of http_url or command."}
+                    {
+                        "type": "text",
+                        "text": (
+                            "Provide exactly one of http_url or command."
+                            if allow_exec
+                            else "Provide http_url."
+                        ),
+                    }
                 ],
                 "isError": True,
             }
         try:
             if http_url:
-                validate_http_url(http_url)
-                session: Any = HttpSession(http_url, timeout=timeout, redactor=redactor)
+                safe_url = _validate_mcp_server_http_target(
+                    http_url, allow_private_http=allow_private_http
+                )
+                session: Any = HttpSession(safe_url, timeout=timeout, redactor=redactor)
             else:
                 if not isinstance(cmd, list) or not all(isinstance(x, str) for x in cmd):
                     return {
@@ -320,7 +429,14 @@ async def _call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     raise KeyError(name)
 
 
-async def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
+async def handle_jsonrpc_message(
+    msg: dict[str, Any],
+    *,
+    allow_exec: bool = False,
+    allow_private_http: bool = False,
+    allow_global: bool = False,
+    workspace_root: Path | None = None,
+) -> dict[str, Any] | None:
     """Handles a single JSON-RPC 2.0 request/notification frame."""
     method = msg.get("method")
     req_id = msg.get("id")
@@ -357,7 +473,7 @@ async def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
         return _ok(req_id, {})
 
     if method == "tools/list":
-        return _ok(req_id, {"tools": TOOLS})
+        return _ok(req_id, {"tools": _tool_definitions(allow_exec=allow_exec)})
 
     if method == "tools/call":
         tname = params.get("name")
@@ -369,7 +485,14 @@ async def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
         if not isinstance(targs, dict):
             return _err(req_id, -32602, "Invalid params: arguments must be an object")
         try:
-            res = await _call_tool(tname, targs)
+            res = await _call_tool(
+                tname,
+                targs,
+                allow_exec=allow_exec,
+                allow_private_http=allow_private_http,
+                allow_global=allow_global,
+                workspace_root=workspace_root,
+            )
         except KeyError:
             return _err(req_id, -32602, f"Unknown tool: {tname}")
         return _ok(req_id, res)
@@ -458,9 +581,17 @@ async def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
     return _err(req_id, -32601, f"Method not found: {method}")
 
 
-def serve_stdio() -> int:
-    """Runs the newline-delimited JSON-RPC 2.0 MCP server loop over stdin/stdout."""
-    for raw_line in sys.stdin:
+async def _serve_stdio_async(
+    *,
+    allow_exec: bool = False,
+    allow_private_http: bool = False,
+    allow_global: bool = False,
+    workspace_root: Path | None = None,
+) -> int:
+    while True:
+        raw_line = await asyncio.to_thread(sys.stdin.readline)
+        if raw_line == "":
+            break
         line = raw_line.strip()
         if not line:
             continue
@@ -478,8 +609,32 @@ def serve_stdio() -> int:
             sys.stdout.flush()
             continue
 
-        out = asyncio.run(handle_jsonrpc_message(msg))
+        out = await handle_jsonrpc_message(
+            msg,
+            allow_exec=allow_exec,
+            allow_private_http=allow_private_http,
+            allow_global=allow_global,
+            workspace_root=workspace_root,
+        )
         if out is not None:
             sys.stdout.write(json.dumps(out) + "\n")
             sys.stdout.flush()
     return 0
+
+
+def serve_stdio(
+    *,
+    allow_exec: bool = False,
+    allow_private_http: bool = False,
+    allow_global: bool = False,
+    workspace_root: Path | None = None,
+) -> int:
+    """Runs the newline-delimited JSON-RPC 2.0 MCP server on one asyncio event loop."""
+    return asyncio.run(
+        _serve_stdio_async(
+            allow_exec=allow_exec,
+            allow_private_http=allow_private_http,
+            allow_global=allow_global,
+            workspace_root=workspace_root,
+        )
+    )

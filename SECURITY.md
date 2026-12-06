@@ -2,20 +2,27 @@
 
 ## Supported Versions
 
-Only the latest `1.x` minor release line of `mcpsheriff` receives security
-fixes and rule updates.
+Only the latest `2.x` release line of `mcpsheriff` receives security fixes and
+rule updates.
 
 ## Security Model of `mcpsheriff`
 
 - **Static-first config scanning:** `mcpsheriff scan` never spawns child
-  processes or sends network requests unless you explicitly pass `--live`.
+  processes or makes outbound network calls unless you explicitly pass `--live`
+  or `--check-cve` (which queries `api.osv.dev` batch advisories for pinned
+  npm/PyPI package versions only).
+- **Workspace-jailed `mcp-serve`:** `mcpsheriff mcp-serve` disables stdio
+  command execution (`--allow-exec`), local/private HTTP probing
+  (`--allow-private-http`), and global home config reads (`--allow-global`)
+  by default, and enforces an SSRF block on loopback, RFC 1918, and cloud
+  metadata hosts.
 - **Sanitized child environments:** `mcpsheriff run` passes only a minimal
   safe environment variable allowlist to stdio child servers unless you pass
   `--pass-env` or `--inherit-env`.
 - **Passive by default:** active traversal probes (`MCP-SEC-003`) require an
   explicit `--active-security` opt-in flag.
 - **Zero telemetry:** `mcpsheriff` sends no analytics, usage metrics, or local
-  configurations to any external service.
+  configurations to any tracking service.
 
 ## Reporting a Vulnerability
 

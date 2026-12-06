@@ -12,7 +12,7 @@
   description: Static-safe prompt injection, exfiltration, and wildcard hook check
   entry: mcpsheriff scan --no-global --fail-on high
   language: python
-  files: '(\.mcp\.json|mcp\.json|SKILL\.md|CLAUDE\.md|AGENTS\.md|\.cursorrules|\.cursor/rules/.*|\.claude/settings.*\.json|\.cursor/hooks\.json|copilot-instructions\.md)$'
+  files: '(\.mcp\.json|mcp\.json|SKILL\.md|CLAUDE\.md|AGENTS\.md|\.cursorrules|\.cursor/rules/.*|\.claude/skills/.*|\.agents/skills/.*|\.claude/settings.*\.json|\.cursor/hooks\.json|copilot-instructions\.md)$'
   pass_filenames: false
 
 - id: mcpsheriff-verify

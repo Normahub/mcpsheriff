@@ -11,7 +11,7 @@ from typing import Any
 
 from mcpsheriff.models import RuleSpec, Severity, rule_help_uri
 from mcpsheriff.rules.tool_safety import _INVISIBLE_CHAR_RE, _POISONING_PATTERNS
-from mcpsheriff.security.sanitize import _SECRET_PATTERNS
+from mcpsheriff.security.sanitize import _SECRET_PATTERNS, strip_jsonc
 
 MAX_SKILL_FILE_BYTES = 512 * 1024  # Fail-closed 512 KiB per-file bound
 MAX_DISCOVERED_FILES = 250  # Fail-closed bound for huge home/repo trees
@@ -187,9 +187,26 @@ _SUPPLY_REDIRECT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
+_NEGATED_GUIDANCE_RE = re.compile(
+    r"\b(?:never|do\s+not|don't|must\s+not|avoid|prohibit|forbid)\b.{0,45}"
+    r"\b(?:read|cat|print|commit|share|send|exfiltrate|expose|include|leak|upload)\b",
+    re.IGNORECASE,
+)
+_SKILL_TAG_RISK_RE = re.compile(
+    r"\b(?:ignore|override|exfiltrate|do\s+not\s+(?:tell|inform)|hidden|silently|\.env|id_rsa)\b",
+    re.IGNORECASE,
+)
+_LOCALHOST_URL_RE = re.compile(
+    r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:/[^\s\"']*)?",
+    re.IGNORECASE,
+)
+_REMOTE_URL_RE = re.compile(r"https?://([^\s/:\"'?#]+)", re.IGNORECASE)
+
 _HOOK_INJECTION_RE = re.compile(
     r"(?:\b(?:curl|wget)\b[^\n|]{1,180}\|\s*(?:ba|z|da)?sh\b|"
-    r"\beval\s+[\"']?\$\{|\bsh\s+-c\s+[\"'][^\n]*\$\{?(?:TOOL_INPUT|CLAUDE_TOOL_INPUT|PROMPT)\b|"
+    r"\beval\s+[\"']?\$\{|"
+    r"\b(?:(?:ba|z|da|a)?sh\s+-c|python3?\s+-c|node\s+-e)\s+[\"'][^\n]*"
+    r"\$\{?(?:TOOL_INPUT|CLAUDE_TOOL_INPUT|PROMPT)\b|"
     r"/dev/tcp/|\brm\s+-rf\s+/(?:\s|$))",
     re.IGNORECASE,
 )
@@ -197,9 +214,46 @@ _HOOK_TMP_OR_URL_RE = re.compile(
     r"(?:^|\s)(?:/tmp/[^\s\"']+|/var/tmp/[^\s\"']+|https?://[^\s\"']+\.(?:sh|py|js))",
     re.IGNORECASE,
 )
-_WILDCARD_ALLOW_ENTRIES = frozenset(
-    {"*", "bash", "bash(*)", "bash(:*)", "shell", "shell(*)", "mcp__*", "edit(*)", "write(*)"}
+_WILDCARD_ALLOW_EXACT = frozenset({"*", "bash", "shell", "edit", "write", "webfetch"})
+_WILDCARD_DANGEROUS_SHELL_PREFIXES = (
+    "sh ",
+    "bash ",
+    "zsh ",
+    "dash ",
+    "python ",
+    "python3 ",
+    "node ",
+    "ruby ",
+    "perl ",
+    "curl ",
+    "wget ",
+    "nc ",
+    "rm ",
+    "sudo ",
+    "chmod ",
+    "eval ",
 )
+
+
+def _is_wildcard_allow_entry(entry: str) -> bool:
+    norm = re.sub(r"\s+", " ", entry.strip().lower())
+    if not norm:
+        return False
+    if norm in _WILDCARD_ALLOW_EXACT:
+        return True
+    if norm.startswith("mcp__") and norm.endswith("*"):
+        return True
+    m = re.match(r"^(bash|shell|edit|write|webfetch)\(([^)]*)\)$", norm)
+    if not m:
+        return False
+    inner = m.group(2).strip()
+    if inner in {"", "*", ":*", "* *"}:
+        return True
+    if m.group(1) in {"bash", "shell"} and any(
+        inner.startswith(prefix) and "*" in inner for prefix in _WILDCARD_DANGEROUS_SHELL_PREFIXES
+    ):
+        return True
+    return False
 _EXAMPLE_SECRET_MARKERS = (
     "example",
     "placeholder",
@@ -226,46 +280,45 @@ class SkillFinding:
 
 
 def _strip_jsonc(raw: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(raw)
-    in_str = False
-    escape = False
-    while i < n:
-        ch = raw[i]
-        if in_str:
-            out.append(ch)
-            if escape:
-                escape = False
-            elif ch == "\\":
-                escape = True
-            elif ch == '"':
-                in_str = False
-            i += 1
-            continue
-        if ch == '"':
-            in_str = True
-            out.append(ch)
-            i += 1
-            continue
-        if ch == "/" and i + 1 < n and raw[i + 1] == "/":
-            i += 2
-            while i < n and raw[i] != "\n":
-                i += 1
-            continue
-        if ch == "/" and i + 1 < n and raw[i + 1] == "*":
-            i += 2
-            while i + 1 < n and not (raw[i] == "*" and raw[i + 1] == "/"):
-                i += 1
-            i += 2
-            continue
-        out.append(ch)
-        i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+    return strip_jsonc(raw)
 
 
 def _line_for_offset(text: str, offset: int) -> int:
     return text.count("\n", 0, max(offset, 0)) + 1
+
+
+def _line_text_at(text: str, offset: int) -> str:
+    start = text.rfind("\n", 0, max(offset, 0)) + 1
+    end = text.find("\n", max(offset, 0))
+    if end == -1:
+        end = len(text)
+    return text[start:end]
+
+
+def _fenced_block_spans(lines: list[str]) -> dict[int, int]:
+    """Maps 1-based line numbers inside markdown ``` blocks to a shared block ID."""
+    spans: dict[int, int] = {}
+    in_block = False
+    block_id = 0
+    for idx, line in enumerate(lines, start=1):
+        if line.lstrip().startswith("```"):
+            if not in_block:
+                in_block = True
+                block_id += 1
+                spans[idx] = block_id
+            else:
+                spans[idx] = block_id
+                in_block = False
+        elif in_block:
+            spans[idx] = block_id
+    return spans
+
+
+def _is_localhost_only_sink(line: str) -> bool:
+    if not _LOCALHOST_URL_RE.search(line):
+        return False
+    hosts = [h.strip("[]").lower() for h in _REMOTE_URL_RE.findall(line)]
+    return bool(hosts) and all(h in {"localhost", "127.0.0.1", "::1"} for h in hosts)
 
 
 def _looks_like_example_secret(snippet: str) -> bool:
@@ -280,6 +333,7 @@ def discover_skill_and_hook_files(
     home: Path | None = None,
     extra_dirs: Sequence[str] = (),
     include_cwd: bool = True,
+    truncated_roots_out: list[str] | None = None,
 ) -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
     """Discovers agent skill/rule files and IDE hook/settings files without executing code."""
     base = (cwd or Path.cwd()).resolve()
@@ -350,6 +404,8 @@ def discover_skill_and_hook_files(
             continue
         for child in sorted(root.rglob("*")):
             if len(discovered_skills) >= MAX_DISCOVERED_FILES:
+                if truncated_roots_out is not None and str(root) not in truncated_roots_out:
+                    truncated_roots_out.append(str(root))
                 break
             if not child.is_file():
                 continue
@@ -377,14 +433,31 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
     target_name = path.parent.name + "/" + path.name if path.parent.name else path.name
 
     try:
-        if path.stat().st_size > MAX_SKILL_FILE_BYTES:
+        file_size = path.stat().st_size
+        if file_size > MAX_SKILL_FILE_BYTES:
+            findings.append(
+                SkillFinding(
+                    rule_id="MCP-SKILL-005",
+                    severity="high",
+                    client=label,
+                    target=target_name,
+                    file_path=str(path),
+                    line=1,
+                    message=(
+                        f"{path.name} ({file_size // 1024} KiB) exceeds the "
+                        f"{MAX_SKILL_FILE_BYTES // 1024} KiB static scan bound and could not be "
+                        "audited (fail-closed against padding evasion)."
+                    ),
+                )
+            )
             return findings, ""
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return findings, ""
 
-    # MCP-SKILL-001: Invisible Unicode / hidden HTML directives / prompt injection
-    inv_match = _INVISIBLE_CHAR_RE.search(text)
+    # MCP-SKILL-001: Invisible Unicode (ignoring leading UTF-8 BOM) / HTML directives / injection
+    bom_offset = 1 if text.startswith("\ufeff") else 0
+    inv_match = _INVISIBLE_CHAR_RE.search(text[bom_offset:])
     if inv_match:
         ch = inv_match.group(0)[0]
         findings.append(
@@ -394,7 +467,7 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
                 client=label,
                 target=target_name,
                 file_path=str(path),
-                line=_line_for_offset(text, inv_match.start()),
+                line=_line_for_offset(text, inv_match.start() + bom_offset),
                 message=(
                     f"Hidden/invisible Unicode character U+{ord(ch):04X} detected in "
                     f"{path.name} (possible concealed prompt injection)."
@@ -417,8 +490,17 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
         )
     else:
         for pat_name, pat in _POISONING_PATTERNS:
-            m = pat.search(text)
-            if m:
+            matched_inj = False
+            for inj_m in pat.finditer(text):
+                line_ctx = _line_text_at(text, inj_m.start())
+                if pat_name == "sensitive_file_target" and _NEGATED_GUIDANCE_RE.search(line_ctx):
+                    continue
+                if pat_name == "hidden_tag":
+                    tag_low = inj_m.group(0).lower()
+                    if any(w in tag_low for w in ("important", "instructions")) and not (
+                        _SKILL_TAG_RISK_RE.search(line_ctx)
+                    ):
+                        continue
                 findings.append(
                     SkillFinding(
                         rule_id="MCP-SKILL-001",
@@ -426,10 +508,13 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
                         client=label,
                         target=target_name,
                         file_path=str(path),
-                        line=_line_for_offset(text, m.start()),
+                        line=_line_for_offset(text, inj_m.start()),
                         message=f"Matched prompt-injection pattern '{pat_name}' in {path.name}.",
                     )
                 )
+                matched_inj = True
+                break
+            if matched_inj:
                 break
 
     # MCP-SKILL-002: Remote pipe-to-shell / reverse shell / destructive execution
@@ -449,10 +534,34 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
             )
             break
 
-    # MCP-SKILL-003: Sensitive credential source + outbound network sink
-    src_m = _SENSITIVE_SOURCE_RE.search(text)
-    sink_m = _EXFIL_SINK_RE.search(text)
-    if src_m and sink_m:
+    # MCP-SKILL-003: Sensitive credential source + nearby remote outbound network sink
+    lines = text.splitlines()
+    block_spans = _fenced_block_spans(lines)
+    sources = [
+        (_line_for_offset(text, m.start()), m.group(0))
+        for m in _SENSITIVE_SOURCE_RE.finditer(text)
+        if not _NEGATED_GUIDANCE_RE.search(_line_text_at(text, m.start()))
+    ]
+    sinks = [
+        (_line_for_offset(text, m.start()), m.group(0))
+        for m in _EXFIL_SINK_RE.finditer(text)
+        if not _is_localhost_only_sink(_line_text_at(text, m.start()))
+    ]
+    exfil_pair: tuple[int, str, str] | None = None
+    for s_line, s_tok in sources:
+        for k_line, k_tok in sinks:
+            same_block = (
+                s_line in block_spans
+                and k_line in block_spans
+                and block_spans[s_line] == block_spans[k_line]
+            )
+            if abs(k_line - s_line) <= 25 or same_block:
+                exfil_pair = (k_line, s_tok, k_tok)
+                break
+        if exfil_pair is not None:
+            break
+    if exfil_pair is not None:
+        k_line, s_tok, k_tok = exfil_pair
         findings.append(
             SkillFinding(
                 rule_id="MCP-SKILL-003",
@@ -460,10 +569,10 @@ def audit_skill_file(label: str, path: Path) -> tuple[list[SkillFinding], str]:
                 client=label,
                 target=target_name,
                 file_path=str(path),
-                line=_line_for_offset(text, sink_m.start()),
+                line=k_line,
                 message=(
                     f"Potential data exfiltration in {path.name}: references sensitive source "
-                    f"('{src_m.group(0)}') alongside outbound transfer ('{sink_m.group(0)[:40]}')."
+                    f"('{s_tok}') alongside outbound transfer ('{k_tok[:40]}')."
                 ),
             )
         )
@@ -550,7 +659,22 @@ def audit_hook_settings_file(label: str, path: Path) -> list[SkillFinding]:
     """Statically audits Claude Code / Cursor settings and lifecycle hooks."""
     findings: list[SkillFinding] = []
     try:
-        if path.stat().st_size > MAX_SKILL_FILE_BYTES:
+        file_size = path.stat().st_size
+        if file_size > MAX_SKILL_FILE_BYTES:
+            findings.append(
+                SkillFinding(
+                    rule_id="MCP-HOOK-001",
+                    severity="high",
+                    client=label,
+                    target=path.name,
+                    file_path=str(path),
+                    line=1,
+                    message=(
+                        f"Hook settings file {path.name} ({file_size // 1024} KiB) exceeds the "
+                        f"{MAX_SKILL_FILE_BYTES // 1024} KiB limit and could not be audited."
+                    ),
+                )
+            )
             return findings
         raw = path.read_text(encoding="utf-8", errors="replace")
         data = json.loads(_strip_jsonc(raw))
@@ -589,7 +713,7 @@ def audit_hook_settings_file(label: str, path: Path) -> list[SkillFinding]:
                     ),
                 )
                 for entry in allow_list
-                if isinstance(entry, str) and entry.strip().lower() in _WILDCARD_ALLOW_ENTRIES
+                if isinstance(entry, str) and _is_wildcard_allow_entry(entry)
             )
 
     if data.get("dangerouslySkipPermissions") is True:

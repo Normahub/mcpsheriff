@@ -9,6 +9,7 @@ from typing import Any
 from mcpsheriff import __version__
 from mcpsheriff.compliance import compliance_dict, sarif_tags_for_rule
 from mcpsheriff.models import RULE_SPECS, RunReport, Severity
+from mcpsheriff.policy import POLICY_RULES
 from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
 
 SARIF_SCHEMA = "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json"
@@ -43,7 +44,7 @@ def render_sarif(report: RunReport, redactor: SecretRedactor) -> dict[str, Any]:
                 ),
             },
         }
-        for spec in RULE_SPECS
+        for spec in (*RULE_SPECS, *POLICY_RULES)
     ]
 
     sarif_results: list[dict[str, Any]] = []

@@ -258,7 +258,7 @@ async def test_chaos_3_url_validation_loopback_variants_and_probe_failures():
             raise ProtocolError("connection reset by peer")
 
     origin_err = await check_http_origin(_make_ctx(_BrokenProbeSession("http://127.0.0.1:3001/mcp")))
-    assert origin_err.status == "fail"
+    assert origin_err.status == "error"
 
     class _Origin204Session(HttpSession):
         async def raw_probe(self, method: str, *, headers=None, body=None, timeout=None):

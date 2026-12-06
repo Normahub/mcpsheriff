@@ -21,7 +21,7 @@ jobs:
         with:
           mode: scan
           args: '--no-global --compliance owasp-mcp'
-          rules: examples/custom-rules/corporate-policy.yaml
+          # rules: examples/custom-rules/corporate-policy.yaml  # Optional custom policy file
           html-file: mcpsheriff-report.html
           sarif-file: mcpsheriff.sarif
           json-file: mcpsheriff.json

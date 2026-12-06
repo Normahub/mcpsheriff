@@ -104,11 +104,22 @@ async def test_http_origin_severity_matrix_and_host_skip_on_remote():
     assert origin_pub.details.get("public_unauthenticated_cors") is True
     assert _by_name(rep_pub, "http.host_header").status == "skip"
 
-    # 2. Remote CORS with Access-Control-Allow-Credentials: true -> critical
-    sess_cred = _mock_remote_session(
+    # 2a. Remote ACAO: * with Access-Control-Allow-Credentials: true -> medium (Fetch blocks)
+    sess_star_cred = _mock_remote_session(
         "https://public-mcp.example/mcp",
         cors_headers={
             "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Credentials": "true",
+        },
+    )
+    rep_star_cred = await run_suite(sess_star_cred, only=["http.origin"])
+    assert _by_name(rep_star_cred, "http.origin").severity == "medium"
+
+    # 2b. Remote reflected Origin + Access-Control-Allow-Credentials: true -> critical
+    sess_cred = _mock_remote_session(
+        "https://public-mcp.example/mcp",
+        cors_headers={
+            "Access-Control-Allow-Origin": "https://evil.mcpsheriff.invalid",
             "Access-Control-Allow-Credentials": "true",
         },
     )

@@ -8,7 +8,7 @@ import json
 import os
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mcpsheriff.security.sanitize import SecretRedactor, build_sanitized_env, strip_terminal_escapes
@@ -30,6 +30,7 @@ class StdioSession(AsyncMcpSession):
         timeout: float = 30.0,
         pass_env: Sequence[str] = (),
         inherit_env: bool = False,
+        extra_env: Mapping[str, str] | None = None,
         redactor: SecretRedactor | None = None,
     ) -> None:
         if not command:
@@ -39,6 +40,7 @@ class StdioSession(AsyncMcpSession):
         self._timeout = timeout
         self._pass_env = list(pass_env)
         self._inherit_env = inherit_env
+        self._extra_env = dict(extra_env or {})
         self._redactor = redactor or SecretRedactor()
 
         self.stdout_noise: list[str] = []
@@ -76,6 +78,8 @@ class StdioSession(AsyncMcpSession):
         if self._proc is not None:
             return
         env = build_sanitized_env(self._pass_env, inherit_env=self._inherit_env)
+        if self._extra_env:
+            env.update(self._extra_env)
         try:
             self._proc = await asyncio.create_subprocess_exec(
                 *self._command,

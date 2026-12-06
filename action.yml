@@ -144,6 +144,7 @@ runs:
       shell: bash
       run: |
         VENV_DIR="${RUNNER_TEMP:-/tmp}/mcpsheriff-venv"
+        BIN_DIR="${RUNNER_TEMP:-/tmp}/mcpsheriff-bin"
         python -m venv "$VENV_DIR"
         if [ -x "$VENV_DIR/bin/python" ]; then
           VENV_PY="$VENV_DIR/bin/python"
@@ -151,6 +152,14 @@ runs:
           VENV_PY="$VENV_DIR/Scripts/python.exe"
         fi
         "$VENV_PY" -m pip install --upgrade "$GITHUB_ACTION_PATH"
+        mkdir -p "$BIN_DIR"
+        VENV_PY_POSIX="${VENV_PY//\\//}"
+        printf '#!/usr/bin/env bash\nexec "%s" -m mcpsheriff "$@"\n' "$VENV_PY_POSIX" > "$BIN_DIR/mcpsheriff"
+        chmod +x "$BIN_DIR/mcpsheriff"
+        if [ -x "$VENV_DIR/Scripts/python.exe" ]; then
+          printf '@echo off\r\n"%s" -m mcpsheriff %%*\r\n' "$VENV_PY" > "$BIN_DIR/mcpsheriff.cmd"
+        fi
+        echo "$BIN_DIR" >> "$GITHUB_PATH"
         echo "venv_py=$VENV_PY" >> "$GITHUB_OUTPUT"
 
     - name: Execute mcpsheriff

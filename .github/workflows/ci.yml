@@ -58,3 +58,25 @@ jobs:
         with:
           name: dist
           path: dist/
+
+  action-e2e:
+    name: Composite Action E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          command: python tests/servers.py
+          fail-on: high
+          profile: strict
+          sarif-file: mcpsheriff.sarif
+          json-file: mcpsheriff.json
+      - name: Verify action outputs exist
+        shell: bash
+        run: |
+          test -s mcpsheriff.sarif
+          test -s mcpsheriff.json

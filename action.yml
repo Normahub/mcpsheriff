@@ -58,12 +58,13 @@ runs:
 
     - name: Install mcpsheriff
       shell: bash
-      run: python -m pip install --upgrade "${{ github.action_path }}"
+      run: python -m pip install --upgrade "$GITHUB_ACTION_PATH"
 
     - name: Execute mcpsheriff
       id: run
       shell: bash
       env:
+        PYTHONUTF8: '1'
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_HTTP_URL: ${{ inputs.http-url }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
@@ -73,42 +74,73 @@ runs:
         INPUT_JSON_FILE: ${{ inputs.json-file }}
         INPUT_ACTIVE_SECURITY: ${{ inputs.active-security }}
       run: |
-        set -euo pipefail
-        summary_file=$(mktemp "${RUNNER_TEMP:-/tmp}/mcpsheriff-summary.XXXXXX.md")
-        trap 'rm -f "$summary_file"' EXIT
-        args=(
-          run
-          --fail-on "$INPUT_FAIL_ON"
-          --profile "$INPUT_PROFILE"
-          --json "$INPUT_JSON_FILE"
-          --sarif "$INPUT_SARIF_FILE"
-          --markdown "$summary_file"
-        )
-        if [[ -n "$INPUT_SNAPSHOT" ]]; then
-          args+=(--snapshot "$INPUT_SNAPSHOT")
-        fi
-        if [[ "$INPUT_ACTIVE_SECURITY" == "true" ]]; then
-          args+=(--active-security)
-        fi
-        echo "json_report=$INPUT_JSON_FILE" >> "$GITHUB_OUTPUT"
-        echo "sarif_report=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
+        python - <<'PY'
+        import os
+        import shlex
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
 
-        set +e
-        if [[ -n "$INPUT_HTTP_URL" ]]; then
-          mcpsheriff "${args[@]}" --http "$INPUT_HTTP_URL"
-        elif [[ -n "$INPUT_COMMAND" ]]; then
-          # Parse shell-quoted arguments cleanly via shlex into NUL-delimited argv.
-          mapfile -d '' -t cmd_parts < <(
-            python -c 'import os, shlex, sys; sys.stdout.buffer.write(b"\0".join(s.encode("utf-8") for s in shlex.split(os.environ["INPUT_COMMAND"])))'
-          )
-          mcpsheriff "${args[@]}" -- "${cmd_parts[@]}"
-        else
-          echo "Provide either command or http-url input." >&2
-          exit 2
-        fi
-        rc=$?
-        set -e
-        if [[ -s "$summary_file" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-          cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
-        fi
-        exit "$rc"
+        fail_on = os.environ["INPUT_FAIL_ON"]
+        profile = os.environ["INPUT_PROFILE"]
+        sarif_file = os.environ["INPUT_SARIF_FILE"]
+        json_file = os.environ["INPUT_JSON_FILE"]
+        snapshot = os.environ.get("INPUT_SNAPSHOT", "").strip()
+        active = os.environ.get("INPUT_ACTIVE_SECURITY", "false").strip().lower() == "true"
+        http_url = os.environ.get("INPUT_HTTP_URL", "").strip()
+        raw_cmd = os.environ.get("INPUT_COMMAND", "").strip()
+
+        github_output = os.environ.get("GITHUB_OUTPUT", "")
+        if github_output:
+            with open(github_output, "a", encoding="utf-8") as fh:
+                fh.write(f"json_report={json_file}\n")
+                fh.write(f"sarif_report={sarif_file}\n")
+
+        tmp_root = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir())
+        fd, summary_name = tempfile.mkstemp(prefix="mcpsheriff-summary-", suffix=".md", dir=str(tmp_root))
+        os.close(fd)
+        summary_path = Path(summary_name)
+
+        try:
+            args = [
+                sys.executable,
+                "-m",
+                "mcpsheriff",
+                "run",
+                "--fail-on",
+                fail_on,
+                "--profile",
+                profile,
+                "--json",
+                json_file,
+                "--sarif",
+                sarif_file,
+                "--markdown",
+                str(summary_path),
+            ]
+            if snapshot:
+                args.extend(["--snapshot", snapshot])
+            if active:
+                args.append("--active-security")
+
+            if http_url:
+                args.extend(["--http", http_url])
+            elif raw_cmd:
+                posix = os.name != "nt" or "\\" not in raw_cmd
+                args.extend(["--", *shlex.split(raw_cmd, posix=posix)])
+            else:
+                print("Provide either command or http-url input.", file=sys.stderr)
+                raise SystemExit(2)
+
+            proc = subprocess.run(args, check=False)
+            step_summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+            if step_summary and summary_path.is_file():
+                content = summary_path.read_text(encoding="utf-8", errors="replace")
+                if content:
+                    with open(step_summary, "a", encoding="utf-8") as fh:
+                        fh.write(content)
+            raise SystemExit(proc.returncode)
+        finally:
+            summary_path.unlink(missing_ok=True)
+        PY

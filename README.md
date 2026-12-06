@@ -78,6 +78,29 @@ mcpsheriff run --snapshot mcp.snapshot.json -- python server.py
 ANSI color is enabled automatically on TTY stdout and disabled when piping,
 setting `NO_COLOR`, or passing `--no-color`.
 
+## Ecosystem Audit (2026)
+
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-dark.png"
+  >
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-light.png"
+  >
+  <img
+    alt="State of MCP Server Conformance and Security (2026) benchmark chart"
+    src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-light.png"
+  >
+</picture>
+
+- **31 of 48** live servers completed a full JSON-RPC handshake (`24` npm/PyPI stdio packages, `7` public Streamable HTTP endpoints; passive checks only).
+- **54.8% (`17/31`)** passed all checks with zero failures; **45.2% (`14/31`)** failed at least one conformance or security check.
+- **70.8% (`17/24`)** of stdio servers passed vs. **0.0% (`0/7`)** of public Streamable HTTP endpoints (`6` failed `MCP-HTTP-001` `Origin` validation; `5` failed `MCP-HTTP-002` `MCP-Protocol-Version` headers).
+- **5** servers failed `MCP-PROTO-003` unknown-tool JSON-RPC errors and **4** failed `MCP-PROTO-007` unknown-method recovery; median / p95 `tools/list` latency was **1.3 ms / 222.7 ms**.
+- Full breakdown & raw data: [`benchmarks/ecosystem-audit-2026/REPORT.md`](benchmarks/ecosystem-audit-2026/REPORT.md) | [`results.json`](benchmarks/ecosystem-audit-2026/results.json) | [`run_audit.py`](benchmarks/ecosystem-audit-2026/run_audit.py).
+
 ## Rule Suites (20 Checks)
 
 Inspect all rules and IDs anytime via `mcpsheriff list-checks`:

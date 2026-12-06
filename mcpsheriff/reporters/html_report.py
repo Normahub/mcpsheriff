@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from mcpsheriff import __version__
 from mcpsheriff.compliance import build_owasp_matrix, compliance_dict
-from mcpsheriff.models import RULE_BY_ID, RunReport
+from mcpsheriff.models import RULE_BY_ID, RunReport, rule_help_uri
 from mcpsheriff.security.sanitize import SecretRedactor, strip_terminal_escapes
 
 if TYPE_CHECKING:
@@ -40,7 +40,12 @@ def _build_html_document(
     owasp_rows: list[dict[str, object]],
 ) -> str:
     grade_col = _grade_color(grade)
-    verdict_cls = "badge-pass" if verdict == "PASS" else "badge-fail"
+    if verdict == "PASS":
+        verdict_cls = "badge-pass"
+    elif verdict in ("NO TARGETS", "SKIP"):
+        verdict_cls = "badge-neutral"
+    else:
+        verdict_cls = "badge-fail"
     kpi_html = "".join(
         f'<div class="kpi"><div class="kpi-l">{_esc(lbl)}</div>'
         f'<div class="kpi-v">{_esc(val)}</div>'
@@ -83,8 +88,8 @@ def _build_html_document(
     .brand {{ display:flex; align-items:center; gap:12px; }}
     .logo {{
       width:42px; height:42px; border-radius:11px; display:grid; place-items:center;
-      font-weight:900; font-size:22px; color:#0b0e14;
-      background:linear-gradient(135deg,#22c55e,#3b82f6);
+      background:linear-gradient(145deg,#0f172a,#111c2d);
+      border:1px solid rgba(16,185,129,.42);
     }}
     h1 {{ font-size:22px; font-weight:800; }}
     .sub {{ font-size:13px; color:var(--muted); }}
@@ -102,9 +107,19 @@ def _build_html_document(
       background:rgba(34,197,94,.16); color:#4ade80; border:1px solid rgba(34,197,94,.4);
       padding:3px 9px; border-radius:999px; font-size:12px; font-weight:800;
     }}
+    .badge-neutral {{
+      background:rgba(148,163,184,.16); color:var(--muted); border:1px solid var(--border);
+      padding:3px 9px; border-radius:999px; font-size:12px; font-weight:800;
+    }}
     .badge-fail {{
       background:rgba(239,68,68,.16); color:#f87171; border:1px solid rgba(239,68,68,.4);
       padding:3px 9px; border-radius:999px; font-size:12px; font-weight:800;
+    }}
+    html[data-theme="light"] .badge-pass {{
+      color:#15803d; border-color:rgba(21,128,61,.35);
+    }}
+    html[data-theme="light"] .badge-fail {{
+      color:#b91c1c; border-color:rgba(185,28,28,.35);
     }}
     .kpis {{
       display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
@@ -156,6 +171,12 @@ def _build_html_document(
     .pill-low,.pill-skip,.pill-not_evaluated,.pill-info {{
       background:rgba(148,163,184,.16); color:var(--muted);
     }}
+    html[data-theme="light"] .pill-pass {{ color:#15803d; }}
+    html[data-theme="light"] .pill-fail,
+    html[data-theme="light"] .pill-critical,
+    html[data-theme="light"] .pill-error {{ color:#b91c1c; }}
+    html[data-theme="light"] .pill-high,
+    html[data-theme="light"] .pill-medium {{ color:#b45309; }}
     .tags {{ display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }}
     .tag {{
       font-family:var(--mono); font-size:10.5px; padding:1px 6px; border-radius:4px;
@@ -169,7 +190,21 @@ def _build_html_document(
   <div class="wrap">
     <header>
       <div class="brand">
-        <div class="logo">M</div>
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="24" height="24" fill="none">
+            <path d="M18 3L5 8.5v9.2c0 8.1 5.5 14.3 13 16.3 7.5-2 13-8.2 13-16.3V8.5L18 3Z"
+                  fill="url(#ms-shield)" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4"/>
+            <path d="M13 18.2l3.4 3.4L23.5 14" stroke="#ffffff" stroke-width="2.6"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="ms-shield" x1="5" y1="3" x2="31" y2="34"
+                              gradientUnits="userSpaceOnUse">
+                <stop stop-color="#10b981"/>
+                <stop offset="1" stop-color="#06b6d4"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
         <div>
           <h1>{_esc(title)}</h1>
           <div class="sub">{_esc(subtitle)}</div>
@@ -235,7 +270,7 @@ def _build_html_document(
       <a href="https://github.com/normahubcc/mcpsheriff"
          target="_blank" rel="noopener">mcpsheriff</a>
       v{_esc(__version__)}
-      (<a href="https://normahub.cc" target="_blank" rel="noopener">Norma</a>)
+      (<a href="https://github.com/normahubcc" target="_blank" rel="noopener">Norma</a>)
       · Zero LLM calls · Zero external assets
     </footer>
   </div>
@@ -267,9 +302,15 @@ def _build_html_document(
       const htmlRows = filtered.map((r) => {{
         const tags = (r.tags || []).map((t) => `<span class="tag">${{esc(t)}}</span>`).join('');
         const stLbl = esc(r.status.toUpperCase());
+        const href = /^https:\\/\\//i.test(r.help_uri || '') ? r.help_uri : '';
+        const ruleCell = href
+          ? `<a href="${{esc(href)}}" target="_blank" rel="noopener" ` +
+            `style="color:inherit;text-decoration:underline dotted">` +
+            `<strong>${{esc(r.rule_id)}}</strong></a>`
+          : `<strong>${{esc(r.rule_id)}}</strong>`;
         return `<tr>
           <td class="nowrap"><span class="pill pill-${{esc(r.status)}}">${{stLbl}}</span></td>
-          <td class="mono nowrap"><strong>${{esc(r.rule_id)}}</strong></td>
+          <td class="mono nowrap">${{ruleCell}}</td>
           <td class="nowrap">
             <span class="pill pill-${{esc(r.severity)}}">${{esc(r.severity)}}</span>
           </td>
@@ -382,6 +423,7 @@ def render_scan_html(
                 "target": f"{f.client}/{f.server}",
                 "message": strip_terminal_escapes(report.redactor.redact(f.message)),
                 "tags": tags,
+                "help_uri": rule_help_uri(f.rule_id),
             }
         )
 
@@ -392,6 +434,11 @@ def render_scan_html(
             comp = compliance_dict(res.rule_id)
             tags = [*comp["owasp_mcp"], *comp["mitre_atlas"], *comp["cwe"]]
             failed_ids.append(res.rule_id)
+            help_uri = (
+                RULE_BY_ID[res.rule_id].help_uri
+                if res.rule_id in RULE_BY_ID
+                else rule_help_uri(res.rule_id)
+            )
             rows.append(
                 {
                     "status": res.status,
@@ -400,6 +447,7 @@ def render_scan_html(
                     "target": f"{srv_label}/{res.name}",
                     "message": strip_terminal_escapes(report.redactor.redact(res.message)),
                     "tags": tags,
+                    "help_uri": help_uri,
                 }
             )
 

@@ -15,26 +15,22 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Install mcpsheriff
         run: python -m pip install -e .
-      - name: Run evals and refresh docs/data.json metadata
+      - name: Run evals and refresh docs/data.json + static SEO pages
         run: |
           python - <<'PY'
           import json
+          import statistics
           import subprocess
           import sys
           from pathlib import Path
           from mcpsheriff import __version__
-          from mcpsheriff.compliance import compliance_dict
-          from mcpsheriff.models import RULE_SPECS
-          from mcpsheriff.policy import POLICY_RULES
-          from mcpsheriff.scanner import SCAN_RULES
-          from mcpsheriff.skills_scanner import SKILL_AND_HOOK_RULES
-          from mcpsheriff.supply_chain import SUPPLY_CHAIN_RULES
+          from mcpsheriff.mcp_server import _all_catalog_specs
 
           eval_proc = subprocess.run(
               [sys.executable, "evals/run_evals.py", "--json"],
@@ -43,46 +39,53 @@ jobs:
               text=True,
           )
           eval_data = json.loads(eval_proc.stdout)
+          case_times = [
+              float(c["elapsed_ms"])
+              for c in eval_data.get("cases", [])
+              if isinstance(c.get("elapsed_ms"), (int, float))
+          ]
 
           data_path = Path("docs/data.json")
           data = json.loads(data_path.read_text(encoding="utf-8"))
-          all_specs = (
-              *RULE_SPECS,
-              *SCAN_RULES,
-              *SKILL_AND_HOOK_RULES,
-              *SUPPLY_CHAIN_RULES,
-              *POLICY_RULES,
-          )
           data["mcpsheriff_version"] = __version__
           data["rules"] = [
               {
-                  "rule_id": s.rule_id,
-                  "name": s.name,
-                  "category": s.category,
-                  "severity": s.default_severity,
-                  "title": s.title,
-                  "help_uri": s.help_uri,
-                  **compliance_dict(s.rule_id),
+                  "rule_id": s["rule_id"],
+                  "name": s["name"],
+                  "category": s["category"],
+                  "severity": s["severity"],
+                  "title": s["title"],
+                  "help_uri": s["help_uri"],
+                  "owasp_mcp": s["compliance"]["owasp_mcp"],
+                  "mitre_atlas": s["compliance"]["mitre_atlas"],
+                  "cwe": s["compliance"]["cwe"],
+                  "compliance": s["compliance"],
               }
-              for s in all_specs
+              for s in _all_catalog_specs()
           ]
           data["evals"] = {
               "total_cases": eval_data["total_cases"],
               "benign_cases": eval_data["benign_cases"],
               "malicious_cases": eval_data["malicious_cases"],
+              "tp": eval_data["tp"],
+              "fp": eval_data["fp"],
+              "tn": eval_data["tn"],
+              "fn": eval_data["fn"],
               "precision_pct": round(eval_data["precision"] * 100.0, 1),
               "recall_pct": round(eval_data["recall"] * 100.0, 1),
               "f1_pct": round(eval_data["f1"] * 100.0, 1),
               "fpr_pct": round(eval_data["false_positive_rate"] * 100.0, 1),
+              "median_elapsed_ms": round(statistics.median(case_times), 2) if case_times else 0.0,
           }
-          data_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          data_path.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
           PY
+          python scripts/build_docs_seo.py
       - name: Commit updated hub metadata if changed
         run: |
-          if ! git diff --quiet docs/data.json; then
+          if ! git diff --quiet docs/; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/data.json
-            git commit -m "chore(docs): refresh hub rules and evals telemetry"
+            git add docs/data.json docs/robots.txt docs/sitemap.xml docs/llms.txt docs/index.html docs/rules/ docs/state-of-mcp-security-2026/
+            git commit -m "chore(docs): refresh hub rules, evals telemetry and SEO pages"
             git push
           fi

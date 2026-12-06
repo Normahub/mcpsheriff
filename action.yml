@@ -134,8 +134,31 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Set up Python 3.12
-      uses: actions/setup-python@v5
+    - name: Check for existing Python 3.10+
+      id: pycheck
+      shell: bash
+      run: |
+        FOUND_PY=""
+        for cand in python3 python; do
+          if command -v "$cand" >/dev/null 2>&1; then
+            REAL_PY="$("$cand" -c 'import sys, venv; assert sys.version_info >= (3, 10); print(sys.executable)' 2>/dev/null || true)"
+            if [ -n "$REAL_PY" ]; then
+              FOUND_PY="$REAL_PY"
+              break
+            fi
+          fi
+        done
+        if [ -n "$FOUND_PY" ]; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "py=$FOUND_PY" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=false" >> "$GITHUB_OUTPUT"
+          echo "py=" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up Python 3.12 (fallback)
+      if: steps.pycheck.outputs.found != 'true'
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: '3.12'
 
@@ -143,9 +166,14 @@ runs:
       id: install
       shell: bash
       run: |
+        SYS_PY="${{ steps.pycheck.outputs.py }}"
+        if [ -z "$SYS_PY" ]; then
+          SYS_PY="$(command -v python3 || command -v python)"
+        fi
+        SYS_PY="${SYS_PY//\\//}"
         VENV_DIR="${RUNNER_TEMP:-/tmp}/mcpsheriff-venv"
         BIN_DIR="${RUNNER_TEMP:-/tmp}/mcpsheriff-bin"
-        python -m venv "$VENV_DIR"
+        "$SYS_PY" -m venv "$VENV_DIR"
         if [ -x "$VENV_DIR/bin/python" ]; then
           VENV_PY="$VENV_DIR/bin/python"
         else
@@ -160,7 +188,7 @@ runs:
           printf '@echo off\r\n"%s" -m mcpsheriff %%*\r\n' "$VENV_PY" > "$BIN_DIR/mcpsheriff.cmd"
         fi
         echo "$BIN_DIR" >> "$GITHUB_PATH"
-        echo "venv_py=$VENV_PY" >> "$GITHUB_OUTPUT"
+        echo "venv_py=$VENV_PY_POSIX" >> "$GITHUB_OUTPUT"
 
     - name: Execute mcpsheriff
       id: run
@@ -192,7 +220,7 @@ runs:
         INPUT_BADGE_STYLE: ${{ inputs.badge-style }}
         INPUT_ACTIVE_SECURITY: ${{ inputs.active-security }}
       run: |
-        python - <<'PY'
+        "$MCPSHERIFF_VENV_PY" - <<'PY'
         import json
         import os
         import shlex
@@ -328,9 +356,7 @@ runs:
             if mode == "scan":
                 verdict_val = str(payload.get("verdict", "PASS" if proc.returncode == 0 else "FAIL"))
             else:
-                summ = payload.get("summary") or {}
-                if summ.get("failed", 1) == 0 and summ.get("errors", 1) == 0:
-                    verdict_val = "PASS"
+                verdict_val = "PASS" if proc.returncode == 0 else "FAIL"
 
                 if badge_svg or badge_shields:
                     badge_args = [
@@ -374,6 +400,7 @@ runs:
       if: always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request'
       shell: bash
       env:
+        MCPSHERIFF_VENV_PY: ${{ steps.install.outputs.venv_py }}
         GITHUB_TOKEN: ${{ github.token }}
         GITHUB_REPOSITORY: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -382,7 +409,7 @@ runs:
         GRADE: ${{ steps.run.outputs.grade }}
         VERDICT: ${{ steps.run.outputs.verdict }}
       run: |
-        python - <<'PY'
+        "$MCPSHERIFF_VENV_PY" - <<'PY'
         import json
         import os
         import urllib.error
@@ -445,6 +472,6 @@ runs:
 
     - name: Upload SARIF to GitHub Code Scanning
       if: always() && inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != ''
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
       with:
         sarif_file: ${{ inputs.sarif-file }}

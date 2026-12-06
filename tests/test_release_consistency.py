@@ -1,0 +1,162 @@
+"""Release-consistency, SEO/GEO, catalog, and HTML reporter regression tests."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib  # type: ignore[import-not-found]
+
+from mcpsheriff import __version__
+from mcpsheriff.mcp_server import _all_catalog_specs, _tool_definitions
+from mcpsheriff.reporters.html_report import render_scan_html
+from mcpsheriff.scanner import run_config_scan
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+FORBIDDEN_STALE_TERMS = (
+    "scan_workspace",
+    "verify_lockfile",
+    "list_rules",
+    "explain_rule",
+    "MCP-AUTH-002",
+    "MCP-AUTH-003",
+)
+
+
+def test_release_versions_and_manifests_consistent() -> None:
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == __version__
+
+    srv = json.loads((REPO_ROOT / "server.json").read_text(encoding="utf-8"))
+    expected_schema = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
+    assert srv["$schema"] == expected_schema
+    assert srv["version"] == __version__
+    assert len(srv["description"]) <= 100
+    assert any(
+        p.get("registryType") == "pypi" and p.get("version") == __version__
+        for p in srv["packages"]
+    )
+    assert any(
+        p.get("registryType") == "oci"
+        and p.get("identifier") == f"ghcr.io/normahubcc/mcpsheriff:{__version__}"
+        for p in srv["packages"]
+    )
+
+    plugin = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert plugin["version"] == __version__
+    assert plugin["mcpServers"]["mcpsheriff"]["args"][0] == f"mcpsheriff@{__version__}"
+
+    marketplace = json.loads(
+        (REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
+    )
+    assert marketplace["plugins"][0]["version"] == __version__
+
+    data = json.loads((REPO_ROOT / "docs" / "data.json").read_text(encoding="utf-8"))
+    assert data["mcpsheriff_version"] == __version__
+
+    citation = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert f"version: {__version__}" in citation
+
+
+def test_docs_and_catalog_invariants() -> None:
+    tool_names = [t["name"] for t in _tool_definitions(allow_exec=False)]
+    assert len(tool_names) == 4
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    readme_zh = (REPO_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+    llms_txt = (REPO_ROOT / "docs" / "llms.txt").read_text(encoding="utf-8")
+
+    assert "mcp-name: io.github.normahubcc/mcpsheriff" in readme
+    assert "<h1>mcpsheriff</h1>" in readme
+    for tool in tool_names:
+        assert tool in readme
+        assert tool in readme_zh
+        assert tool in llms_txt
+
+    for rel in (
+        "README.md",
+        "README.zh-CN.md",
+        "CHANGELOG.md",
+        "ROADMAP.md",
+        "docs/index.html",
+    ):
+        content = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        for term in FORBIDDEN_STALE_TERMS:
+            assert term not in content, f"Stale identifier {term!r} found in {rel}"
+
+    catalog = _all_catalog_specs()
+    assert len(catalog) == 40
+    rules_md = (REPO_ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    assert "## MCP-CFG-000" in rules_md
+    for spec in catalog:
+        assert f"## {spec['rule_id']}" in rules_md
+
+    data = json.loads((REPO_ROOT / "docs" / "data.json").read_text(encoding="utf-8"))
+    assert len(data["rules"]) == 40
+    for rule in data["rules"]:
+        assert isinstance(rule.get("compliance"), dict)
+        assert "AML.T0043" not in rule.get("mitre_atlas", [])
+        assert "AML.T0043" not in rule["compliance"].get("mitre_atlas", [])
+
+    for req_path in (
+        "docs/robots.txt",
+        "docs/sitemap.xml",
+        "docs/llms.txt",
+        "docs/state-of-mcp-security-2026/index.html",
+        "docs/rules/index.html",
+        "docs/reports/state-of-mcp-security-2026.pdf",
+        "CITATION.cff",
+    ):
+        p = REPO_ROOT / req_path
+        assert p.is_file() and p.stat().st_size > 100, f"Missing SEO/release asset: {req_path}"
+
+    # Verify all external GitHub Actions in workflows & action.yml are SHA-pinned
+    sha_re = re.compile(r"^[A-Za-z0-9_.\-/]+@[0-9a-f]{40}$")
+    wf_dir = REPO_ROOT / ".github" / "workflows"
+    wf_files = [*sorted(wf_dir.glob("*.yml")), REPO_ROOT / "action.yml"]
+    for wf in wf_files:
+        doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        assert isinstance(doc, dict)
+        for line in wf.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("- uses:", "uses:")):
+                ref = stripped.split("uses:", 1)[1].split("#", 1)[0].strip()
+                if ref == "./":
+                    continue
+                assert sha_re.match(ref), f"Unpinned action reference {ref!r} in {wf.name}"
+
+
+def test_html_report_fixes_and_neutral_targets(tmp_path: Path) -> None:
+    empty_dir = tmp_path / "empty_ws"
+    empty_dir.mkdir()
+    empty_rep = asyncio.run(
+        run_config_scan([], cwd=empty_dir, include_global=False, include_skills=False)
+    )
+    empty_html = render_scan_html(empty_rep)
+    assert "VERDICT: NO TARGETS" in empty_html
+    assert 'class="badge-neutral">VERDICT: NO TARGETS<' in empty_html
+    assert 'class="badge-fail">VERDICT: NO TARGETS<' not in empty_html
+    assert "https://normahub.cc" not in empty_html
+    assert "https://github.com/normahubcc" in empty_html
+    assert 'html[data-theme="light"] .badge-pass' in empty_html
+
+    vuln_rep = asyncio.run(
+        run_config_scan(
+            [str(REPO_ROOT / "examples" / "vulnerable-mcp-demo")],
+            include_global=False,
+            include_skills=True,
+        )
+    )
+    vuln_html = render_scan_html(vuln_rep)
+    assert "https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md#" in vuln_html
+    assert "VERDICT: FAIL" in vuln_html
+    assert "https://normahub.cc" not in vuln_html

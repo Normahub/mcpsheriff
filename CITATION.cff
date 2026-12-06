@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: mcpsheriff
+message: >-
+  If you cite mcpsheriff or the 2026 State of MCP Server Security dataset
+  in research or engineering reports, please use this metadata.
+type: software
+authors:
+  - name: Norma Team
+    email: dev@normahub.cc
+    website: https://github.com/normahubcc
+repository-code: https://github.com/normahubcc/mcpsheriff
+url: https://normahubcc.github.io/mcpsheriff/
+license: MIT
+version: 2.0.2
+date-released: 2026-12-06
+keywords:
+  - model-context-protocol
+  - mcp-security
+  - agent-skills
+  - oauth-2.1
+  - rfc-9728
+  - static-analysis
+  - sarif
+  - owasp-mcp-top-10

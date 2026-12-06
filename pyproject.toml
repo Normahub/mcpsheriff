@@ -4,21 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcpsheriff"
-version = "2.0.1"
+version = "2.0.2"
 description = "Offline zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks, OAuth RFC 9728, and rug-pull lockfiles"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Norma", email = "manager@normahub.cc" }]
+authors = [{ name = "Norma", email = "dev@normahub.cc" }]
 keywords = [
     "mcp",
     "model-context-protocol",
-    "testing",
+    "mcp-server",
     "security",
+    "static-analysis",
+    "owasp",
+    "agent-skills",
+    "claude-code",
+    "cursor",
+    "oauth",
+    "rug-pull",
+    "devsecops",
+    "supply-chain",
     "sarif",
-    "ci",
-    "junit",
-    "json-rpc",
     "ai-agents",
 ]
 classifiers = [
@@ -63,8 +69,11 @@ mcpsheriff-badge = "mcpsheriff.badge:main"
 Homepage = "https://normahubcc.github.io/mcpsheriff/"
 Documentation = "https://github.com/normahubcc/mcpsheriff#readme"
 Repository = "https://github.com/normahubcc/mcpsheriff"
+Changelog = "https://github.com/normahubcc/mcpsheriff/blob/main/CHANGELOG.md"
+Rules = "https://normahubcc.github.io/mcpsheriff/rules/"
+Security = "https://github.com/normahubcc/mcpsheriff/blob/main/SECURITY.md"
 Issues = "https://github.com/normahubcc/mcpsheriff/issues"
-Norma = "https://normahub.cc"
+Maintainer = "https://github.com/normahubcc"
 
 [tool.setuptools.packages.find]
 include = ["mcpsheriff*"]

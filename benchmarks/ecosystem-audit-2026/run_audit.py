@@ -137,14 +137,10 @@ TARGETS: tuple[AuditTarget, ...] = (
     AuditTarget("tide-ad-http", "http", "https://api.tide.ad/mcp"),
     AuditTarget("begad-ae-http", "http", "https://begad.ae/api/agent/mcp"),
     AuditTarget("tax-brainy-http", "http", "https://tax.brainy.ae/mcp"),
-    AuditTarget("tipline-brainy-http", "http", "https://tipline.brainy.ae/mcp"),
-    AuditTarget("brainy-48-http", "http", "https://48.brainy.ae/mcp"),
-    AuditTarget("prices-brainy-http", "http", "https://prices.brainy.ae/mcp"),
     AuditTarget("discond-ae-http", "http", "https://mcp.discond.ae/mcp"),
     AuditTarget("easyvoice-ae-http", "http", "https://easyvoice.ae/api/mcp"),
     AuditTarget("employer-ae-http", "http", "https://employerofrecord.ae/mcp"),
     AuditTarget("fenlight-waggle-http", "http", "https://fenlight.waggle.ae/mcp"),
-    AuditTarget("vera-waggle-http", "http", "https://vera.waggle.ae/v1/mcp"),
     AuditTarget("hood-ag-http", "http", "https://www.hood.ag/api/mcp"),
     AuditTarget("almostimp-http", "http", "https://www.almostimpossible.agency/mcp"),
     AuditTarget("plantguide-ae-http", "http", "https://plantguide.ae/mcp"),
@@ -157,11 +153,6 @@ TARGETS: tuple[AuditTarget, ...] = (
         "contact-finder-http",
         "http",
         "https://business-contact-finder-mcp.ottobot2025.workers.dev/mcp",
-    ),
-    AuditTarget(
-        "license-changes-http",
-        "http",
-        "https://license-changes-mcp.ottobot2025.workers.dev/mcp",
     ),
     # --- Enterprise OAuth 2.1 (HTTP 401) Streamable HTTP endpoints (passive checks only) ---
     AuditTarget("linear-oauth", "http", "https://mcp.linear.app/mcp"),
@@ -374,6 +365,7 @@ def _build_payload(
         1 for r in oauth_401 if (r.get("oauth_checks") or {}).get("origin") == "pass"
     )
 
+    sev_priority = {"critical": 4, "high": 3, "medium": 2, "low": 1, "error": 0}
     rule_counts: dict[str, dict[str, Any]] = {}
     latencies: list[float] = []
     for r in conformance:
@@ -382,21 +374,64 @@ def _build_payload(
         for check in r["results"]:
             if check["status"] in ("fail", "error"):
                 rid = check["rule_id"]
+                sev = str(check.get("severity", "low")).lower()
+                st = str(check.get("status", "fail")).lower()
+                bucket = "error" if st == "error" else sev
+                if bucket not in sev_priority:
+                    bucket = "low"
                 slot = rule_counts.setdefault(
                     rid,
                     {
                         "rule_id": rid,
                         "name": check["name"],
-                        "severity": check["severity"],
+                        "severity": bucket,
+                        "max_severity": bucket,
                         "fail_count": 0,
+                        "severity_breakdown": {
+                            "critical": 0,
+                            "high": 0,
+                            "medium": 0,
+                            "low": 0,
+                            "error": 0,
+                        },
+                        "high_or_critical_count": 0,
                     },
                 )
                 slot["fail_count"] += 1
+                slot["severity_breakdown"][bucket] += 1
+                if sev_priority[bucket] > sev_priority.get(slot["max_severity"], 0):
+                    slot["max_severity"] = bucket
+                    slot["severity"] = bucket
+                if st != "error" and sev in ("critical", "high"):
+                    slot["high_or_critical_count"] += 1
 
     rule_failures = sorted(rule_counts.values(), key=lambda x: (-x["fail_count"], x["rule_id"]))
     denom = max(len(conformance), 1)
     for item in rule_failures:
         item["fail_pct"] = round(100.0 * item["fail_count"] / denom, 1)
+
+    http_origin_high_critical = 0
+    http_origin_medium = 0
+    http_origin_low = 0
+    http_origin_error = 0
+    http_origin_pass = 0
+    for r in http_eval:
+        h1 = next((c for c in r.get("results", []) if c.get("rule_id") == "MCP-HTTP-001"), None)
+        if not h1:
+            continue
+        st = str(h1.get("status", "")).lower()
+        sev = str(h1.get("severity", "low")).lower()
+        if st == "pass":
+            http_origin_pass += 1
+        elif st == "error":
+            http_origin_error += 1
+        elif st == "fail":
+            if sev in ("critical", "high"):
+                http_origin_high_critical += 1
+            elif sev == "medium":
+                http_origin_medium += 1
+            else:
+                http_origin_low += 1
 
     lat_sorted = sorted(latencies)
     p50 = round(statistics.median(lat_sorted), 1) if lat_sorted else 0.0
@@ -433,6 +468,11 @@ def _build_payload(
             "http_ci_pass_count": http_ci_pass,
             "http_pass_rate_pct": round(100.0 * http_pass / max(len(http_eval), 1), 1),
             "http_ci_pass_rate_pct": round(100.0 * http_ci_pass / max(len(http_eval), 1), 1),
+            "http_origin_pass_count": http_origin_pass,
+            "http_origin_high_critical_count": http_origin_high_critical,
+            "http_origin_medium_count": http_origin_medium,
+            "http_origin_low_advisory_count": http_origin_low,
+            "http_origin_error_count": http_origin_error,
             "latency_p50_ms": p50,
             "latency_p95_ms": p95,
             "rule_failures": rule_failures,
@@ -442,8 +482,7 @@ def _build_payload(
 
 
 def _export_pages_data(payload: dict[str, Any]) -> None:
-    from mcpsheriff.models import RULE_SPECS
-    from mcpsheriff.scanner import SCAN_RULES
+    from mcpsheriff.mcp_server import _all_catalog_specs
 
     conformance = [r for r in payload["servers"] if r.get("cohort") == "conformance"]
     oauth_401 = [r for r in payload["servers"] if r.get("cohort") == "oauth_401"]
@@ -472,6 +511,7 @@ def _export_pages_data(payload: dict[str, Any]) -> None:
                     "rule_id": c["rule_id"],
                     "name": c["name"],
                     "severity": c["severity"],
+                    "status": c.get("status", "fail"),
                     "message": c["message"][:200],
                 }
                 for c in r.get("results", [])
@@ -480,23 +520,59 @@ def _export_pages_data(payload: dict[str, Any]) -> None:
             "passing_count": sum(1 for c in r.get("results", []) if c.get("status") == "pass"),
         }
 
+    eval_proc = subprocess.run(  # noqa: S603
+        [sys.executable, str(REPO_ROOT / "evals" / "run_evals.py"), "--json"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    eval_raw = json.loads(eval_proc.stdout)
+    case_times = [
+        float(c["elapsed_ms"])
+        for c in eval_raw.get("cases", [])
+        if isinstance(c.get("elapsed_ms"), (int, float))
+    ]
+    evals_summary = {
+        "total_cases": eval_raw["total_cases"],
+        "benign_cases": eval_raw["benign_cases"],
+        "malicious_cases": eval_raw["malicious_cases"],
+        "tp": eval_raw["tp"],
+        "fp": eval_raw["fp"],
+        "tn": eval_raw["tn"],
+        "fn": eval_raw["fn"],
+        "precision_pct": round(float(eval_raw["precision"]) * 100.0, 1),
+        "recall_pct": round(float(eval_raw["recall"]) * 100.0, 1),
+        "f1_pct": round(float(eval_raw["f1"]) * 100.0, 1),
+        "fpr_pct": round(float(eval_raw["false_positive_rate"]) * 100.0, 1),
+        "median_elapsed_ms": round(statistics.median(case_times), 2) if case_times else 0.0,
+    }
+
+    rules_catalog: list[dict[str, Any]] = []
+    for spec in _all_catalog_specs():
+        comp = spec["compliance"]
+        rules_catalog.append(
+            {
+                "rule_id": spec["rule_id"],
+                "name": spec["name"],
+                "category": spec["category"],
+                "severity": spec["severity"],
+                "title": spec["title"],
+                "help_uri": spec["help_uri"],
+                "owasp_mcp": comp["owasp_mcp"],
+                "mitre_atlas": comp["mitre_atlas"],
+                "cwe": comp["cwe"],
+                "compliance": comp,
+            }
+        )
+
     pages_doc = {
         "generated_at": payload["generated_at"],
         "mcpsheriff_version": payload["mcpsheriff_version"],
         "stats": payload["stats"],
+        "evals": evals_summary,
         "conformance": [compact_server(r) for r in conformance],
         "oauth_401": [compact_server(r) for r in oauth_401],
-        "rules": [
-            {
-                "rule_id": s.rule_id,
-                "name": s.name,
-                "category": s.category,
-                "severity": s.default_severity,
-                "title": s.title,
-                "help_uri": s.help_uri,
-            }
-            for s in (*RULE_SPECS, *SCAN_RULES)
-        ],
+        "rules": rules_catalog,
     }
     PAGES_DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
     PAGES_DATA_PATH.write_text(
@@ -505,8 +581,15 @@ def _export_pages_data(payload: dict[str, Any]) -> None:
 
 
 def _recompute_existing() -> None:
+    from mcpsheriff import __version__ as sheriff_version
+
     raw = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
-    records: list[dict[str, Any]] = raw["servers"]
+    allowed_slugs = {spec.slug for spec in TARGETS}
+    order = {spec.slug: idx for idx, spec in enumerate(TARGETS)}
+    records: list[dict[str, Any]] = [
+        r for r in raw["servers"] if r.get("slug") in allowed_slugs
+    ]
+    records.sort(key=lambda r: order.get(r["slug"], 999))
     for rec in records:
         if rec.get("status") != "evaluated":
             continue
@@ -521,7 +604,7 @@ def _recompute_existing() -> None:
             rec["tools_count"] = tools_cnt
     payload = _build_payload(
         records,
-        str(raw.get("mcpsheriff_version", "1.2.0")),
+        sheriff_version,
         str(raw.get("generated_at", "")) or None,
     )
     RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -531,6 +614,72 @@ def _recompute_existing() -> None:
     print(
         f"RECOMPUTED: {s['total_audited']} audited ({s['audited_handshake_ok']} handshake-OK + "
         f"{s['oauth_401_count']} OAuth-401, p50={s['latency_p50_ms']}ms)"
+    )
+
+
+def _refresh_http_targets() -> None:
+    from mcpsheriff import __version__ as sheriff_version
+
+    raw = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+    existing_stdio: dict[str, dict[str, Any]] = {
+        r["slug"]: r
+        for r in raw.get("servers", [])
+        if r.get("ecosystem") in ("npm", "pypi")
+    }
+    http_specs = [spec for spec in TARGETS if spec.ecosystem == "http"]
+    refreshed_http: dict[str, dict[str, Any]] = {}
+
+    with tempfile.TemporaryDirectory(prefix="mcp-audit-http-") as td:
+        tmp_root = Path(td)
+        npm_cache = tmp_root / "npm-cache"
+        uv_cache = tmp_root / "uv-cache"
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {
+                pool.submit(_prepare_and_run_target, spec, tmp_root, {}, npm_cache, uv_cache): spec
+                for spec in http_specs
+            }
+            for fut in concurrent.futures.as_completed(futs):
+                spec = futs[fut]
+                rec = fut.result()
+                refreshed_http[spec.slug] = rec
+                if rec.get("status") == "evaluated":
+                    print(
+                        f"[OK] {spec.slug:<28} http hs={rec.get('handshake_status')} "
+                        f"score={rec.get('score')} ({rec.get('grade')})",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        f"[SKIP] {spec.slug:<26} http {rec.get('status')}: "
+                        f"{str(rec.get('error', ''))[:70]}",
+                        flush=True,
+                    )
+
+    records: list[dict[str, Any]] = []
+    for spec in TARGETS:
+        if spec.ecosystem == "http":
+            records.append(refreshed_http[spec.slug])
+        elif spec.slug in existing_stdio:
+            rec = existing_stdio[spec.slug]
+            if rec.get("status") == "evaluated":
+                lat_ms, tools_cnt = _extract_metrics(rec.get("results", []))
+                if lat_ms is not None:
+                    rec["latency_ms"] = lat_ms
+                if tools_cnt is not None:
+                    rec["tools_count"] = tools_cnt
+            records.append(rec)
+
+    payload = _build_payload(records, sheriff_version)
+    s = payload["stats"]
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    REPORT_PATH.write_text(_generate_markdown_report(payload), encoding="utf-8")
+    _export_pages_data(payload)
+    print(
+        f"\nHTTP REFRESH COMPLETE ({sheriff_version}): {s['total_audited']} audited "
+        f"({s['audited_handshake_ok']} handshake-OK [{s['http_count']} HTTP: "
+        f"{s['http_pass_count']} strict, {s['http_ci_pass_count']} CI PASS] + "
+        f"{s['oauth_401_count']} OAuth-401 [{s['oauth_ready_count']} RFC-9728 ready])"
     )
 
 
@@ -854,12 +1003,13 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
         f"(`{stats['audited_handshake_ok']}` Full Handshake + "
         f"`{stats['oauth_401_count']}` Enterprise OAuth 2.1 `HTTP 401` endpoints)",
         "",
-        "> **Methodology Note:** Stdio packages were pre-installed in isolated temporary "
-        "environments so reported latencies measure protocol initialization & `tools/list` "
-        "response time rather than package manager download time. Remote HTTP endpoints "
-        "received strictly passive checks (never `--active-security`). OAuth-gated `401` "
-        "endpoints are evaluated separately on passive transport & RFC 9728 readiness rather "
-        "than penalized for requiring authentication.",
+        "> **Methodology Note:** Repeated subdomain endpoints from the same provider domain "
+        "were deduplicated to one representative target per domain. Stdio packages were "
+        "pre-installed in isolated temporary environments so reported latencies measure "
+        "protocol initialization & `tools/list` response time rather than package download "
+        "time. Remote HTTP endpoints received strictly passive checks (never "
+        "`--active-security`). OAuth-gated `401` endpoints are evaluated separately on passive "
+        "transport & RFC 9728 readiness rather than penalized for requiring authentication.",
         "",
         "## Headline Metrics",
         "",
@@ -890,16 +1040,38 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
         f"(`{stats['oauth_rfc9728_pass']}/{stats['oauth_401_count']}` "
         "valid RFC 9728 metadata) |",
         "",
+        "### Streamable HTTP Origin & CORS Breakdown (`MCP-HTTP-001`)",
+        "",
+        f"Out of **{stats['http_count']}** keyless Streamable HTTP endpoints completing "
+        "`initialize`:",
+        "",
+        f"- **Strict Pass (`Origin` check rejected arbitrary origins):** "
+        f"`{stats.get('http_origin_pass_count', 0)}`",
+        f"- **Critical / High (`Origin` DNS-rebinding or credentialed CORS):** "
+        f"`{stats.get('http_origin_high_critical_count', 0)}`",
+        f"- **Medium (`ACAO: *` + `ACAC: true` CORS misconfiguration, Fetch-blocked):** "
+        f"`{stats.get('http_origin_medium_count', 0)}`",
+        f"- **Low Advisory (intentionally public stateless CORS `*` without credentials):** "
+        f"`{stats.get('http_origin_low_advisory_count', 0)}`",
+        f"- **Transport Error (connection/timeout/protocol error):** "
+        f"`{stats.get('http_origin_error_count', 0)}`",
+        "",
         "## Failure Breakdown (Cohort 1: Full Handshake Servers)",
         "",
-        "| Rule ID | Check Name | Severity | Fail Count | % of Handshake-OK Servers |",
-        "| --- | --- | --- | ---: | ---: |",
+        "| Rule ID | Check Name | Max Severity | Fail Count | "
+        "Crit/High/Med/Low/Err | % of Handshake-OK |",
+        "| --- | --- | --- | ---: | --- | ---: |",
     ]
-    lines.extend(
-        f"| `{item['rule_id']}` | `{item['name']}` | {item['severity']} | "
-        f"{item['fail_count']} | {item['fail_pct']}% |"
-        for item in stats["rule_failures"]
-    )
+    for item in stats["rule_failures"]:
+        sb = item.get("severity_breakdown") or {}
+        sb_str = (
+            f"{sb.get('critical', 0)}/{sb.get('high', 0)}/"
+            f"{sb.get('medium', 0)}/{sb.get('low', 0)}/{sb.get('error', 0)}"
+        )
+        lines.append(
+            f"| `{item['rule_id']}` | `{item['name']}` | {item['severity']} | "
+            f"{item['fail_count']} | `{sb_str}` | {item['fail_pct']}% |"
+        )
 
     if oauth_401:
         lines.extend(
@@ -985,6 +1157,9 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
 def main() -> None:
     if "--recompute" in sys.argv[1:]:
         _recompute_existing()
+        return
+    if "--refresh-http" in sys.argv[1:]:
+        _refresh_http_targets()
         return
 
     from mcpsheriff import __version__ as sheriff_version

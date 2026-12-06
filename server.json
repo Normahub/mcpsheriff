@@ -1,19 +1,34 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.normahubcc/mcpsheriff",
-  "description": "Zero-LLM offline MCP security & conformance auditor exposing 4 read-only workspace auditing tools (40 deterministic rules, OWASP MCP Top 10, MITRE ATLAS, CWE).",
+  "title": "mcpsheriff",
+  "description": "Offline zero-LLM MCP security auditor: 40 rules for configs, skills, hooks, OAuth & drift.",
+  "websiteUrl": "https://normahubcc.github.io/mcpsheriff/",
   "repository": {
     "url": "https://github.com/normahubcc/mcpsheriff",
     "source": "github"
   },
-  "version": "2.0.1",
+  "version": "2.0.2",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "mcpsheriff",
-      "version": "2.0.1",
+      "version": "2.0.2",
       "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp-serve"
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/normahubcc/mcpsheriff:2.0.2",
       "transport": {
         "type": "stdio"
       },

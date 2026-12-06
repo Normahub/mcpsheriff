@@ -213,6 +213,15 @@ schema compatibility to catch breaking changes and silent rug-pulls.
 
 ## Config & Cross-Server Scan Rules (`mcpsheriff scan`)
 
+## MCP-CFG-000
+
+**Malformed or unparseable MCP client configuration file** (`scan.config_parse`,
+low)
+
+Flags syntax errors or invalid JSON/JSONC/YAML/TOML structures when reading IDE
+client configuration files (`.mcp.json`, Claude, Cursor, VS Code, Windsurf,
+OpenCode, or Codex) so broken configs are never silently skipped.
+
 ## MCP-CFG-001
 
 **Plaintext credentials inside IDE MCP config** (`scan.secrets`, critical)

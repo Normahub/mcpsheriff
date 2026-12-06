@@ -16,10 +16,34 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
+      - name: Verify tag matches package and manifest versions
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import tomllib
+          from pathlib import Path
+          from mcpsheriff import __version__
+
+          tag = os.environ["TAG"]
+          assert tag == f"v{__version__}", f"Tag {tag} != v{__version__}"
+          py_ver = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          assert py_ver == __version__, f"pyproject.toml {py_ver} != {__version__}"
+          srv = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          assert srv["version"] == __version__, f"server.json {srv['version']} != {__version__}"
+          assert all(p["version"] == __version__ for p in srv["packages"] if "version" in p)
+          plg = json.loads(Path(".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+          assert plg["version"] == __version__
+          mkt = json.loads(Path(".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+          assert mkt["plugins"][0]["version"] == __version__
+          print(f"Verified version {__version__} across tag and all manifests.")
+          PY
       - name: Verify tests and evals before publish
         run: |
           python -m pip install -e ".[dev]"
@@ -30,29 +54,13 @@ jobs:
       - name: Build sdist & wheel
         run: python -m build && twine check dist/*
       - name: Attest Python distribution provenance (SLSA)
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: 'dist/*'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-dists
           path: dist/
-
-  pypi-publish:
-    name: Publish package to PyPI via Trusted Publishing
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/mcpsheriff
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-dists
-          path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
 
   binaries:
     name: Build standalone binary (${{ matrix.artifact }})
@@ -69,6 +77,9 @@ jobs:
           - os: ubuntu-latest
             artifact: mcpsheriff-linux-x64
             ext: ''
+          - os: ubuntu-24.04-arm
+            artifact: mcpsheriff-linux-arm64
+            ext: ''
           - os: macos-latest
             artifact: mcpsheriff-macos-arm64
             ext: ''
@@ -76,29 +87,132 @@ jobs:
             artifact: mcpsheriff-windows-x64
             ext: '.exe'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Build single-file binary with PyInstaller
         shell: bash
         run: |
-          python -m pip install --upgrade pip pyinstaller
+          python -m pip install --upgrade pip pyinstaller==6.22.3
           python -m pip install .
           pyinstaller --onefile --name "${{ matrix.artifact }}" --collect-submodules mcpsheriff mcpsheriff/__main__.py
           "./dist/${{ matrix.artifact }}${{ matrix.ext }}" version
       - name: Attest standalone binary provenance (SLSA)
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: 'dist/${{ matrix.artifact }}${{ matrix.ext }}'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}
           path: dist/${{ matrix.artifact }}${{ matrix.ext }}
 
+  checksums:
+    name: Publish GitHub Release & 6-Asset SHA256SUMS
+    needs: [build, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-dists
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mcpsheriff-linux-x64
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mcpsheriff-linux-arm64
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mcpsheriff-macos-arm64
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mcpsheriff-windows-x64
+          path: release-assets
+      - name: Generate deterministic SHA256SUMS over all 6 release artifacts
+        shell: bash
+        run: |
+          cd release-assets
+          chmod +x mcpsheriff-linux-x64 mcpsheriff-linux-arm64 mcpsheriff-macos-arm64
+          sha256sum \
+            mcpsheriff-*.whl \
+            mcpsheriff-*.tar.gz \
+            mcpsheriff-linux-x64 \
+            mcpsheriff-linux-arm64 \
+            mcpsheriff-macos-arm64 \
+            mcpsheriff-windows-x64.exe > SHA256SUMS
+          cat SHA256SUMS
+      - name: Attest SHA256SUMS provenance (SLSA)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: release-assets/SHA256SUMS
+      - name: Create/update GitHub Release with CHANGELOG notes and all 7 assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes.md"
+          python3 - <<'PY' > "$NOTES_FILE"
+          import os, re
+          from pathlib import Path
+
+          ver = os.environ["TAG"].lstrip("v")
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pat = rf"(?ms)^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=\n## \[|\Z)"
+          m = re.search(pat, text)
+          if m and m.group(1).strip():
+              print(m.group(1).strip())
+          PY
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            if [ -s "$NOTES_FILE" ]; then
+              gh release edit "$TAG" -R "$REPO" --notes-file "$NOTES_FILE"
+            fi
+          else
+            if [ -s "$NOTES_FILE" ]; then
+              gh release create "$TAG" -R "$REPO" --title "mcpsheriff $TAG" --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" -R "$REPO" --title "mcpsheriff $TAG" --generate-notes
+            fi
+          fi
+          gh release upload "$TAG" -R "$REPO" \
+            release-assets/mcpsheriff-*.whl \
+            release-assets/mcpsheriff-*.tar.gz \
+            release-assets/mcpsheriff-linux-x64 \
+            release-assets/mcpsheriff-linux-arm64 \
+            release-assets/mcpsheriff-macos-arm64 \
+            release-assets/mcpsheriff-windows-x64.exe \
+            release-assets/SHA256SUMS \
+            --clobber
+
+  pypi-publish:
+    name: Publish package to PyPI via Trusted Publishing
+    needs: [build, binaries]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mcpsheriff
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-dists
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+
   docker-publish:
     name: Publish container image to GHCR + SLSA provenance
-    needs: build
+    needs: [build, binaries]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -106,17 +220,17 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: ghcr.io/normahubcc/mcpsheriff
           tags: |
@@ -125,7 +239,7 @@ jobs:
             type=raw,value=latest
       - name: Build & push multi-arch container
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -133,68 +247,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
       - name: Attest container image provenance (SLSA)
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ghcr.io/normahubcc/mcpsheriff
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
-
-  checksums:
-    name: Publish GitHub Release & 5-Asset SHA256SUMS
-    needs: [build, binaries]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-dists
-          path: release-assets
-      - uses: actions/download-artifact@v4
-        with:
-          name: mcpsheriff-linux-x64
-          path: release-assets
-      - uses: actions/download-artifact@v4
-        with:
-          name: mcpsheriff-macos-arm64
-          path: release-assets
-      - uses: actions/download-artifact@v4
-        with:
-          name: mcpsheriff-windows-x64
-          path: release-assets
-      - name: Generate deterministic SHA256SUMS over all 5 release artifacts
-        shell: bash
-        run: |
-          cd release-assets
-          chmod +x mcpsheriff-linux-x64 mcpsheriff-macos-arm64
-          sha256sum \
-            mcpsheriff-*.whl \
-            mcpsheriff-*.tar.gz \
-            mcpsheriff-linux-x64 \
-            mcpsheriff-macos-arm64 \
-            mcpsheriff-windows-x64.exe > SHA256SUMS
-          cat SHA256SUMS
-      - name: Attest SHA256SUMS provenance (SLSA)
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: release-assets/SHA256SUMS
-      - name: Create/update GitHub Release and upload all 6 assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$REPO" --title "mcpsheriff $TAG" --generate-notes
-          fi
-          gh release upload "$TAG" -R "$REPO" \
-            release-assets/mcpsheriff-*.whl \
-            release-assets/mcpsheriff-*.tar.gz \
-            release-assets/mcpsheriff-linux-x64 \
-            release-assets/mcpsheriff-macos-arm64 \
-            release-assets/mcpsheriff-windows-x64.exe \
-            release-assets/SHA256SUMS \
-            --clobber

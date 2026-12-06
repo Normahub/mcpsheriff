@@ -1,108 +1,196 @@
 {
-  "generated_at": "2026-12-06T10:40:00Z",
-  "mcpsheriff_version": "1.2.0",
+  "generated_at": "2026-12-06T15:23:03Z",
+  "mcpsheriff_version": "2.0.2",
   "stats": {
-    "candidates_total": 136,
-    "total_audited": 119,
-    "audited_handshake_ok": 82,
+    "candidates_total": 131,
+    "total_audited": 117,
+    "audited_handshake_ok": 80,
     "oauth_401_count": 37,
     "oauth_ready_count": 36,
     "oauth_ready_pct": 97.3,
     "oauth_rfc9728_pass": 36,
     "oauth_origin_pass": 37,
-    "pass_count": 37,
-    "ci_pass_count": 51,
-    "fail_count": 45,
-    "pass_rate_pct": 45.1,
-    "ci_pass_rate_pct": 62.2,
-    "fail_rate_pct": 54.9,
-    "avg_score": 87.3,
+    "pass_count": 39,
+    "ci_pass_count": 55,
+    "fail_count": 41,
+    "pass_rate_pct": 48.8,
+    "ci_pass_rate_pct": 68.8,
+    "fail_rate_pct": 51.2,
+    "avg_score": 89.3,
     "stdio_count": 51,
     "stdio_pass_count": 34,
     "stdio_pass_rate_pct": 66.7,
-    "http_count": 31,
-    "http_pass_count": 3,
-    "http_ci_pass_count": 16,
-    "http_pass_rate_pct": 9.7,
-    "http_ci_pass_rate_pct": 51.6,
-    "latency_p50_ms": 1.4,
-    "latency_p95_ms": 504.0,
+    "http_count": 29,
+    "http_pass_count": 5,
+    "http_ci_pass_count": 20,
+    "http_pass_rate_pct": 17.2,
+    "http_ci_pass_rate_pct": 69.0,
+    "http_origin_pass_count": 12,
+    "http_origin_high_critical_count": 0,
+    "http_origin_medium_count": 1,
+    "http_origin_low_advisory_count": 15,
+    "http_origin_error_count": 1,
+    "latency_p50_ms": 1.3,
+    "latency_p95_ms": 1318.5,
     "rule_failures": [
       {
         "rule_id": "MCP-HTTP-001",
         "name": "http.origin",
-        "severity": "high",
-        "fail_count": 19,
-        "fail_pct": 23.2
+        "severity": "medium",
+        "max_severity": "medium",
+        "fail_count": 17,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 1,
+          "low": 15,
+          "error": 1
+        },
+        "high_or_critical_count": 0,
+        "fail_pct": 21.2
       },
       {
         "rule_id": "MCP-PROTO-003",
         "name": "tools.unknown",
         "severity": "high",
+        "max_severity": "high",
         "fail_count": 17,
-        "fail_pct": 20.7
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 17,
+          "medium": 0,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 17,
+        "fail_pct": 21.2
       },
       {
         "rule_id": "MCP-PROTO-007",
         "name": "errors.recovery",
         "severity": "high",
-        "fail_count": 13,
-        "fail_pct": 15.9
+        "max_severity": "high",
+        "fail_count": 9,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 9,
+          "medium": 0,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 9,
+        "fail_pct": 11.2
       },
       {
         "rule_id": "MCP-HTTP-002",
         "name": "http.protocol_version",
         "severity": "medium",
-        "fail_count": 10,
-        "fail_pct": 12.2
+        "max_severity": "medium",
+        "fail_count": 8,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 8,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 0,
+        "fail_pct": 10.0
       },
       {
         "rule_id": "MCP-PROTO-004",
         "name": "resources.list",
         "severity": "high",
+        "max_severity": "high",
         "fail_count": 5,
-        "fail_pct": 6.1
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 5,
+          "medium": 0,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 5,
+        "fail_pct": 6.2
       },
       {
         "rule_id": "MCP-PROTO-006",
         "name": "stdout.hygiene",
         "severity": "high",
+        "max_severity": "high",
         "fail_count": 4,
-        "fail_pct": 4.9
-      },
-      {
-        "rule_id": "MCP-SCHEMA-002",
-        "name": "tools.provider_compat",
-        "severity": "medium",
-        "fail_count": 2,
-        "fail_pct": 2.4
-      },
-      {
-        "rule_id": "MCP-HTTP-004",
-        "name": "http.session",
-        "severity": "medium",
-        "fail_count": 1,
-        "fail_pct": 1.2
-      },
-      {
-        "rule_id": "MCP-PROTO-008",
-        "name": "latency",
-        "severity": "medium",
-        "fail_count": 1,
-        "fail_pct": 1.2
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 4,
+          "medium": 0,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 4,
+        "fail_pct": 5.0
       },
       {
         "rule_id": "MCP-PROTO-009",
         "name": "tools.determinism",
         "severity": "low",
-        "fail_count": 1,
-        "fail_pct": 1.2
+        "max_severity": "low",
+        "fail_count": 2,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 2,
+          "error": 0
+        },
+        "high_or_critical_count": 0,
+        "fail_pct": 2.5
       },
       {
         "rule_id": "MCP-SCHEMA-003",
         "name": "tools.annotations",
         "severity": "medium",
+        "max_severity": "medium",
+        "fail_count": 2,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 2,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 0,
+        "fail_pct": 2.5
+      },
+      {
+        "rule_id": "MCP-HTTP-004",
+        "name": "http.session",
+        "severity": "medium",
+        "max_severity": "medium",
         "fail_count": 1,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 1,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 0,
+        "fail_pct": 1.2
+      },
+      {
+        "rule_id": "MCP-SCHEMA-002",
+        "name": "tools.provider_compat",
+        "severity": "medium",
+        "max_severity": "medium",
+        "fail_count": 1,
+        "severity_breakdown": {
+          "critical": 0,
+          "high": 0,
+          "medium": 1,
+          "low": 0,
+          "error": 0
+        },
+        "high_or_critical_count": 0,
         "fail_pct": 1.2
       }
     ]
@@ -12615,19 +12703,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 64,
-      "grade": "D",
-      "latency_ms": 886.0,
+      "score": 96,
+      "grade": "A",
+      "latency_ms": 1318.5,
       "tools_count": 3,
-      "duration_ms": 40672.1,
+      "duration_ms": 28782.2,
       "summary": {
         "total": 22,
         "applicable": 18,
-        "passed": 16,
-        "failed": 2,
+        "passed": 17,
+        "failed": 1,
         "skipped": 4,
         "errors": 0,
-        "score": 64
+        "score": 96
       },
       "results": [
         {
@@ -12694,9 +12782,9 @@
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "resources/templates/list failed: HTTP request timed out after 15.0s on resources/templates/list"
+          "message": "Validated 0 resource(s) and 0 resource template(s)."
         },
         {
           "rule_id": "MCP-PROTO-005",
@@ -12717,14 +12805,17 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 886.0ms (budget 5000ms)."
+          "message": "tools/list responded in 1318.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
           "status": "fail",
-          "severity": "high",
-          "message": "Untrusted Origin probe failed: HTTP probe POST failed: "
+          "severity": "low",
+          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
+          "details": {
+            "public_unauthenticated_cors": true
+          }
         },
         {
           "rule_id": "MCP-HTTP-006",
@@ -12800,7 +12891,7 @@
       "auth_required": false,
       "cohort": "conformance",
       "strict_pass": false,
-      "ci_pass": false
+      "ci_pass": true
     },
     {
       "slug": "context7-http",
@@ -12808,184 +12899,223 @@
       "target": "https://mcp.context7.com/mcp",
       "package_version": "",
       "transport": "http",
-      "protocol_version": "",
-      "server_info": {},
+      "protocol_version": "2025-11-25",
+      "server_info": {
+        "name": "Context7",
+        "title": "Context7",
+        "version": "4.9.6",
+        "websiteUrl": "https://context7.com",
+        "description": "Context7 provides up-to-date documentation and code examples for libraries and frameworks.",
+        "icons": [
+          {
+            "src": "https://context7.com/context7-icon-green.svg",
+            "mimeType": "image/svg+xml",
+            "sizes": [
+              "any"
+            ]
+          },
+          {
+            "src": "https://context7.com/context7-icon-green.png",
+            "mimeType": "image/png",
+            "sizes": [
+              "512x512"
+            ]
+          }
+        ]
+      },
       "note": "",
       "status": "evaluated",
-      "handshake_status": "fail",
+      "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 70,
-      "grade": "C",
-      "latency_ms": null,
-      "tools_count": null,
-      "duration_ms": 15214.0,
+      "score": 60,
+      "grade": "D",
+      "latency_ms": 1074.2,
+      "tools_count": 2,
+      "duration_ms": 42806.1,
       "summary": {
         "total": 22,
-        "applicable": 1,
-        "passed": 0,
-        "failed": 1,
-        "skipped": 21,
+        "applicable": 18,
+        "passed": 15,
+        "failed": 3,
+        "skipped": 4,
         "errors": 0,
-        "score": 70
+        "score": 60
       },
       "results": [
         {
           "rule_id": "MCP-PROTO-001",
           "name": "handshake",
-          "status": "fail",
+          "status": "pass",
           "severity": "critical",
-          "message": "initialize handshake failed: HTTP request timed out after 15.0s on initialize"
+          "message": "Negotiated MCP 2025-11-25 with Context7 4.9.6.",
+          "details": {
+            "capabilities": [
+              "extensions",
+              "prompts",
+              "resources",
+              "tools"
+            ]
+          }
         },
         {
           "rule_id": "MCP-PROTO-002",
           "name": "tools.list",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated 2 tool(s).",
+          "details": {
+            "count": 2,
+            "missing_description": []
+          }
         },
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
-          "status": "skip",
+          "status": "pass",
           "severity": "low",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list order is deterministic across repeated calls (2 tools)."
         },
         {
           "rule_id": "MCP-SCHEMA-001",
           "name": "tools.schema",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated JSON Schema for 2 tool inputSchema/outputSchema definitions."
         },
         {
           "rule_id": "MCP-SCHEMA-002",
           "name": "tools.provider_compat",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "All 2 tool schemas satisfy LLM provider JSON Schema subsets."
         },
         {
           "rule_id": "MCP-SCHEMA-003",
           "name": "tools.annotations",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Checked ToolAnnotations consistency (2/2 tools annotated)."
         },
         {
           "rule_id": "MCP-PROTO-003",
           "name": "tools.unknown",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Unknown tool rejected with JSON-RPC -32602 InvalidParams."
         },
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
-          "status": "skip",
+          "status": "fail",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "resources/templates/list failed: HTTP request timed out after 15.0s on resources/templates/list"
         },
         {
           "rule_id": "MCP-PROTO-005",
           "name": "prompts.list",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated 0 prompt(s)."
         },
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "skip",
+          "status": "fail",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server failed on unknown method probe: HTTP request timed out after 15.0s on mcpsheriff/unknown_method_probe"
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list responded in 1074.2ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "skip",
-          "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "status": "fail",
+          "severity": "low",
+          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
+          "details": {
+            "public_unauthenticated_cors": true
+          }
         },
         {
           "rule_id": "MCP-HTTP-006",
           "name": "http.host_header",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
         },
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
         },
         {
           "rule_id": "MCP-HTTP-003",
           "name": "http.notifications",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "notifications/initialized returned HTTP 202 Accepted."
         },
         {
           "rule_id": "MCP-HTTP-004",
           "name": "http.session",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
         },
         {
           "rule_id": "MCP-HTTP-005",
           "name": "http.tls",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP endpoint uses HTTPS."
         },
         {
           "rule_id": "MCP-AUTH-001",
           "name": "http.oauth_metadata",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
         },
         {
           "rule_id": "MCP-SEC-003",
           "name": "resources.traversal",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
         },
         {
           "rule_id": "MCP-SEC-001",
           "name": "tools.poisoning",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Scanned 107 metadata string(s); zero poisoning or invisible Unicode markers found."
         },
         {
           "rule_id": "MCP-SEC-002",
           "name": "tools.leaks",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
         },
         {
           "rule_id": "MCP-PROTO-006",
           "name": "stdout.hygiene",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "stdout hygiene applies only to stdio transport."
         }
       ],
       "auth_required": false,
-      "cohort": "excluded"
+      "cohort": "conformance",
+      "strict_pass": false,
+      "ci_pass": false
     },
     {
       "slug": "cloudflare-docs-http",
@@ -13001,20 +13131,20 @@
       "note": "",
       "status": "evaluated",
       "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 54,
-      "grade": "D",
-      "latency_ms": 387.8,
+      "verdict": "PASS",
+      "score": 100,
+      "grade": "A+",
+      "latency_ms": 1011.2,
       "tools_count": 2,
-      "duration_ms": 48005.0,
+      "duration_ms": 9969.4,
       "summary": {
         "total": 22,
         "applicable": 17,
-        "passed": 14,
-        "failed": 3,
+        "passed": 17,
+        "failed": 0,
         "skipped": 5,
         "errors": 0,
-        "score": 54
+        "score": 100
       },
       "results": [
         {
@@ -13093,23 +13223,23 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server did not recover for ping after error: HTTP request timed out after 15.0s on ping"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 387.8ms (budget 5000ms)."
+          "message": "tools/list responded in 1011.2ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Untrusted Origin probe failed: HTTP probe POST failed: "
+          "message": "Untrusted Origin did not gain access (rejected with HTTP 403)."
         },
         {
           "rule_id": "MCP-HTTP-006",
@@ -13121,9 +13251,9 @@
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
-          "status": "fail",
+          "status": "pass",
           "severity": "medium",
-          "message": "MCP-Protocol-Version probe failed: HTTP probe POST failed: "
+          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
         },
         {
           "rule_id": "MCP-HTTP-003",
@@ -13184,8 +13314,8 @@
       ],
       "auth_required": false,
       "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": false
+      "strict_pass": true,
+      "ci_pass": true
     },
     {
       "slug": "exa-http",
@@ -13221,19 +13351,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 42,
-      "grade": "F",
-      "latency_ms": 504.0,
+      "score": 86,
+      "grade": "B",
+      "latency_ms": 1378.3,
       "tools_count": 2,
-      "duration_ms": 21234.3,
+      "duration_ms": 14752.8,
       "summary": {
         "total": 22,
         "applicable": 18,
-        "passed": 15,
-        "failed": 3,
+        "passed": 16,
+        "failed": 2,
         "skipped": 4,
         "errors": 0,
-        "score": 42
+        "score": 86
       },
       "results": [
         {
@@ -13314,23 +13444,26 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server did not recover for ping after error: HTTP request timed out after 15.0s on ping"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 504.0ms (budget 5000ms)."
+          "message": "tools/list responded in 1378.3ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
           "status": "fail",
-          "severity": "critical",
-          "message": "Authenticated MCP server permits arbitrary Origin (Access-Control-Allow-Origin='*')."
+          "severity": "low",
+          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
+          "details": {
+            "public_unauthenticated_cors": true
+          }
         },
         {
           "rule_id": "MCP-HTTP-006",
@@ -13406,7 +13539,7 @@
       "auth_required": false,
       "cohort": "conformance",
       "strict_pass": false,
-      "ci_pass": false
+      "ci_pass": true
     },
     {
       "slug": "firecrawl-http",
@@ -13423,19 +13556,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 30,
-      "grade": "F",
-      "latency_ms": 723.8,
+      "score": 52,
+      "grade": "D",
+      "latency_ms": 1156.3,
       "tools_count": 3,
-      "duration_ms": 49640.5,
+      "duration_ms": 30137.4,
       "summary": {
         "total": 22,
         "applicable": 17,
-        "passed": 13,
-        "failed": 4,
+        "passed": 15,
+        "failed": 1,
         "skipped": 5,
-        "errors": 0,
-        "score": 30
+        "errors": 1,
+        "score": 52
       },
       "results": [
         {
@@ -13467,9 +13600,9 @@
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
-          "status": "fail",
+          "status": "pass",
           "severity": "low",
-          "message": "tools/list determinism probe failed: HTTP request timed out after 15.0s on tools/list"
+          "message": "tools/list order is deterministic across repeated calls (3 tools)."
         },
         {
           "rule_id": "MCP-SCHEMA-001",
@@ -13497,7 +13630,7 @@
           "name": "tools.unknown",
           "status": "fail",
           "severity": "high",
-          "message": "Transport error on unknown tool check: HTTP request timed out after 15.0s on tools/call"
+          "message": "Unknown tool returned unexpected JSON-RPC error code -32601 (expected -32602 or CallToolResult isError=true)."
         },
         {
           "rule_id": "MCP-PROTO-004",
@@ -13516,23 +13649,23 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server failed on unknown method probe: HTTP request timed out after 15.0s on mcpsheriff/unknown_method_probe"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 723.8ms (budget 5000ms)."
+          "message": "tools/list responded in 1156.3ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "fail",
-          "severity": "critical",
-          "message": "CORS/Origin vulnerability on Access-Control-Allow-Credentials: true: status=200, Access-Control-Allow-Origin='*'."
+          "status": "error",
+          "severity": "high",
+          "message": "Untrusted Origin probe failed: HTTP probe POST failed: "
         },
         {
           "rule_id": "MCP-HTTP-006",
@@ -13625,19 +13758,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 42,
-      "grade": "F",
-      "latency_ms": 373.8,
+      "score": 86,
+      "grade": "B",
+      "latency_ms": 2261.4,
       "tools_count": 4,
-      "duration_ms": 39714.1,
+      "duration_ms": 14809.8,
       "summary": {
         "total": 22,
         "applicable": 16,
-        "passed": 13,
-        "failed": 3,
+        "passed": 14,
+        "failed": 2,
         "skipped": 6,
         "errors": 0,
-        "score": 42
+        "score": 86
       },
       "results": [
         {
@@ -13715,23 +13848,26 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server did not recover for ping after error: HTTP request timed out after 15.0s on ping"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 373.8ms (budget 5000ms)."
+          "message": "tools/list responded in 2261.4ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
           "status": "fail",
-          "severity": "critical",
-          "message": "Authenticated MCP server permits arbitrary Origin (Access-Control-Allow-Origin='*')."
+          "severity": "low",
+          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
+          "details": {
+            "public_unauthenticated_cors": true
+          }
         },
         {
           "rule_id": "MCP-HTTP-006",
@@ -13807,7 +13943,7 @@
       "auth_required": false,
       "cohort": "conformance",
       "strict_pass": false,
-      "ci_pass": false
+      "ci_pass": true
     },
     {
       "slug": "compare-ac-http",
@@ -13828,9 +13964,9 @@
       "verdict": "FAIL",
       "score": 86,
       "grade": "B",
-      "latency_ms": 336.3,
+      "latency_ms": 299.8,
       "tools_count": 8,
-      "duration_ms": 2907.1,
+      "duration_ms": 5106.4,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -13925,7 +14061,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 336.3ms (budget 5000ms)."
+          "message": "tools/list responded in 299.8ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -14030,19 +14166,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 78,
-      "grade": "C",
-      "latency_ms": 403.2,
+      "score": 96,
+      "grade": "A",
+      "latency_ms": 625.2,
       "tools_count": 6,
-      "duration_ms": 18519.9,
+      "duration_ms": 13438.9,
       "summary": {
         "total": 22,
         "applicable": 16,
-        "passed": 14,
-        "failed": 2,
+        "passed": 15,
+        "failed": 1,
         "skipped": 6,
         "errors": 0,
-        "score": 78
+        "score": 96
       },
       "results": [
         {
@@ -14120,16 +14256,16 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server did not recover for ping after error: HTTP request timed out after 15.0s on ping"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 403.2ms (budget 5000ms)."
+          "message": "tools/list responded in 625.2ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -14215,7 +14351,7 @@
       "auth_required": false,
       "cohort": "conformance",
       "strict_pass": false,
-      "ci_pass": false
+      "ci_pass": true
     },
     {
       "slug": "tandem-ac-http",
@@ -14235,9 +14371,9 @@
       "verdict": "FAIL",
       "score": 54,
       "grade": "D",
-      "latency_ms": 95.4,
+      "latency_ms": 257.5,
       "tools_count": 13,
-      "duration_ms": 1706.5,
+      "duration_ms": 3535.3,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -14334,7 +14470,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 95.4ms (budget 5000ms)."
+          "message": "tools/list responded in 257.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -14436,9 +14572,9 @@
       "verdict": "FAIL",
       "score": 82,
       "grade": "B",
-      "latency_ms": 171.4,
+      "latency_ms": 293.8,
       "tools_count": 30,
-      "duration_ms": 2167.2,
+      "duration_ms": 3985.1,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -14533,7 +14669,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 171.4ms (budget 5000ms)."
+          "message": "tools/list responded in 293.8ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -14635,9 +14771,9 @@
       "verdict": "PASS",
       "score": 100,
       "grade": "A+",
-      "latency_ms": 191.3,
+      "latency_ms": 334.5,
       "tools_count": 4,
-      "duration_ms": 2567.4,
+      "duration_ms": 5398.7,
       "summary": {
         "total": 22,
         "applicable": 17,
@@ -14733,7 +14869,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 191.3ms (budget 5000ms)."
+          "message": "tools/list responded in 334.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -14837,9 +14973,9 @@
       "verdict": "FAIL",
       "score": 64,
       "grade": "D",
-      "latency_ms": 105.9,
+      "latency_ms": 217.5,
       "tools_count": 35,
-      "duration_ms": 1609.1,
+      "duration_ms": 3637.7,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -14937,7 +15073,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 105.9ms (budget 5000ms)."
+          "message": "tools/list responded in 217.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -15054,180 +15190,193 @@
       },
       "note": "",
       "status": "evaluated",
-      "handshake_status": "fail",
+      "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 70,
-      "grade": "C",
-      "latency_ms": null,
-      "tools_count": null,
-      "duration_ms": 15491.5,
+      "score": 32,
+      "grade": "F",
+      "latency_ms": 442.8,
+      "tools_count": 38,
+      "duration_ms": 22473.6,
       "summary": {
         "total": 22,
-        "applicable": 1,
-        "passed": 0,
-        "failed": 1,
-        "skipped": 21,
+        "applicable": 17,
+        "passed": 12,
+        "failed": 5,
+        "skipped": 5,
         "errors": 0,
-        "score": 70
+        "score": 32
       },
       "results": [
         {
           "rule_id": "MCP-PROTO-001",
           "name": "handshake",
-          "status": "fail",
+          "status": "pass",
           "severity": "critical",
-          "message": "notifications/initialized failed: HTTP notify timed out on notifications/initialized"
+          "message": "Negotiated MCP 2025-11-25 with pantheon-mcp 1.30.0.",
+          "details": {
+            "capabilities": [
+              "experimental",
+              "resources",
+              "tools"
+            ]
+          }
         },
         {
           "rule_id": "MCP-PROTO-002",
           "name": "tools.list",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated 38 tool(s).",
+          "details": {
+            "count": 38,
+            "missing_description": []
+          }
         },
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
-          "status": "skip",
+          "status": "fail",
           "severity": "low",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list determinism probe failed: HTTP request timed out after 15.0s on tools/list"
         },
         {
           "rule_id": "MCP-SCHEMA-001",
           "name": "tools.schema",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated JSON Schema for 38 tool inputSchema/outputSchema definitions."
         },
         {
           "rule_id": "MCP-SCHEMA-002",
           "name": "tools.provider_compat",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "All 38 tool schemas satisfy LLM provider JSON Schema subsets."
         },
         {
           "rule_id": "MCP-SCHEMA-003",
           "name": "tools.annotations",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Checked ToolAnnotations consistency (38/38 tools annotated)."
         },
         {
           "rule_id": "MCP-PROTO-003",
           "name": "tools.unknown",
-          "status": "skip",
+          "status": "fail",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Transport error on unknown tool check: HTTP 401 from https://mcp.pantheon.ad/mcp on tools/call: {\"error\": \"invalid_token\", \"error_description\": \"Authentication required\"}"
         },
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
-          "status": "skip",
+          "status": "fail",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP 401 from https://mcp.pantheon.ad/mcp on resources/list: {\"error\": \"invalid_token\", \"error_description\": \"Authentication required\"}"
         },
         {
           "rule_id": "MCP-PROTO-005",
           "name": "prompts.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server does not declare 'prompts' capability."
         },
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "skip",
+          "status": "fail",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server failed on unknown method probe: HTTP 401 from https://mcp.pantheon.ad/mcp on mcpsheriff/unknown_method_probe: {\"error\": \"invalid_token\", \"error_description\": \"Authentication required\"}"
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list responded in 442.8ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "skip",
-          "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "status": "fail",
+          "severity": "medium",
+          "message": "Broken CORS misconfiguration (Access-Control-Allow-Origin: '*' with Access-Control-Allow-Credentials: true; browsers block credentialed wildcards per the Fetch spec, HTTP 200)."
         },
         {
           "rule_id": "MCP-HTTP-006",
           "name": "http.host_header",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
         },
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
         },
         {
           "rule_id": "MCP-HTTP-003",
           "name": "http.notifications",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "notifications/initialized returned HTTP 202 Accepted."
         },
         {
           "rule_id": "MCP-HTTP-004",
           "name": "http.session",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
         },
         {
           "rule_id": "MCP-HTTP-005",
           "name": "http.tls",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP endpoint uses HTTPS."
         },
         {
           "rule_id": "MCP-AUTH-001",
           "name": "http.oauth_metadata",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
         },
         {
           "rule_id": "MCP-SEC-003",
           "name": "resources.traversal",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
         },
         {
           "rule_id": "MCP-SEC-001",
           "name": "tools.poisoning",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Scanned 1955 metadata string(s); zero poisoning or invisible Unicode markers found."
         },
         {
           "rule_id": "MCP-SEC-002",
           "name": "tools.leaks",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
         },
         {
           "rule_id": "MCP-PROTO-006",
           "name": "stdout.hygiene",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "stdout hygiene applies only to stdio transport."
         }
       ],
       "auth_required": false,
-      "cohort": "excluded"
+      "cohort": "conformance",
+      "strict_pass": false,
+      "ci_pass": false
     },
     {
       "slug": "tide-ad-http",
@@ -15248,9 +15397,9 @@
       "verdict": "FAIL",
       "score": 96,
       "grade": "A",
-      "latency_ms": 108.6,
+      "latency_ms": 578.1,
       "tools_count": 38,
-      "duration_ms": 1525.9,
+      "duration_ms": 3007.3,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -15345,7 +15494,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 108.6ms (budget 5000ms)."
+          "message": "tools/list responded in 578.1ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -15439,184 +15588,208 @@
       "target": "https://begad.ae/api/agent/mcp",
       "package_version": "",
       "transport": "http",
-      "protocol_version": "",
-      "server_info": {},
+      "protocol_version": "2025-11-25",
+      "server_info": {
+        "name": "begad",
+        "title": "Begad",
+        "version": "2.0.0",
+        "websiteUrl": "https://begad.ae/agents"
+      },
       "note": "",
       "status": "evaluated",
-      "handshake_status": "fail",
+      "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 70,
+      "score": 76,
       "grade": "C",
-      "latency_ms": null,
-      "tools_count": null,
-      "duration_ms": 15060.6,
+      "latency_ms": 518.7,
+      "tools_count": 11,
+      "duration_ms": 5776.1,
       "summary": {
         "total": 22,
-        "applicable": 1,
-        "passed": 0,
-        "failed": 1,
-        "skipped": 21,
+        "applicable": 16,
+        "passed": 13,
+        "failed": 3,
+        "skipped": 6,
         "errors": 0,
-        "score": 70
+        "score": 76
       },
       "results": [
         {
           "rule_id": "MCP-PROTO-001",
           "name": "handshake",
-          "status": "fail",
+          "status": "pass",
           "severity": "critical",
-          "message": "initialize handshake failed: HTTP request timed out after 15.0s on initialize"
+          "message": "Negotiated MCP 2025-11-25 with begad 2.0.0.",
+          "details": {
+            "capabilities": [
+              "tools"
+            ]
+          }
         },
         {
           "rule_id": "MCP-PROTO-002",
           "name": "tools.list",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated 11 tool(s).",
+          "details": {
+            "count": 11,
+            "missing_description": []
+          }
         },
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
-          "status": "skip",
+          "status": "pass",
           "severity": "low",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list order is deterministic across repeated calls (11 tools)."
         },
         {
           "rule_id": "MCP-SCHEMA-001",
           "name": "tools.schema",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Validated JSON Schema for 11 tool inputSchema/outputSchema definitions."
         },
         {
           "rule_id": "MCP-SCHEMA-002",
           "name": "tools.provider_compat",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "All 11 tool schemas satisfy LLM provider JSON Schema subsets."
         },
         {
           "rule_id": "MCP-SCHEMA-003",
           "name": "tools.annotations",
-          "status": "skip",
+          "status": "fail",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "create_cart: mutating tool name marked readOnlyHint=true",
+          "details": {
+            "issues": [
+              "create_cart: mutating tool name marked readOnlyHint=true"
+            ]
+          }
         },
         {
           "rule_id": "MCP-PROTO-003",
           "name": "tools.unknown",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Unknown tool returned valid CallToolResult with isError=true."
         },
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server does not declare 'resources' capability."
         },
         {
           "rule_id": "MCP-PROTO-005",
           "name": "prompts.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server does not declare 'prompts' capability."
         },
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "tools/list responded in 518.7ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "skip",
-          "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "status": "fail",
+          "severity": "low",
+          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
+          "details": {
+            "public_unauthenticated_cors": true
+          }
         },
         {
           "rule_id": "MCP-HTTP-006",
           "name": "http.host_header",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
         },
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
-          "status": "skip",
+          "status": "fail",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server accepted bogus MCP-Protocol-Version '1999-01-01' with HTTP 200 (expected 400)."
         },
         {
           "rule_id": "MCP-HTTP-003",
           "name": "http.notifications",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "notifications/initialized returned HTTP 202 Accepted."
         },
         {
           "rule_id": "MCP-HTTP-004",
           "name": "http.session",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
         },
         {
           "rule_id": "MCP-HTTP-005",
           "name": "http.tls",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP endpoint uses HTTPS."
         },
         {
           "rule_id": "MCP-AUTH-001",
           "name": "http.oauth_metadata",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
         },
         {
           "rule_id": "MCP-SEC-003",
           "name": "resources.traversal",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
         },
         {
           "rule_id": "MCP-SEC-001",
           "name": "tools.poisoning",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Scanned 389 metadata string(s); zero poisoning or invisible Unicode markers found."
         },
         {
           "rule_id": "MCP-SEC-002",
           "name": "tools.leaks",
-          "status": "skip",
+          "status": "pass",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
         },
         {
           "rule_id": "MCP-PROTO-006",
           "name": "stdout.hygiene",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "stdout hygiene applies only to stdio transport."
         }
       ],
       "auth_required": false,
-      "cohort": "excluded"
+      "cohort": "conformance",
+      "strict_pass": false,
+      "ci_pass": true
     },
     {
       "slug": "tax-brainy-http",
@@ -15635,9 +15808,9 @@
       "verdict": "PASS",
       "score": 100,
       "grade": "A+",
-      "latency_ms": 120.3,
+      "latency_ms": 198.8,
       "tools_count": 5,
-      "duration_ms": 1496.1,
+      "duration_ms": 3480.0,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -15732,7 +15905,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 120.3ms (budget 5000ms)."
+          "message": "tools/list responded in 198.8ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -15818,619 +15991,6 @@
       "ci_pass": true
     },
     {
-      "slug": "tipline-brainy-http",
-      "ecosystem": "http",
-      "target": "https://tipline.brainy.ae/mcp",
-      "package_version": "",
-      "transport": "http",
-      "protocol_version": "2025-11-25",
-      "server_info": {
-        "name": "tipline-gta6",
-        "title": "Tipline: GTA 6 guide",
-        "version": "1.1.0"
-      },
-      "note": "",
-      "status": "evaluated",
-      "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 86,
-      "grade": "B",
-      "latency_ms": 204.9,
-      "tools_count": 6,
-      "duration_ms": 2482.9,
-      "summary": {
-        "total": 22,
-        "applicable": 16,
-        "passed": 14,
-        "failed": 2,
-        "skipped": 6,
-        "errors": 0,
-        "score": 86
-      },
-      "results": [
-        {
-          "rule_id": "MCP-PROTO-001",
-          "name": "handshake",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Negotiated MCP 2025-11-25 with tipline-gta6 1.1.0.",
-          "details": {
-            "capabilities": [
-              "tools"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-002",
-          "name": "tools.list",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated 6 tool(s).",
-          "details": {
-            "count": 6,
-            "missing_description": []
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-009",
-          "name": "tools.determinism",
-          "status": "pass",
-          "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (6 tools)."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-001",
-          "name": "tools.schema",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated JSON Schema for 6 tool inputSchema/outputSchema definitions."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-002",
-          "name": "tools.provider_compat",
-          "status": "pass",
-          "severity": "medium",
-          "message": "All 6 tool schemas satisfy LLM provider JSON Schema subsets."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-003",
-          "name": "tools.annotations",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Checked ToolAnnotations consistency (6/6 tools annotated)."
-        },
-        {
-          "rule_id": "MCP-PROTO-003",
-          "name": "tools.unknown",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown tool rejected with JSON-RPC -32602 InvalidParams."
-        },
-        {
-          "rule_id": "MCP-PROTO-004",
-          "name": "resources.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'resources' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-005",
-          "name": "prompts.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'prompts' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-007",
-          "name": "errors.recovery",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
-        },
-        {
-          "rule_id": "MCP-PROTO-008",
-          "name": "latency",
-          "status": "pass",
-          "severity": "medium",
-          "message": "tools/list responded in 204.9ms (budget 5000ms)."
-        },
-        {
-          "rule_id": "MCP-HTTP-001",
-          "name": "http.origin",
-          "status": "fail",
-          "severity": "low",
-          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
-          "details": {
-            "public_unauthenticated_cors": true
-          }
-        },
-        {
-          "rule_id": "MCP-HTTP-006",
-          "name": "http.host_header",
-          "status": "skip",
-          "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
-        },
-        {
-          "rule_id": "MCP-HTTP-002",
-          "name": "http.protocol_version",
-          "status": "fail",
-          "severity": "medium",
-          "message": "Server accepted bogus MCP-Protocol-Version '1999-01-01' with HTTP 200 (expected 400)."
-        },
-        {
-          "rule_id": "MCP-HTTP-003",
-          "name": "http.notifications",
-          "status": "pass",
-          "severity": "medium",
-          "message": "notifications/initialized returned HTTP 202 Accepted."
-        },
-        {
-          "rule_id": "MCP-HTTP-004",
-          "name": "http.session",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
-        },
-        {
-          "rule_id": "MCP-HTTP-005",
-          "name": "http.tls",
-          "status": "pass",
-          "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
-        },
-        {
-          "rule_id": "MCP-AUTH-001",
-          "name": "http.oauth_metadata",
-          "status": "skip",
-          "severity": "medium",
-          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
-        },
-        {
-          "rule_id": "MCP-SEC-003",
-          "name": "resources.traversal",
-          "status": "skip",
-          "severity": "critical",
-          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
-        },
-        {
-          "rule_id": "MCP-SEC-001",
-          "name": "tools.poisoning",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Scanned 166 metadata string(s); zero poisoning or invisible Unicode markers found."
-        },
-        {
-          "rule_id": "MCP-SEC-002",
-          "name": "tools.leaks",
-          "status": "pass",
-          "severity": "critical",
-          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
-        },
-        {
-          "rule_id": "MCP-PROTO-006",
-          "name": "stdout.hygiene",
-          "status": "skip",
-          "severity": "high",
-          "message": "stdout hygiene applies only to stdio transport."
-        }
-      ],
-      "auth_required": false,
-      "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": true
-    },
-    {
-      "slug": "brainy-48-http",
-      "ecosystem": "http",
-      "target": "https://48.brainy.ae/mcp",
-      "package_version": "",
-      "transport": "http",
-      "protocol_version": "2025-11-25",
-      "server_info": {
-        "name": "ae.brainy/brainy-48",
-        "version": "0.3.0"
-      },
-      "note": "",
-      "status": "evaluated",
-      "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 96,
-      "grade": "A",
-      "latency_ms": 225.3,
-      "tools_count": 5,
-      "duration_ms": 2751.3,
-      "summary": {
-        "total": 22,
-        "applicable": 16,
-        "passed": 15,
-        "failed": 1,
-        "skipped": 6,
-        "errors": 0,
-        "score": 96
-      },
-      "results": [
-        {
-          "rule_id": "MCP-PROTO-001",
-          "name": "handshake",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Negotiated MCP 2025-11-25 with ae.brainy/brainy-48 0.3.0.",
-          "details": {
-            "capabilities": [
-              "tools"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-002",
-          "name": "tools.list",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated 5 tool(s).",
-          "details": {
-            "count": 5,
-            "missing_description": []
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-009",
-          "name": "tools.determinism",
-          "status": "pass",
-          "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (5 tools)."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-001",
-          "name": "tools.schema",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated JSON Schema for 5 tool inputSchema/outputSchema definitions."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-002",
-          "name": "tools.provider_compat",
-          "status": "pass",
-          "severity": "medium",
-          "message": "All 5 tool schemas satisfy LLM provider JSON Schema subsets."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-003",
-          "name": "tools.annotations",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Checked ToolAnnotations consistency (5/5 tools annotated)."
-        },
-        {
-          "rule_id": "MCP-PROTO-003",
-          "name": "tools.unknown",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown tool rejected with JSON-RPC -32602 InvalidParams."
-        },
-        {
-          "rule_id": "MCP-PROTO-004",
-          "name": "resources.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'resources' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-005",
-          "name": "prompts.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'prompts' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-007",
-          "name": "errors.recovery",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
-        },
-        {
-          "rule_id": "MCP-PROTO-008",
-          "name": "latency",
-          "status": "pass",
-          "severity": "medium",
-          "message": "tools/list responded in 225.3ms (budget 5000ms)."
-        },
-        {
-          "rule_id": "MCP-HTTP-001",
-          "name": "http.origin",
-          "status": "fail",
-          "severity": "low",
-          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
-          "details": {
-            "public_unauthenticated_cors": true
-          }
-        },
-        {
-          "rule_id": "MCP-HTTP-006",
-          "name": "http.host_header",
-          "status": "skip",
-          "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
-        },
-        {
-          "rule_id": "MCP-HTTP-002",
-          "name": "http.protocol_version",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
-        },
-        {
-          "rule_id": "MCP-HTTP-003",
-          "name": "http.notifications",
-          "status": "pass",
-          "severity": "medium",
-          "message": "notifications/initialized returned HTTP 202 Accepted."
-        },
-        {
-          "rule_id": "MCP-HTTP-004",
-          "name": "http.session",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
-        },
-        {
-          "rule_id": "MCP-HTTP-005",
-          "name": "http.tls",
-          "status": "pass",
-          "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
-        },
-        {
-          "rule_id": "MCP-AUTH-001",
-          "name": "http.oauth_metadata",
-          "status": "skip",
-          "severity": "medium",
-          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
-        },
-        {
-          "rule_id": "MCP-SEC-003",
-          "name": "resources.traversal",
-          "status": "skip",
-          "severity": "critical",
-          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
-        },
-        {
-          "rule_id": "MCP-SEC-001",
-          "name": "tools.poisoning",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Scanned 284 metadata string(s); zero poisoning or invisible Unicode markers found."
-        },
-        {
-          "rule_id": "MCP-SEC-002",
-          "name": "tools.leaks",
-          "status": "pass",
-          "severity": "critical",
-          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
-        },
-        {
-          "rule_id": "MCP-PROTO-006",
-          "name": "stdout.hygiene",
-          "status": "skip",
-          "severity": "high",
-          "message": "stdout hygiene applies only to stdio transport."
-        }
-      ],
-      "auth_required": false,
-      "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": true
-    },
-    {
-      "slug": "prices-brainy-http",
-      "ecosystem": "http",
-      "target": "https://prices.brainy.ae/mcp",
-      "package_version": "",
-      "transport": "http",
-      "protocol_version": "2025-06-18",
-      "server_info": {
-        "name": "dubai-grocery-prices",
-        "title": "Dubai Cost of Living \u2014 Brainy Prices",
-        "version": "1.1.0"
-      },
-      "note": "",
-      "status": "evaluated",
-      "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 86,
-      "grade": "B",
-      "latency_ms": 462.0,
-      "tools_count": 20,
-      "duration_ms": 5276.6,
-      "summary": {
-        "total": 22,
-        "applicable": 16,
-        "passed": 14,
-        "failed": 2,
-        "skipped": 6,
-        "errors": 0,
-        "score": 86
-      },
-      "results": [
-        {
-          "rule_id": "MCP-PROTO-001",
-          "name": "handshake",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Negotiated MCP 2025-06-18 with dubai-grocery-prices 1.1.0.",
-          "details": {
-            "capabilities": [
-              "tools"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-002",
-          "name": "tools.list",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated 20 tool(s).",
-          "details": {
-            "count": 20,
-            "missing_description": []
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-009",
-          "name": "tools.determinism",
-          "status": "pass",
-          "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (20 tools)."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-001",
-          "name": "tools.schema",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated JSON Schema for 20 tool inputSchema/outputSchema definitions."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-002",
-          "name": "tools.provider_compat",
-          "status": "fail",
-          "severity": "medium",
-          "message": "estimate_move_to_dubai: top-level 'anyOf' in inputSchema may be rejected by strict tool-calling APIs",
-          "details": {
-            "issues": [
-              "estimate_move_to_dubai: top-level 'anyOf' in inputSchema may be rejected by strict tool-calling APIs"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-SCHEMA-003",
-          "name": "tools.annotations",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Checked ToolAnnotations consistency (20/20 tools annotated)."
-        },
-        {
-          "rule_id": "MCP-PROTO-003",
-          "name": "tools.unknown",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown tool returned valid CallToolResult with isError=true."
-        },
-        {
-          "rule_id": "MCP-PROTO-004",
-          "name": "resources.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'resources' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-005",
-          "name": "prompts.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'prompts' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-007",
-          "name": "errors.recovery",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
-        },
-        {
-          "rule_id": "MCP-PROTO-008",
-          "name": "latency",
-          "status": "pass",
-          "severity": "medium",
-          "message": "tools/list responded in 462.0ms (budget 5000ms)."
-        },
-        {
-          "rule_id": "MCP-HTTP-001",
-          "name": "http.origin",
-          "status": "fail",
-          "severity": "low",
-          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='*', no credentials); acceptable only if intentionally public and stateless.",
-          "details": {
-            "public_unauthenticated_cors": true
-          }
-        },
-        {
-          "rule_id": "MCP-HTTP-006",
-          "name": "http.host_header",
-          "status": "skip",
-          "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
-        },
-        {
-          "rule_id": "MCP-HTTP-002",
-          "name": "http.protocol_version",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
-        },
-        {
-          "rule_id": "MCP-HTTP-003",
-          "name": "http.notifications",
-          "status": "pass",
-          "severity": "medium",
-          "message": "notifications/initialized returned HTTP 202 Accepted."
-        },
-        {
-          "rule_id": "MCP-HTTP-004",
-          "name": "http.session",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
-        },
-        {
-          "rule_id": "MCP-HTTP-005",
-          "name": "http.tls",
-          "status": "pass",
-          "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
-        },
-        {
-          "rule_id": "MCP-AUTH-001",
-          "name": "http.oauth_metadata",
-          "status": "skip",
-          "severity": "medium",
-          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
-        },
-        {
-          "rule_id": "MCP-SEC-003",
-          "name": "resources.traversal",
-          "status": "skip",
-          "severity": "critical",
-          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
-        },
-        {
-          "rule_id": "MCP-SEC-001",
-          "name": "tools.poisoning",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Scanned 8131 metadata string(s); zero poisoning or invisible Unicode markers found."
-        },
-        {
-          "rule_id": "MCP-SEC-002",
-          "name": "tools.leaks",
-          "status": "pass",
-          "severity": "critical",
-          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
-        },
-        {
-          "rule_id": "MCP-PROTO-006",
-          "name": "stdout.hygiene",
-          "status": "skip",
-          "severity": "high",
-          "message": "stdout hygiene applies only to stdio transport."
-        }
-      ],
-      "auth_required": false,
-      "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": true
-    },
-    {
       "slug": "discond-ae-http",
       "ecosystem": "http",
       "target": "https://mcp.discond.ae/mcp",
@@ -16465,9 +16025,9 @@
       "verdict": "FAIL",
       "score": 96,
       "grade": "A",
-      "latency_ms": 103.5,
+      "latency_ms": 379.1,
       "tools_count": 10,
-      "duration_ms": 1951.5,
+      "duration_ms": 3902.9,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -16564,7 +16124,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 103.5ms (budget 5000ms)."
+          "message": "tools/list responded in 379.1ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -16671,9 +16231,9 @@
       "verdict": "FAIL",
       "score": 72,
       "grade": "C",
-      "latency_ms": 129.9,
+      "latency_ms": 230.6,
       "tools_count": 7,
-      "duration_ms": 1654.6,
+      "duration_ms": 2658.7,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -16773,7 +16333,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 129.9ms (budget 5000ms)."
+          "message": "tools/list responded in 230.6ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -16877,9 +16437,9 @@
       "verdict": "FAIL",
       "score": 90,
       "grade": "A",
-      "latency_ms": 102.0,
+      "latency_ms": 121.2,
       "tools_count": 5,
-      "duration_ms": 1679.5,
+      "duration_ms": 3468.2,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -16976,7 +16536,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 102.0ms (budget 5000ms)."
+          "message": "tools/list responded in 121.2ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -17079,9 +16639,9 @@
       "verdict": "FAIL",
       "score": 82,
       "grade": "B",
-      "latency_ms": 109.7,
+      "latency_ms": 179.3,
       "tools_count": 8,
-      "duration_ms": 1426.0,
+      "duration_ms": 2472.8,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -17176,7 +16736,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 109.7ms (budget 5000ms)."
+          "message": "tools/list responded in 179.3ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -17262,206 +16822,6 @@
       "ci_pass": false
     },
     {
-      "slug": "vera-waggle-http",
-      "ecosystem": "http",
-      "target": "https://vera.waggle.ae/v1/mcp",
-      "package_version": "",
-      "transport": "http",
-      "protocol_version": "2025-11-25",
-      "server_info": {
-        "name": "vera",
-        "title": "Vera by Waggle",
-        "version": "0.2.0"
-      },
-      "note": "",
-      "status": "evaluated",
-      "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 82,
-      "grade": "B",
-      "latency_ms": 96.2,
-      "tools_count": 16,
-      "duration_ms": 1349.1,
-      "summary": {
-        "total": 22,
-        "applicable": 16,
-        "passed": 15,
-        "failed": 1,
-        "skipped": 6,
-        "errors": 0,
-        "score": 82
-      },
-      "results": [
-        {
-          "rule_id": "MCP-PROTO-001",
-          "name": "handshake",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Negotiated MCP 2025-11-25 with vera 0.2.0.",
-          "details": {
-            "capabilities": [
-              "tools"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-002",
-          "name": "tools.list",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated 16 tool(s).",
-          "details": {
-            "count": 16,
-            "missing_description": []
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-009",
-          "name": "tools.determinism",
-          "status": "pass",
-          "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (16 tools)."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-001",
-          "name": "tools.schema",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated JSON Schema for 16 tool inputSchema/outputSchema definitions."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-002",
-          "name": "tools.provider_compat",
-          "status": "pass",
-          "severity": "medium",
-          "message": "All 16 tool schemas satisfy LLM provider JSON Schema subsets."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-003",
-          "name": "tools.annotations",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Checked ToolAnnotations consistency (16/16 tools annotated)."
-        },
-        {
-          "rule_id": "MCP-PROTO-003",
-          "name": "tools.unknown",
-          "status": "fail",
-          "severity": "high",
-          "message": "Transport error on unknown tool check: HTTP 401 from https://vera.waggle.ae/v1/mcp on tools/call: {\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{\"code\":-32000,\"message\":\"Use Authorization: Bearer [REDACTED]\"}}"
-        },
-        {
-          "rule_id": "MCP-PROTO-004",
-          "name": "resources.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'resources' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-005",
-          "name": "prompts.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'prompts' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-007",
-          "name": "errors.recovery",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
-        },
-        {
-          "rule_id": "MCP-PROTO-008",
-          "name": "latency",
-          "status": "pass",
-          "severity": "medium",
-          "message": "tools/list responded in 96.2ms (budget 5000ms)."
-        },
-        {
-          "rule_id": "MCP-HTTP-001",
-          "name": "http.origin",
-          "status": "pass",
-          "severity": "high",
-          "message": "Untrusted Origin did not gain access (rejected with HTTP 403)."
-        },
-        {
-          "rule_id": "MCP-HTTP-006",
-          "name": "http.host_header",
-          "status": "skip",
-          "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
-        },
-        {
-          "rule_id": "MCP-HTTP-002",
-          "name": "http.protocol_version",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Unsupported MCP-Protocol-Version '1999-01-01' rejected with HTTP 400."
-        },
-        {
-          "rule_id": "MCP-HTTP-003",
-          "name": "http.notifications",
-          "status": "pass",
-          "severity": "medium",
-          "message": "notifications/initialized returned HTTP 202 Accepted."
-        },
-        {
-          "rule_id": "MCP-HTTP-004",
-          "name": "http.session",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
-        },
-        {
-          "rule_id": "MCP-HTTP-005",
-          "name": "http.tls",
-          "status": "pass",
-          "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
-        },
-        {
-          "rule_id": "MCP-AUTH-001",
-          "name": "http.oauth_metadata",
-          "status": "skip",
-          "severity": "medium",
-          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
-        },
-        {
-          "rule_id": "MCP-SEC-003",
-          "name": "resources.traversal",
-          "status": "skip",
-          "severity": "critical",
-          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
-        },
-        {
-          "rule_id": "MCP-SEC-001",
-          "name": "tools.poisoning",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Scanned 1086 metadata string(s); zero poisoning or invisible Unicode markers found."
-        },
-        {
-          "rule_id": "MCP-SEC-002",
-          "name": "tools.leaks",
-          "status": "pass",
-          "severity": "critical",
-          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
-        },
-        {
-          "rule_id": "MCP-PROTO-006",
-          "name": "stdout.hygiene",
-          "status": "skip",
-          "severity": "high",
-          "message": "stdout hygiene applies only to stdio transport."
-        }
-      ],
-      "auth_required": false,
-      "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": false
-    },
-    {
       "slug": "hood-ag-http",
       "ecosystem": "http",
       "target": "https://www.hood.ag/api/mcp",
@@ -17478,9 +16838,9 @@
       "verdict": "FAIL",
       "score": 86,
       "grade": "B",
-      "latency_ms": 271.5,
+      "latency_ms": 320.0,
       "tools_count": 5,
-      "duration_ms": 2916.2,
+      "duration_ms": 3760.9,
       "summary": {
         "total": 22,
         "applicable": 16,
@@ -17575,7 +16935,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 271.5ms (budget 5000ms)."
+          "message": "tools/list responded in 320.0ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -17683,9 +17043,9 @@
       "verdict": "FAIL",
       "score": 96,
       "grade": "A",
-      "latency_ms": 214.0,
+      "latency_ms": 287.4,
       "tools_count": 6,
-      "duration_ms": 3107.7,
+      "duration_ms": 5635.0,
       "summary": {
         "total": 22,
         "applicable": 17,
@@ -17781,7 +17141,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 214.0ms (budget 5000ms)."
+          "message": "tools/list responded in 287.4ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -17898,9 +17258,9 @@
       "verdict": "FAIL",
       "score": 96,
       "grade": "A",
-      "latency_ms": 2524.7,
+      "latency_ms": 2215.9,
       "tools_count": 15,
-      "duration_ms": 15907.5,
+      "duration_ms": 21750.6,
       "summary": {
         "total": 22,
         "applicable": 17,
@@ -17996,7 +17356,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 2524.7ms (budget 5000ms)."
+          "message": "tools/list responded in 2215.9ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -18100,19 +17460,19 @@
       "status": "evaluated",
       "handshake_status": "pass",
       "verdict": "FAIL",
-      "score": 72,
-      "grade": "C",
-      "latency_ms": null,
+      "score": 96,
+      "grade": "A",
+      "latency_ms": 2048.0,
       "tools_count": 4,
-      "duration_ms": 35969.2,
+      "duration_ms": 30113.2,
       "summary": {
         "total": 22,
         "applicable": 16,
-        "passed": 14,
-        "failed": 2,
+        "passed": 15,
+        "failed": 1,
         "skipped": 6,
         "errors": 0,
-        "score": 72
+        "score": 96
       },
       "results": [
         {
@@ -18141,9 +17501,9 @@
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
-          "status": "pass",
+          "status": "fail",
           "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (4 tools)."
+          "message": "tools/list determinism probe failed: HTTP request timed out after 15.0s on tools/list"
         },
         {
           "rule_id": "MCP-SCHEMA-001",
@@ -18190,16 +17550,16 @@
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "Server did not recover for ping after error: HTTP request timed out after 15.0s on ping"
+          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
-          "status": "fail",
+          "status": "pass",
           "severity": "medium",
-          "message": "tools/list took 6310.0ms, exceeding budget of 5000ms."
+          "message": "tools/list responded in 2048.0ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -18282,7 +17642,7 @@
       "auth_required": false,
       "cohort": "conformance",
       "strict_pass": false,
-      "ci_pass": false
+      "ci_pass": true
     },
     {
       "slug": "mrk-ae-http",
@@ -18302,9 +17662,9 @@
       "verdict": "FAIL",
       "score": 86,
       "grade": "B",
-      "latency_ms": 279.3,
+      "latency_ms": 264.5,
       "tools_count": 22,
-      "duration_ms": 3355.1,
+      "duration_ms": 4940.1,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -18401,7 +17761,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 279.3ms (budget 5000ms)."
+          "message": "tools/list responded in 264.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -18518,9 +17878,9 @@
       "verdict": "PASS",
       "score": 100,
       "grade": "A+",
-      "latency_ms": 546.5,
+      "latency_ms": 983.3,
       "tools_count": 6,
-      "duration_ms": 4969.9,
+      "duration_ms": 10740.7,
       "summary": {
         "total": 22,
         "applicable": 17,
@@ -18616,7 +17976,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 546.5ms (budget 5000ms)."
+          "message": "tools/list responded in 983.3ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -18718,9 +18078,9 @@
       "verdict": "FAIL",
       "score": 60,
       "grade": "D",
-      "latency_ms": 143.3,
+      "latency_ms": 224.7,
       "tools_count": 5,
-      "duration_ms": 2129.2,
+      "duration_ms": 3612.2,
       "summary": {
         "total": 22,
         "applicable": 18,
@@ -18817,7 +18177,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 143.3ms (budget 5000ms)."
+          "message": "tools/list responded in 224.7ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -18919,20 +18279,20 @@
       "note": "",
       "status": "evaluated",
       "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 82,
-      "grade": "B",
-      "latency_ms": 407.3,
+      "verdict": "PASS",
+      "score": 100,
+      "grade": "A+",
+      "latency_ms": 941.5,
       "tools_count": 9,
-      "duration_ms": 19458.1,
+      "duration_ms": 10937.4,
       "summary": {
         "total": 22,
         "applicable": 17,
-        "passed": 16,
-        "failed": 1,
+        "passed": 17,
+        "failed": 0,
         "skipped": 5,
         "errors": 0,
-        "score": 82
+        "score": 100
       },
       "results": [
         {
@@ -18997,9 +18357,9 @@
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
-          "status": "fail",
+          "status": "pass",
           "severity": "high",
-          "message": "resources/templates/list failed: HTTP request timed out after 15.0s on resources/templates/list"
+          "message": "Validated 2 resource(s) and 0 resource template(s)."
         },
         {
           "rule_id": "MCP-PROTO-005",
@@ -19020,7 +18380,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 407.3ms (budget 5000ms)."
+          "message": "tools/list responded in 941.5ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -19102,8 +18462,8 @@
       ],
       "auth_required": false,
       "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": false
+      "strict_pass": true,
+      "ci_pass": true
     },
     {
       "slug": "contact-finder-http",
@@ -19122,9 +18482,9 @@
       "verdict": "FAIL",
       "score": 86,
       "grade": "B",
-      "latency_ms": 86.0,
+      "latency_ms": 135.2,
       "tools_count": 1,
-      "duration_ms": 1431.8,
+      "duration_ms": 2173.0,
       "summary": {
         "total": 22,
         "applicable": 15,
@@ -19219,7 +18579,7 @@
           "name": "latency",
           "status": "pass",
           "severity": "medium",
-          "message": "tools/list responded in 86.0ms (budget 5000ms)."
+          "message": "tools/list responded in 135.2ms (budget 5000ms)."
         },
         {
           "rule_id": "MCP-HTTP-001",
@@ -19308,208 +18668,6 @@
       "ci_pass": true
     },
     {
-      "slug": "license-changes-http",
-      "ecosystem": "http",
-      "target": "https://license-changes-mcp.ottobot2025.workers.dev/mcp",
-      "package_version": "",
-      "transport": "http",
-      "protocol_version": "2025-06-18",
-      "server_info": {
-        "name": "license-changes",
-        "version": "0.1.3"
-      },
-      "note": "",
-      "status": "evaluated",
-      "handshake_status": "pass",
-      "verdict": "FAIL",
-      "score": 86,
-      "grade": "B",
-      "latency_ms": 124.9,
-      "tools_count": 2,
-      "duration_ms": 1474.4,
-      "summary": {
-        "total": 22,
-        "applicable": 16,
-        "passed": 14,
-        "failed": 2,
-        "skipped": 6,
-        "errors": 0,
-        "score": 86
-      },
-      "results": [
-        {
-          "rule_id": "MCP-PROTO-001",
-          "name": "handshake",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Negotiated MCP 2025-06-18 with license-changes 0.1.3.",
-          "details": {
-            "capabilities": [
-              "tools"
-            ]
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-002",
-          "name": "tools.list",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated 2 tool(s).",
-          "details": {
-            "count": 2,
-            "missing_description": []
-          }
-        },
-        {
-          "rule_id": "MCP-PROTO-009",
-          "name": "tools.determinism",
-          "status": "pass",
-          "severity": "low",
-          "message": "tools/list order is deterministic across repeated calls (2 tools)."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-001",
-          "name": "tools.schema",
-          "status": "pass",
-          "severity": "high",
-          "message": "Validated JSON Schema for 2 tool inputSchema/outputSchema definitions."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-002",
-          "name": "tools.provider_compat",
-          "status": "pass",
-          "severity": "medium",
-          "message": "All 2 tool schemas satisfy LLM provider JSON Schema subsets."
-        },
-        {
-          "rule_id": "MCP-SCHEMA-003",
-          "name": "tools.annotations",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Checked ToolAnnotations consistency (0/2 tools annotated)."
-        },
-        {
-          "rule_id": "MCP-PROTO-003",
-          "name": "tools.unknown",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown tool rejected with JSON-RPC -32602 InvalidParams."
-        },
-        {
-          "rule_id": "MCP-PROTO-004",
-          "name": "resources.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'resources' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-005",
-          "name": "prompts.list",
-          "status": "skip",
-          "severity": "high",
-          "message": "Server does not declare 'prompts' capability."
-        },
-        {
-          "rule_id": "MCP-PROTO-007",
-          "name": "errors.recovery",
-          "status": "pass",
-          "severity": "high",
-          "message": "Unknown method returned -32601 and server recovered cleanly on ping."
-        },
-        {
-          "rule_id": "MCP-PROTO-008",
-          "name": "latency",
-          "status": "pass",
-          "severity": "medium",
-          "message": "tools/list responded in 124.9ms (budget 5000ms)."
-        },
-        {
-          "rule_id": "MCP-HTTP-001",
-          "name": "http.origin",
-          "status": "fail",
-          "severity": "low",
-          "message": "Public unauthenticated endpoint allows arbitrary Origin / wildcard CORS (HTTP 200, ACAO='none', no credentials); acceptable only if intentionally public and stateless.",
-          "details": {
-            "public_unauthenticated_cors": true
-          }
-        },
-        {
-          "rule_id": "MCP-HTTP-006",
-          "name": "http.host_header",
-          "status": "skip",
-          "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
-        },
-        {
-          "rule_id": "MCP-HTTP-002",
-          "name": "http.protocol_version",
-          "status": "fail",
-          "severity": "medium",
-          "message": "Server accepted bogus MCP-Protocol-Version '1999-01-01' with HTTP 200 (expected 400)."
-        },
-        {
-          "rule_id": "MCP-HTTP-003",
-          "name": "http.notifications",
-          "status": "pass",
-          "severity": "medium",
-          "message": "notifications/initialized returned HTTP 202 Accepted."
-        },
-        {
-          "rule_id": "MCP-HTTP-004",
-          "name": "http.session",
-          "status": "pass",
-          "severity": "medium",
-          "message": "Server runs in stateless HTTP mode (no Mcp-Session-Id issued)."
-        },
-        {
-          "rule_id": "MCP-HTTP-005",
-          "name": "http.tls",
-          "status": "pass",
-          "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
-        },
-        {
-          "rule_id": "MCP-AUTH-001",
-          "name": "http.oauth_metadata",
-          "status": "skip",
-          "severity": "medium",
-          "message": "Endpoint did not return HTTP 401; OAuth 2.1 RFC 9728 check not triggered."
-        },
-        {
-          "rule_id": "MCP-SEC-003",
-          "name": "resources.traversal",
-          "status": "skip",
-          "severity": "critical",
-          "message": "Active resource traversal probe disabled (pass --active-security to enable)."
-        },
-        {
-          "rule_id": "MCP-SEC-001",
-          "name": "tools.poisoning",
-          "status": "pass",
-          "severity": "critical",
-          "message": "Scanned 77 metadata string(s); zero poisoning or invisible Unicode markers found."
-        },
-        {
-          "rule_id": "MCP-SEC-002",
-          "name": "tools.leaks",
-          "status": "pass",
-          "severity": "critical",
-          "message": "No leaked credentials or raw stack traces detected in protocol metadata or responses."
-        },
-        {
-          "rule_id": "MCP-PROTO-006",
-          "name": "stdout.hygiene",
-          "status": "skip",
-          "severity": "high",
-          "message": "stdout hygiene applies only to stdio transport."
-        }
-      ],
-      "auth_required": false,
-      "cohort": "conformance",
-      "strict_pass": false,
-      "ci_pass": true
-    },
-    {
       "slug": "linear-oauth",
       "ecosystem": "http",
       "target": "https://mcp.linear.app/mcp",
@@ -19525,7 +18683,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 629.3,
+      "duration_ms": 883.1,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -19726,7 +18884,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 680.7,
+      "duration_ms": 1375.7,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -19927,7 +19085,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 647.7,
+      "duration_ms": 1803.3,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -20128,7 +19286,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 983.4,
+      "duration_ms": 1421.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -20329,7 +19487,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 994.1,
+      "duration_ms": 2372.6,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -20530,7 +19688,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 820.5,
+      "duration_ms": 1356.4,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -20731,7 +19889,7 @@
       "grade": "D",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 654.0,
+      "duration_ms": 1459.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -20930,7 +20088,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1802.9,
+      "duration_ms": 2243.4,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -21131,7 +20289,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 696.9,
+      "duration_ms": 1163.7,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -21332,7 +20490,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1226.0,
+      "duration_ms": 2041.2,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -21533,7 +20691,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 952.7,
+      "duration_ms": 1462.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -21734,7 +20892,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 944.1,
+      "duration_ms": 2991.4,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -21935,7 +21093,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 599.1,
+      "duration_ms": 1617.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -22136,7 +21294,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 640.1,
+      "duration_ms": 1675.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -22337,7 +21495,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1166.0,
+      "duration_ms": 1599.6,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -22538,7 +21696,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 621.1,
+      "duration_ms": 1105.1,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -22739,7 +21897,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 680.2,
+      "duration_ms": 967.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -22940,7 +22098,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 631.2,
+      "duration_ms": 1317.2,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -23141,7 +22299,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 949.6,
+      "duration_ms": 955.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -23342,7 +22500,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1137.7,
+      "duration_ms": 1755.6,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -23543,7 +22701,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1127.3,
+      "duration_ms": 1978.6,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -23744,7 +22902,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 903.5,
+      "duration_ms": 1455.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -23945,7 +23103,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1312.9,
+      "duration_ms": 2816.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -24146,7 +23304,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 786.8,
+      "duration_ms": 1394.7,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -24347,7 +23505,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 921.5,
+      "duration_ms": 1394.4,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -24548,7 +23706,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 672.3,
+      "duration_ms": 1112.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -24749,7 +23907,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 916.2,
+      "duration_ms": 1959.7,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -24950,7 +24108,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 635.2,
+      "duration_ms": 1099.0,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -25151,7 +24309,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 723.3,
+      "duration_ms": 1410.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -25352,13 +24510,13 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 15056.9,
+      "duration_ms": 1851.2,
       "summary": {
         "total": 22,
-        "applicable": 1,
-        "passed": 0,
+        "applicable": 4,
+        "passed": 3,
         "failed": 1,
-        "skipped": 21,
+        "skipped": 18,
         "errors": 0,
         "score": 70
       },
@@ -25368,158 +24526,174 @@
           "name": "handshake",
           "status": "fail",
           "severity": "critical",
-          "message": "initialize handshake failed: HTTP request timed out after 15.0s on initialize"
+          "message": "initialize requires authentication (HTTP 401): {\"error\":\"unauthorized\",\"error_description\":\"Sign in to Framerfy to use this connector.\"}",
+          "details": {
+            "auth_required": true,
+            "status_code": 401
+          }
         },
         {
           "rule_id": "MCP-PROTO-002",
           "name": "tools.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
           "status": "skip",
           "severity": "low",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-SCHEMA-001",
           "name": "tools.schema",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-SCHEMA-002",
           "name": "tools.provider_compat",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-SCHEMA-003",
           "name": "tools.annotations",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-003",
           "name": "tools.unknown",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-005",
           "name": "prompts.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Untrusted Origin did not gain access (rejected with HTTP 403)."
         },
         {
           "rule_id": "MCP-HTTP-006",
           "name": "http.host_header",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
         },
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-HTTP-003",
           "name": "http.notifications",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-HTTP-004",
           "name": "http.session",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-HTTP-005",
           "name": "http.tls",
-          "status": "skip",
+          "status": "pass",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP endpoint uses HTTPS."
         },
         {
           "rule_id": "MCP-AUTH-001",
           "name": "http.oauth_metadata",
-          "status": "skip",
+          "status": "pass",
           "severity": "medium",
-          "message": "Skipped because initialize handshake failed."
+          "message": "HTTP 401 advertises Bearer auth and valid RFC 9728 metadata at https://mcp.framerfy.ae/.well-known/oauth-protected-resource/mcp.",
+          "details": {
+            "metadata_url": "https://mcp.framerfy.ae/.well-known/oauth-protected-resource/mcp",
+            "authorization_servers": [
+              "https://api.framerfy.ae"
+            ]
+          }
         },
         {
           "rule_id": "MCP-SEC-003",
           "name": "resources.traversal",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-SEC-001",
           "name": "tools.poisoning",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-SEC-002",
           "name": "tools.leaks",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         },
         {
           "rule_id": "MCP-PROTO-006",
           "name": "stdout.hygiene",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize handshake failed."
+          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
         }
       ],
-      "auth_required": false,
-      "cohort": "excluded"
+      "auth_required": true,
+      "cohort": "oauth_401",
+      "oauth_ready": true,
+      "oauth_checks": {
+        "tls": "pass",
+        "origin": "pass",
+        "rfc9728": "pass"
+      }
     },
     {
       "slug": "nineloops-ae-oauth",
@@ -25537,7 +24711,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1973.7,
+      "duration_ms": 1950.3,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -25738,7 +24912,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 733.4,
+      "duration_ms": 1265.9,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -25939,7 +25113,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 1831.4,
+      "duration_ms": 1774.5,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -26140,7 +25314,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 996.0,
+      "duration_ms": 1400.5,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -26341,7 +25515,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 757.8,
+      "duration_ms": 1099.3,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -26542,7 +25716,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 738.5,
+      "duration_ms": 1317.5,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -26743,7 +25917,7 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 681.8,
+      "duration_ms": 1114.8,
       "summary": {
         "total": 22,
         "applicable": 4,
@@ -26944,13 +26118,13 @@
       "grade": "C",
       "latency_ms": null,
       "tools_count": null,
-      "duration_ms": 760.2,
+      "duration_ms": 15142.5,
       "summary": {
         "total": 22,
-        "applicable": 4,
-        "passed": 3,
+        "applicable": 1,
+        "passed": 0,
         "failed": 1,
-        "skipped": 18,
+        "skipped": 21,
         "errors": 0,
         "score": 70
       },
@@ -26960,174 +26134,158 @@
           "name": "handshake",
           "status": "fail",
           "severity": "critical",
-          "message": "initialize requires authentication (HTTP 401): {\"detail\":\"Sign-in required\"}",
-          "details": {
-            "auth_required": true,
-            "status_code": 401
-          }
+          "message": "initialize handshake failed: HTTP request timed out after 15.0s on initialize"
         },
         {
           "rule_id": "MCP-PROTO-002",
           "name": "tools.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-009",
           "name": "tools.determinism",
           "status": "skip",
           "severity": "low",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SCHEMA-001",
           "name": "tools.schema",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SCHEMA-002",
           "name": "tools.provider_compat",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SCHEMA-003",
           "name": "tools.annotations",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-003",
           "name": "tools.unknown",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-004",
           "name": "resources.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-005",
           "name": "prompts.list",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-007",
           "name": "errors.recovery",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-008",
           "name": "latency",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-001",
           "name": "http.origin",
-          "status": "pass",
+          "status": "skip",
           "severity": "high",
-          "message": "Untrusted Origin did not gain access (rejected with HTTP 403)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-006",
           "name": "http.host_header",
           "status": "skip",
           "severity": "high",
-          "message": "Host header DNS-rebinding probe applies to loopback/private HTTP servers."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-002",
           "name": "http.protocol_version",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-003",
           "name": "http.notifications",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-004",
           "name": "http.session",
           "status": "skip",
           "severity": "medium",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-HTTP-005",
           "name": "http.tls",
-          "status": "pass",
+          "status": "skip",
           "severity": "high",
-          "message": "HTTP endpoint uses HTTPS."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-AUTH-001",
           "name": "http.oauth_metadata",
-          "status": "pass",
+          "status": "skip",
           "severity": "medium",
-          "message": "HTTP 401 advertises Bearer auth and valid RFC 9728 metadata at https://signal.granek.agency/.well-known/oauth-protected-resource/mcp.",
-          "details": {
-            "metadata_url": "https://signal.granek.agency/.well-known/oauth-protected-resource/mcp",
-            "authorization_servers": [
-              "https://signal.granek.agency"
-            ]
-          }
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SEC-003",
           "name": "resources.traversal",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SEC-001",
           "name": "tools.poisoning",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-SEC-002",
           "name": "tools.leaks",
           "status": "skip",
           "severity": "critical",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         },
         {
           "rule_id": "MCP-PROTO-006",
           "name": "stdout.hygiene",
           "status": "skip",
           "severity": "high",
-          "message": "Skipped because initialize returned HTTP 401 (authentication required)."
+          "message": "Skipped because initialize handshake failed."
         }
       ],
-      "auth_required": true,
-      "cohort": "oauth_401",
-      "oauth_ready": true,
-      "oauth_checks": {
-        "tls": "pass",
-        "origin": "pass",
-        "rfc9728": "pass"
-      }
+      "auth_required": false,
+      "cohort": "excluded"
     }
   ]
 }

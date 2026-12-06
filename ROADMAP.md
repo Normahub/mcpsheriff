@@ -10,8 +10,8 @@ rule, compliance mapping, or IDE integration? Open a
 - Live MCP wire-protocol auditor (`stdio` + Streamable HTTP) for `2025-11-25` & `2026-07-28`
 - Offline IDE MCP config scanner (`MCP-CFG-001..005`, `MCP-SEC-004`) across 7 AI IDEs
 - Rug-pull SHA-256 lockfiles (`mcpsheriff lock` / `verify`)
-- OAuth 2.1 RFC 9728 Protected Resource Metadata checks (`MCP-AUTH-001..003`)
-- Live 119-server Ecosystem Audit & GitHub Pages Leaderboard
+- Streamable HTTP origin/session security (`MCP-HTTP-001..006`) & OAuth 2.1 RFC 9728 (`MCP-AUTH-001`)
+- Live Ecosystem Audit & GitHub Pages Leaderboard
 
 ## Shipped — `v2.0.0` (Complete Offline Agentic Security Platform)
 

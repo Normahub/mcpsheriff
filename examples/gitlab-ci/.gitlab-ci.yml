@@ -4,7 +4,7 @@ stages:
 mcpsheriff_audit:
   stage: security
   image:
-    name: ghcr.io/normahubcc/mcpsheriff:2.0.1
+    name: ghcr.io/normahubcc/mcpsheriff:2.0.2
     entrypoint: [""]
   script:
     - mcpsheriff scan --no-global --compliance owasp-mcp --json mcpsheriff.json --sarif mcpsheriff.sarif --html mcpsheriff-report.html --fail-on high

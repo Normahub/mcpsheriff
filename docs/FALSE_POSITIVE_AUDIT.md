@@ -4,7 +4,7 @@ Deterministic security scanners earn trust only when their false-positive rate i
 workspaces — not assumed. Every pull request in `mcpsheriff` executes our reproducible evaluation harness
 ([evals/run_evals.py](../evals/run_evals.py)) against benign and malicious fixtures in CI.
 
-## Summary Results (`v2.0.0`)
+## Summary Results (`v2.0.2`)
 
 | Metric | Value | Gate |
 | :--- | :---: | :---: |
@@ -15,7 +15,7 @@ workspaces — not assumed. Every pull request in `mcpsheriff` executes our repr
 | **False Negatives (FN)** | `0 / 10` | Must equal `0` |
 | **Precision / Recall / F1** | **`100.0%` / `100.0%` / `100.0%`** | `>= 95.0%` |
 | **False-Positive Rate (FPR)** | **`0.0%`** | `0.0%` |
-| **Median Scan Latency** | **`0.28 ms`** per workspace | `< 50 ms` |
+| **Median Scan Latency** | **`0.85 ms`** per workspace | `< 50 ms` |
 
 ## Real False Positive Caught & Fixed During This Audit
 

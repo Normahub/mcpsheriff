@@ -104,6 +104,9 @@ RULE_COMPLIANCE: dict[str, ComplianceMapping] = {
         owasp_mcp=("MCP03", "MCP04"), mitre_atlas=("AML.T0010",), cwe=("CWE-494",)
     ),
     # Local IDE / Agent Config Audit
+    "MCP-CFG-000": ComplianceMapping(
+        owasp_mcp=("MCP08",), mitre_atlas=(), cwe=("CWE-20",)
+    ),
     "MCP-CFG-001": ComplianceMapping(
         owasp_mcp=("MCP01",), mitre_atlas=("AML.T0024",), cwe=("CWE-798",)
     ),

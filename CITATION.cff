@@ -11,8 +11,8 @@ authors:
 repository-code: https://github.com/normahubcc/mcpsheriff
 url: https://normahubcc.github.io/mcpsheriff/
 license: MIT
-version: 2.0.3
-date-released: 2026-12-06
+version: 2.0.4
+date-released: 2026-12-07
 keywords:
   - model-context-protocol
   - mcp-security

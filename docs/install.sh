@@ -4,10 +4,10 @@
 #   curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh
 #   less install.sh
 #   sh install.sh
-#   sh install.sh --version 2.0.3
+#   sh install.sh --version 2.0.4
 set -eu
 
-DEFAULT_VERSION="2.0.3"
+DEFAULT_VERSION="2.0.4"
 VERSION=""
 METHOD="auto"
 INSTALL_DIR="${MCPSHERIFF_INSTALL_DIR:-$HOME/.local/bin}"
@@ -46,10 +46,10 @@ Usage:
   curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh
   less install.sh
   sh install.sh
-  sh install.sh --version 2.0.3
+  sh install.sh --version 2.0.4
 
 Options:
-  --version <ver>   Install a specific release version (default: 2.0.3)
+  --version <ver>   Install a specific release version (default: 2.0.4)
   --method <mode>   auto (binary + SHA256SUMS, else uv/pipx for unsupported OS) or python
   --dir <path>      Destination directory for standalone binary (default: ~/.local/bin)
 EOF

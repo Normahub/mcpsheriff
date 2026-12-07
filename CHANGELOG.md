@@ -6,6 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [2.0.4] — 2026-12-07
+
+### Added
+
+- **Zed `context_servers` MCP configuration auto-discovery:** added project
+  (`.zed/settings.json`) and OS user-level config scanning in `mcpsheriff/scanner.py`
+  plus regression tests and clean fixture ([#29](https://github.com/normahubcc/mcpsheriff/pull/29) — thanks to first-time contributor **`@Puneet-S16`**!).
+
+### Changed
+
+- **Grouped Dependabot updates & docs polish:** enabled grouped weekly updates
+  across `pip`, `github-actions`, and `docker` in `.github/dependabot.yml` and
+  refined README, CONTRIBUTING, and 1280×640 social preview assets.
+
 ## [2.0.3] — 2026-12-06
 
 ### Security
@@ -155,7 +169,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 Initial protocol conformance CLI and SVG badge generator.
 
-[Unreleased]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.0...v2.0.1

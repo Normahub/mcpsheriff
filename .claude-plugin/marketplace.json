@@ -9,7 +9,7 @@
       "name": "mcpsheriff",
       "source": "./",
       "description": "Zero-LLM security auditor for MCP servers, IDE configs, agent skills & hooks.",
-      "version": "2.0.3"
+      "version": "2.0.4"
     }
   ]
 }

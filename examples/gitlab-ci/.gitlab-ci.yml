@@ -4,7 +4,7 @@ stages:
 mcpsheriff_audit:
   stage: security
   image:
-    name: ghcr.io/normahubcc/mcpsheriff:2.0.3
+    name: ghcr.io/normahubcc/mcpsheriff:2.0.4
     entrypoint: [""]
   script:
     # Ensure CI checkout dir is writable if your runner enforces strict root-only umask (UID 10001)

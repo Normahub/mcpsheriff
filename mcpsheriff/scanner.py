@@ -378,7 +378,8 @@ def _infer_client_label(path: Path) -> str:
         return "OpenCode"
     if "codex" in s:
         return "Codex"
-    if "zed" in s:
+    parts = set(s.split("/"))
+    if ".zed" in parts or "zed" in parts:
         return "Zed"
     if ".vscode" in s or "/code/" in s:
         return "VS Code"
@@ -525,7 +526,17 @@ def _parse_server_entry(
     raw_cmd = entry.get("command")
     raw_args = entry.get("args")
     cmd_parts: list[str] = []
-    if isinstance(raw_cmd, list):
+    if isinstance(raw_cmd, dict):
+        nested_path = raw_cmd.get("path") or raw_cmd.get("command")
+        if isinstance(nested_path, str) and nested_path.strip():
+            cmd_parts = [nested_path.strip()]
+        nested_args = raw_cmd.get("args")
+        if isinstance(nested_args, list):
+            cmd_parts.extend(str(item) for item in nested_args if item is not None)
+        nested_env = _coerce_str_map(raw_cmd.get("env"))
+        if nested_env:
+            env_map = {**nested_env, **env_map}
+    elif isinstance(raw_cmd, list):
         cmd_parts = [str(item) for item in raw_cmd if item is not None]
     elif isinstance(raw_cmd, str) and raw_cmd.strip():
         cmd_parts = [raw_cmd.strip()]

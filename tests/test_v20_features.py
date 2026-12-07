@@ -712,3 +712,41 @@ def test_infer_client_label_recognizes_zed_settings_paths():
     assert _infer_client_label(Path("/home/user/.config/zed/settings.json")) == "Zed"
     assert _infer_client_label(Path(r"C:\Users\user\AppData\Roaming\Zed\settings.json")) == "Zed"
     assert _infer_client_label(Path("/repo/.zed/settings.json")) == "Zed"
+    assert _infer_client_label(Path(".zed/settings.json")) == "Zed"
+    assert _infer_client_label(Path("/home/user/authorized/mcp.json")) != "Zed"
+    assert _infer_client_label(Path("/home/user/normalized/settings.json")) != "Zed"
+
+
+def test_parse_zed_legacy_nested_command_object(tmp_path: Path):
+    settings_path = tmp_path / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "context_servers": {
+                    "filesystem": {
+                        "command": {
+                            "path": "npx",
+                            "args": ["-y", "@modelcontextprotocol/server-filesystem@0.6.2"],
+                            "env": {"NODE_ENV": "production"},
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    servers, findings = parse_mcp_config("Zed", settings_path)
+
+    assert findings == []
+    assert len(servers) == 1
+    server = servers[0]
+    assert server.source_client == "Zed"
+    assert server.name == "filesystem"
+    assert server.transport == "stdio"
+    assert server.command == [
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem@0.6.2",
+    ]
+    assert server.env == {"NODE_ENV": "production"}

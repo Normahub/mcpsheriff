@@ -172,7 +172,7 @@ Artifacts and methodology:
 
 ## Complete 40-Rule Catalog
 
-Security, HTTP/Origin, skill, hook, supply-chain, and policy rules map to **OWASP MCP Top 10**, **MITRE ATLAS** (`AML.T0051` / `AML.T0010` only where applicable), and **CWE** (pure wire-protocol and schema linters map strictly to CWE), with direct remediation docs at [docs/rules.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md) and [normahubcc.github.io/mcpsheriff/rules/](https://normahubcc.github.io/mcpsheriff/rules/).
+Security, HTTP/Origin, skill, hook, supply-chain, and policy rules map to **OWASP MCP Top 10**, **MITRE ATLAS** (`AML.T0051` / `AML.T0010` only where applicable), and **CWE** (pure wire-protocol and schema linters map strictly to CWE). Every rule also carries **NIST AI RMF 1.0** subcategory mappings, surfaced via `--compliance nist-ai-rmf`. Direct remediation docs are at [docs/rules.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md) and [normahubcc.github.io/mcpsheriff/rules/](https://normahubcc.github.io/mcpsheriff/rules/).
 
 <details>
 <summary><strong>Click to expand all 40 rules (+ MCP-CFG-000 config parse diagnostic)</strong></summary>

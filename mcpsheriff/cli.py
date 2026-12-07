@@ -13,7 +13,11 @@ from typing import Any, Literal
 
 from mcpsheriff import DEFAULT_PROTOCOL_VERSION, __version__
 from mcpsheriff.badge import main as badge_main
-from mcpsheriff.compliance import get_compliance, render_owasp_table
+from mcpsheriff.compliance import (
+    get_compliance,
+    render_nist_ai_rmf_table,
+    render_owasp_table,
+)
 from mcpsheriff.config import SheriffConfig, load_config_file
 from mcpsheriff.fixer import apply_config_fixes
 from mcpsheriff.mcp_server import serve_stdio
@@ -184,9 +188,9 @@ def _add_run_arguments(
     )
     sub_p.add_argument(
         "--compliance",
-        choices=["owasp-mcp"],
+        choices=["owasp-mcp", "nist-ai-rmf"],
         default=None,
-        help="Print compliance framework summary (owasp-mcp)",
+        help="Print compliance framework summary (owasp-mcp, nist-ai-rmf)",
     )
     sub_p.add_argument("--quiet", action="store_true", help="Suppress terminal table output")
     sub_p.add_argument(
@@ -355,9 +359,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     scan_p.add_argument(
         "--compliance",
-        choices=["owasp-mcp"],
+        choices=["owasp-mcp", "nist-ai-rmf"],
         default=None,
-        help="Print compliance framework summary (owasp-mcp)",
+        help="Print compliance framework summary (owasp-mcp, nist-ai-rmf)",
     )
     scan_p.add_argument("--quiet", action="store_true", help="Suppress terminal output")
     scan_p.add_argument(
@@ -625,6 +629,11 @@ async def _execute_run(
             checked_ids = [r.rule_id for r in report.results if r.status != "skip"]
             _safe_print("")
             _safe_print(render_owasp_table(failed_ids, checked_ids))
+        elif getattr(ns, "compliance", None) == "nist-ai-rmf":
+            failed_ids = [r.rule_id for r in report.results if r.status in ("fail", "error")]
+            checked_ids = [r.rule_id for r in report.results if r.status != "skip"]
+            _safe_print("")
+            _safe_print(render_nist_ai_rmf_table(failed_ids, checked_ids))
 
     if any(r.status == "error" for r in report.results):
         return EXIT_ERROR
@@ -729,6 +738,14 @@ async def _execute_scan(ns: argparse.Namespace) -> int:
                 )
             _safe_print("")
             _safe_print(render_owasp_table(failed_ids, report.evaluated_rule_ids))
+        elif ns.compliance == "nist-ai-rmf":
+            failed_ids = [f.rule_id for f in report.all_findings]
+            for live_rep in report.live_reports.values():
+                failed_ids.extend(
+                    r.rule_id for r in live_rep.results if r.status in ("fail", "error")
+                )
+            _safe_print("")
+            _safe_print(render_nist_ai_rmf_table(failed_ids, report.evaluated_rule_ids))
 
     if any(r.summary["errors"] > 0 for r in report.live_reports.values()):
         return EXIT_ERROR

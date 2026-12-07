@@ -25,9 +25,13 @@ if str(REPO_ROOT) not in sys.path:
 from mcpsheriff.compliance import OWASP_MCP_CONTROLS, RULE_COMPLIANCE  # noqa: E402
 
 DATA_PATH = REPO_ROOT / "docs" / "data.json"
+RESULTS_PATH = REPO_ROOT / "benchmarks" / "ecosystem-audit-2026" / "results.json"
+METHODOLOGY_PATH = REPO_ROOT / "benchmarks" / "ecosystem-audit-2026" / "methodology.json"
 ASSETS_DIR = REPO_ROOT / "docs" / "assets"
 REPORTS_DIR = REPO_ROOT / "docs" / "reports"
 CHROMIUM_PATH = "/usr/bin/chromium"
+REPO_SLUG = "github.com/Normahub/mcpsheriff"
+HUB_HOST = "normahub.github.io/mcpsheriff"
 
 SHIELD_SVG = (
     '<svg viewBox="0 0 36 36" width="{size}" height="{size}" fill="none" '
@@ -411,7 +415,7 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
             </div>
             <div class="kpi">
               <div class="kpi-v">0.0% FPR</div>
-              <div class="kpi-l">20-Case CI Evals</div>
+              <div class="kpi-l">{data['evals']['total_cases']}-Case CI Evals</div>
             </div>
           </div>
         </div>
@@ -421,8 +425,8 @@ def _render_og_preview(browser: Browser, data: dict[str, Any], scan_out: str) ->
         </div>
       </div>
       <div class="foot">
-        <span>github.com/normahubcc/mcpsheriff</span>
-        <span>Maintained by Norma · normahubcc.github.io/mcpsheriff</span>
+        <span>{_esc(REPO_SLUG)}</span>
+        <span>Maintained by Norma · {_esc(HUB_HOST)}</span>
       </div>
     </body></html>"""
 
@@ -532,7 +536,7 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
                 {stats['ci_pass_count']}/{stats['audited_handshake_ok']})</div></div>
             <div class="kpi"><div class="kv" style="color:{kpi_http}">
               {stats['http_ci_pass_count']}/{stats['http_count']}</div>
-              <div class="kl">HTTP CI Pass (0 crit/high Origin bugs)</div></div>
+              <div class="kl">HTTP CI Pass ({stats['http_origin_high_critical_count']} published crit/high)</div></div>
             <div class="kpi"><div class="kv" style="color:{kpi_oauth}">{stats['oauth_ready_pct']}%
               </div><div class="kl">OAuth RFC 9728
                 ({stats['oauth_ready_count']}/{stats['oauth_401_count']})</div></div>
@@ -559,9 +563,9 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
             {"".join(rows_html)}
           </div>
           <div class="foot">
-            <span>Note: MCP-HTTP-001 (17/29 HTTP) comprises 0 crit/high, 1 medium Fetch-blocked
-              CORS, 15 low public stateless CORS advisories, and 1 error.</span>
-            <span>normahubcc.github.io/mcpsheriff</span>
+            <span>Note: MCP-HTTP-001 ({next((r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-HTTP-001"), 0)}/{stats["http_count"]} HTTP) comprises {stats["http_origin_high_critical_count"]} published crit/high, {stats["http_origin_medium_count"]} medium Fetch-blocked
+              CORS, {stats["http_origin_low_advisory_count"]} low public stateless CORS advisories, and {stats["http_origin_error_count"]} error.</span>
+            <span>{_esc(HUB_HOST)}</span>
           </div>
         </body></html>"""
 
@@ -700,11 +704,58 @@ def _render_demo_gif(browser: Browser, outputs: dict[str, str]) -> None:
     )
 
 
+def _dynamic_app_denoms(data: dict[str, Any]) -> dict[str, tuple[int, str]]:
+    s = data["stats"]
+    handshake_ok = int(s["audited_handshake_ok"])
+    http_n = int(s["http_count"])
+    stdio_n = int(s["stdio_count"])
+    labels: dict[str, str] = {
+        "MCP-HTTP-001": f"HTTP ({http_n})",
+        "MCP-HTTP-002": f"HTTP ({http_n})",
+        "MCP-HTTP-003": f"HTTP ({http_n})",
+        "MCP-HTTP-004": f"HTTP ({http_n})",
+        "MCP-HTTP-005": f"HTTP ({http_n})",
+        "MCP-PROTO-005": f"HTTP ({http_n})",
+        "MCP-PROTO-006": f"Stdio ({stdio_n})",
+    }
+    if RESULTS_PATH.is_file():
+        res_payload = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        counts: dict[str, int] = {}
+        for srv in res_payload.get("servers", []):
+            if srv.get("cohort") != "conformance":
+                continue
+            for chk in srv.get("results", []):
+                if chk.get("status") in ("pass", "fail", "error"):
+                    rid = str(chk["rule_id"])
+                    counts[rid] = counts.get(rid, 0) + 1
+        out: dict[str, tuple[int, str]] = {}
+        for rid, cnt in counts.items():
+            if rid == "MCP-PROTO-004":
+                out[rid] = (cnt, f"Resources ({cnt})")
+            elif rid == "MCP-PROTO-009":
+                out[rid] = (cnt, f"Multi-tool ({cnt})")
+            else:
+                out[rid] = (cnt, labels.get(rid, f"Cohort 1 ({handshake_ok})"))
+        if out:
+            return out
+    return {
+        "MCP-HTTP-001": (http_n, f"HTTP ({http_n})"),
+        "MCP-HTTP-002": (http_n, f"HTTP ({http_n})"),
+        "MCP-HTTP-004": (http_n, f"HTTP ({http_n})"),
+        "MCP-PROTO-006": (stdio_n, f"Stdio ({stdio_n})"),
+    }
+
+
 def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     stats = data["stats"]
     ev = data["evals"]
     ver = data["mcpsheriff_version"]
     split = _split_stats(data)
+    methodology = (
+        json.loads(METHODOLOGY_PATH.read_text(encoding="utf-8"))
+        if METHODOLOGY_PATH.is_file()
+        else None
+    )
     conformance = sorted(
         data["conformance"],
         key=lambda r: (-(r.get("score") or 0), r.get("latency_ms") or 99999.0),
@@ -712,23 +763,14 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
     top_servers = conformance[:12]
     low_servers = sorted(conformance, key=lambda r: (r.get("score") or 999, r["slug"]))[:8]
     incomplete_oauth = [s for s in data["oauth_401"] if not s.get("oauth_ready")]
+    excluded_cnt = max(0, int(stats["candidates_total"]) - int(stats["total_audited"]))
 
-    app_denoms: dict[str, tuple[int, str]] = {
-        "MCP-HTTP-001": (29, "HTTP (29)"),
-        "MCP-PROTO-003": (80, "Cohort 1 (80)"),
-        "MCP-PROTO-007": (80, "Cohort 1 (80)"),
-        "MCP-HTTP-002": (29, "HTTP (29)"),
-        "MCP-PROTO-004": (37, "Resources (37)"),
-        "MCP-PROTO-006": (51, "Stdio (51)"),
-        "MCP-PROTO-009": (64, "Multi-tool (64)"),
-        "MCP-SCHEMA-003": (80, "Cohort 1 (80)"),
-        "MCP-HTTP-004": (29, "HTTP (29)"),
-        "MCP-SCHEMA-002": (80, "Cohort 1 (80)"),
-    }
+    app_denoms = _dynamic_app_denoms(data)
+    default_scope = f"Cohort 1 ({stats['audited_handshake_ok']})"
     rule_rows_list: list[str] = []
     for r in stats["rule_failures"]:
         rid = r["rule_id"]
-        denom, scope = app_denoms.get(rid, (80, "Cohort 1 (80)"))
+        denom, scope = app_denoms.get(rid, (stats["audited_handshake_ok"], default_scope))
         pct_app = round(100.0 * r["fail_count"] / max(denom, 1), 1)
         rule_rows_list.append(
             f"<tr><td class='mono b'>{_esc(rid)}</td>"
@@ -756,12 +798,75 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
         for s in low_servers
     )
     oauth_note = (
-        ", ".join(_esc(s["target"]) for s in incomplete_oauth) or "None"
+        ", ".join(_esc(s["target"]) for s in incomplete_oauth[:6]) or "None"
     )
     owasp_table_rows = "".join(
         f"<tr><td class='mono b'>{_esc(code)}</td><td>{_esc(title)}</td>"
         f"<td class='mono'>{_esc(', '.join(sorted(rid for rid, m in RULE_COMPLIANCE.items() if code in m.owasp_mcp)))}</td></tr>"
         for code, title in OWASP_MCP_CONTROLS.items()
+    )
+
+    proto3_cnt = next(
+        (r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-PROTO-003"),
+        0,
+    )
+    proto3_denom = app_denoms.get("MCP-PROTO-003", (stats["audited_handshake_ok"], ""))[0]
+    proto3_pct = round(100.0 * proto3_cnt / max(proto3_denom, 1), 1)
+    proto3_stdio = sum(
+        1
+        for srv in conformance
+        if srv.get("ecosystem") in ("npm", "pypi")
+        and any(f["rule_id"] == "MCP-PROTO-003" for f in srv.get("failing_rules", []))
+    )
+    proto3_http = proto3_cnt - proto3_stdio
+
+    proto4_cnt = next(
+        (r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-PROTO-004"),
+        0,
+    )
+    proto4_denom = app_denoms.get("MCP-PROTO-004", (stats["audited_handshake_ok"], ""))[0]
+    proto7_cnt = next(
+        (r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-PROTO-007"),
+        0,
+    )
+    proto7_denom = app_denoms.get("MCP-PROTO-007", (stats["audited_handshake_ok"], ""))[0]
+
+    author_row = next((srv for srv in conformance if srv.get("target") == "@normahub/mcp-server"), None)
+    author_excl_txt = ""
+    if author_row:
+        wo_n = max(len(conformance) - 1, 1)
+        wo_ci = int(stats["ci_pass_count"]) - (1 if author_row.get("ci_pass") else 0)
+        wo_pct = round(100.0 * wo_ci / wo_n, 1)
+        author_excl_txt = (
+            f" excluding it shifts Cohort 1 CI pass from {stats['ci_pass_count']}/{stats['audited_handshake_ok']} "
+            f"({stats['ci_pass_rate_pct']}%) to {wo_ci}/{wo_n} ({wo_pct}%)."
+        )
+
+    if isinstance(methodology, dict) and methodology.get("sampling_mode") == "stratified_az":
+        withheld_n = int(methodology.get("withheld_responsible_disclosure", 0))
+        withheld_txt = (
+            f"; {withheld_n} endpoint(s) withheld pending responsible disclosure"
+            if withheld_n > 0
+            else ""
+        )
+        sampling_li = (
+            f"<li><strong>Stratified A–Z Registry &amp; Vendor sampling:</strong> candidates sampled deterministically "
+            f"(seed <span class='mono'>{_esc(methodology.get('seed', '20261207'))}</span>) across full Official MCP "
+            f"Registry A–Z pagination + flagship ecosystem vendors (<span class='mono'>a*</span>-prefix share "
+            f"<span class='mono'>{_esc(methodology.get('a_prefix_share_pct', '0.0'))}%</span>); Cohort 2 covers "
+            f"{stats['oauth_401_count']} endpoints across {split['oauth_unique_total']} unique domains"
+            f"{withheld_txt}.</li>"
+        )
+    else:
+        sampling_li = (
+            f"<li><strong>Registry slice &amp; OAuth dedup:</strong> remote HTTP candidates past flagship servers "
+            f"come from the chronological <span class='mono'>.a*</span> TLD slice; Cohort 2 covers "
+            f"{stats['oauth_401_count']} endpoints across {split['oauth_unique_total']} unique vendor domains.</li>"
+        )
+
+    http1_cnt = next(
+        (r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-HTTP-001"),
+        0,
     )
 
     html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -808,12 +913,12 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
               <div class="meta">v{_esc(ver)} · {_esc(data['generated_at'])}</div>
             </div>
           </div>
-          <div class="meta">github.com/normahubcc/mcpsheriff</div>
+          <div class="meta">{_esc(REPO_SLUG)}</div>
         </div>
         <h1>State of MCP Server Conformance &amp; Security (2026)</h1>
         <p>Empirical passive security and wire-protocol benchmark of
           <strong>{stats['total_audited']} live Model Context Protocol (MCP) servers</strong>
-          ({stats['candidates_total']} candidates probed, 14 excluded)
+          ({stats['candidates_total']} candidates probed, {excluded_cnt} excluded)
           across npm stdio, PyPI stdio, keyless Streamable HTTP, and enterprise OAuth 2.1 endpoints.
         </p>
         <div class="kpis">
@@ -835,34 +940,29 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
             <span class="mono">{split['stdio_p50_ms']} ms</span> median <span class="mono">tools/list</span>
             latency versus <span class="mono">{split['http_p50_ms']} ms</span> remote HTTP median
             (<span class="mono">{stats['latency_p95_ms']} ms</span> p95).</li>
-          <li><strong>Alphabetical Registry slice &amp; OAuth dedup:</strong> remote HTTP candidates
-            past flagship servers come from the chronological <span class="mono">.a*</span> TLD slice
-            (<span class="mono">.ac/.ad/.ae/.aero/.africa/.ag</span>); Cohort 2 covers 37 endpoints
-            across {split['oauth_unique_total']} unique vendor domains (4 Cloudflare managed MCP services).</li>
+          {sampling_li}
           <li><strong>Author reference control disclosure:</strong> <span class="mono">@normahub/mcp-server</span>
             (100/100 A+) is maintained by the <span class="mono">mcpsheriff</span> authors and evaluated
-            in offline fixture mode (<span class="mono">NORMAHUB_OFFLINE=1</span>); excluding it shifts
-            Cohort 1 CI pass from 55/80 (68.8%) to 54/79 (68.4%).</li>
-          <li><strong>Timeout separation:</strong> <span class="mono">mcp.context7.com/mcp</span>
-            accounts for 15.0s timeouts on templates &amp; recovery; <span class="mono">mcp.firecrawl.dev/mcp</span>
-            emitted a POST transport error on Origin probe.</li>
+            in offline fixture mode (<span class="mono">NORMAHUB_OFFLINE=1</span>);{author_excl_txt}</li>
+          <li><strong>Strict vs CI severity split:</strong> stateless public CORS advisories
+            (<span class="mono">low</span>) and remote endpoint timeouts/4xx responses are reported
+            separately from exploitable Critical/High security vulnerabilities.</li>
         </ul>
         <div class="callout">
           <strong>Key Streamable HTTP Finding (<code>MCP-HTTP-001</code>, n={stats['http_count']}):</strong>
-          <strong>{stats['http_origin_pass_count']}/29</strong> strictly passed Origin rejection,
-          <strong>0 critical/high</strong> DNS-rebinding vulnerabilities,
-          <strong>{stats['http_origin_medium_count']}</strong> medium Fetch-blocked CORS
-          (<span class="mono">mcp.pantheon.ad</span>),
+          <strong>{stats['http_origin_pass_count']}/{stats['http_count']}</strong> strictly passed Origin rejection
+          ({http1_cnt} non-pass):
+          <strong>{stats['http_origin_high_critical_count']} published critical/high</strong> DNS-rebinding vulnerabilities,
+          <strong>{stats['http_origin_medium_count']}</strong> medium Fetch-blocked CORS,
           <strong>{stats['http_origin_low_advisory_count']}</strong> low public stateless CORS
-          advisories, and <strong>{stats['http_origin_error_count']}</strong> POST error
-          (<span class="mono">mcp.firecrawl.dev</span>).
+          advisories, and <strong>{stats['http_origin_error_count']}</strong> POST error(s).
         </div>
       </div>
 
       <div class="page">
         <h2>2. Rule Failure Breakdown by Applicable Denominator</h2>
-        <p>Percentages below divide by each rule's applicable server cohort (all 80 Cohort 1,
-          51 stdio, 29 HTTP, 37 resources-capable, or 64 multi-tool servers) rather than 80 uniformly.</p>
+        <p>Percentages below divide by each rule's applicable server cohort (all {stats['audited_handshake_ok']} Cohort 1,
+          {stats['stdio_count']} stdio, {stats['http_count']} HTTP, {proto4_denom} resources-capable, or multi-tool servers) rather than {stats['audited_handshake_ok']} uniformly.</p>
         <table>
           <thead><tr><th>Rule ID</th><th>Check</th><th>Max Severity</th>
             <th class="num">Fail / Applicable</th><th>Crit/High/Med/Low/Err</th></tr></thead>
@@ -870,18 +970,18 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
         </table>
         <h2>3. Primary Engineering Takeaways</h2>
         <ul>
-          <li><strong>Unknown tool handling (<span class="mono">MCP-PROTO-003</span>, 17/80 = 21.2%):</strong>
-            9/51 stdio + 8/29 HTTP failed: 6 returned JSON-RPC <span class="mono">-32603</span>,
-            5 returned <span class="mono">-32601</span>, and 6 HTTP servers returned HTTP
-            <span class="mono">401/400/404</span> on <span class="mono">tools/call</span> despite
-            completing <span class="mono">initialize</span>/<span class="mono">tools/list</span>.</li>
+          <li><strong>Unknown tool handling (<span class="mono">MCP-PROTO-003</span>, {proto3_cnt}/{proto3_denom} = {proto3_pct}%):</strong>
+            {proto3_stdio}/{stats['stdio_count']} stdio + {proto3_http}/{stats['http_count']} HTTP failed
+            (returning JSON-RPC <span class="mono">-32603</span>/<span class="mono">-32601</span> or HTTP
+            <span class="mono">4xx</span> instead of <span class="mono">-32602</span> or
+            <span class="mono">CallToolResult(isError=true)</span>).</li>
           <li><strong>Method error recovery &amp; resources:</strong> <span class="mono">MCP-PROTO-007</span>
-            hit 9/80 (4/51 stdio + 5/29 HTTP incl. 1 timeout); <span class="mono">MCP-PROTO-004</span>
-            hit 5/37 resources-declaring servers (3 stdio <span class="mono">-32601</span>, 1 timeout, 1 401).</li>
+            hit {proto7_cnt}/{proto7_denom} servers; <span class="mono">MCP-PROTO-004</span>
+            hit {proto4_cnt}/{proto4_denom} resources-declaring servers.</li>
           <li><strong>Enterprise OAuth 2.1 maturity:</strong>
             {stats['oauth_ready_count']}/{stats['oauth_401_count']} endpoints
             ({split['oauth_unique_ready']}/{split['oauth_unique_total']} unique vendor domains)
-            served valid RFC 9728 metadata (sole incomplete target: <span class="mono">{oauth_note}</span>).</li>
+            served valid RFC 9728 metadata (incomplete targets: <span class="mono">{oauth_note}</span>).</li>
         </ul>
       </div>
 
@@ -943,7 +1043,7 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
           <strong>{ev['fpr_pct']}%</strong> · Median {ev['median_elapsed_ms']} ms/workspace.
         </div>
         <p class="meta">Reproduce: python3 benchmarks/ecosystem-audit-2026/run_audit.py<br>
-          Explorer: https://normahubcc.github.io/mcpsheriff/ · MIT License · Norma</p>
+          Explorer: https://{_esc(HUB_HOST)}/ · Browser Check: https://{_esc(HUB_HOST)}/check/ · MIT License · Norma</p>
       </div>
     </body></html>"""
 

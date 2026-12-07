@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';">
+  <title>Zero-Install Browser Scanner — mcpsheriff</title>
+  <link rel="canonical" href="https://normahub.github.io/mcpsheriff/check/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230f172a'/%3E%3Cpath d='M18 5L7 9.6v7.7c0 6.8 4.6 12 11 13.7 6.4-1.7 11-6.9 11-13.7V9.6L18 5Z' fill='%2310b981'/%3E%3Cpath d='M13.5 18l3 3 6-6.5' stroke='%23ffffff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="100% client-side offline browser scanner for MCP configs (.mcp.json), AI agent skills (SKILL.md, CLAUDE.md, .mdc), and Claude Code hooks. Zero bytes uploaded.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="mcpsheriff">
+  <meta property="og:url" content="https://normahub.github.io/mcpsheriff/check/">
+  <meta property="og:title" content="mcpsheriff Browser Scanner — Audit MCP Configs, Skills &amp; Hooks Offline">
+  <meta property="og:description" content="Run 14 deterministic static MCP/skill/hook security checks + --fix dry-run preview locally in your browser (connect-src 'none', 0 bytes uploaded).">
+  <meta property="og:image" content="https://normahub.github.io/mcpsheriff/assets/og-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="mcpsheriff Browser Scanner — Audit MCP Configs, Skills &amp; Hooks Locally">
+  <meta name="twitter:description" content="14 static MCP config, skill, and hook security rules running 100% client-side in your browser.">
+  <meta name="twitter:image" content="https://normahub.github.io/mcpsheriff/assets/og-preview.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"mcpsheriff Browser Scanner","applicationCategory":"DeveloperApplication","operatingSystem":"Any","url":"https://normahub.github.io/mcpsheriff/check/","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"creator":{"@type":"Organization","name":"Norma","url":"https://github.com/Normahub"}}</script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #19202d;
+      --border: #252e3f;
+      --text: #e6edf3;
+      --muted: #9aa4b2;
+      --accent: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --green: #4ade80;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #047857;
+      --accent-soft: rgba(4, 120, 87, 0.10);
+      --green: #15803d;
+      --green-soft: rgba(21, 128, 61, 0.12);
+      --amber: #92400e;
+      --amber-soft: rgba(180, 83, 9, 0.12);
+      --red: #b91c1c;
+      --red-soft: rgba(185, 28, 28, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 18px 56px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(145deg, #0f172a, #111c2d);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 19px; letter-spacing: -0.02em; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); text-decoration: none; }
+    .btn.active { background: var(--accent-soft); border-color: rgba(16, 185, 129, 0.45); color: var(--accent); }
+    .btn-primary { background: #059669; border-color: #059669; color: #ffffff; }
+    .btn-primary:hover { opacity: 0.92; border-color: #059669; }
+    .pill, .tag {
+      display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+    }
+    .tag-pass { background: var(--green-soft); color: var(--green); }
+    .tag-warn { background: var(--amber-soft); color: var(--amber); }
+    .tag-fail { background: var(--red-soft); color: var(--red); }
+    .tag-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+
+    .scope-banner {
+      margin: 18px 0; padding: 12px 15px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      font-size: 13px; color: var(--text);
+    }
+    .scope-banner code { font-family: var(--mono); font-size: 12px; }
+
+    .grid-layout {
+      display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .grid-layout { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; min-width: 0;
+    }
+    .section-head {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tab-btn {
+      padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(16, 185, 129, 0.45); }
+
+    .preset-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .preset-desc { font-size: 12px; color: var(--muted); margin: 0 0 10px; min-height: 18px; }
+    .file-row {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px;
+    }
+    .file-input-text {
+      flex: 1 1 180px; min-width: 0; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); padding: 7px 10px; border-radius: 8px; font-family: var(--mono); font-size: 12.5px;
+    }
+    .file-label {
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .file-label input[type="file"] { display: none; }
+
+    textarea#input-editor {
+      width: 100%; min-height: 290px; resize: vertical;
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; font-family: var(--mono); font-size: 12.5px;
+      line-height: 1.5; outline: none; tab-size: 2;
+    }
+    textarea#input-editor:focus { border-color: var(--accent); }
+    .dropzone {
+      margin-top: 10px; padding: 11px 13px; border: 1px dashed var(--border);
+      border-radius: 9px; font-size: 12px; color: var(--muted); text-align: center;
+      background: var(--surface-2);
+    }
+    .dropzone.drag-over { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+    .multi-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+
+    .score-card {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .score-num { font-family: var(--mono); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+    .muted-small { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+    .mono { font-family: var(--mono); }
+
+    .findings-list { display: flex; flex-direction: column; gap: 10px; }
+    .finding-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px;
+    }
+    .finding-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+      margin-bottom: 6px;
+    }
+    .finding-id-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .rule-link { font-weight: 700; font-size: 12.5px; }
+    .finding-msg { margin: 4px 0; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+    .finding-fix { margin: 4px 0 8px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .clean-banner {
+      background: var(--green-soft); border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 10px; padding: 14px; font-size: 13px;
+    }
+    .empty-state { color: var(--muted); font-size: 13px; padding: 14px 0; text-align: center; }
+
+    .fix-box {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .fix-actions { margin: 6px 0 10px 18px; padding: 0; font-size: 12px; color: var(--muted); }
+    .diff-pre, .env-pre {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; overflow-x: auto;
+      white-space: pre-wrap; word-break: break-word; margin: 8px 0;
+    }
+    .diff-del { color: var(--red); }
+    .diff-add { color: var(--green); }
+    .diff-ctx { color: var(--muted); }
+
+    .cli-strip {
+      margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 12px;
+    }
+    .cmd-copy {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--mono); font-size: 12px;
+      padding: 8px 12px; border-radius: 8px; cursor: pointer;
+    }
+    .cmd-copy:hover { border-color: var(--accent); }
+    .hidden { display: none !important; }
+    footer {
+      margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="22" height="22" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 3L5 8.5v9.2c0 8.1 5.5 14.3 13 16.3 7.5-2 13-8.2 13-16.3V8.5L18 3Z" fill="url(#ms-chk)" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4"/>
+            <path d="M13 18.2l3.4 3.4L23.5 14" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs><linearGradient id="ms-chk" x1="5" y1="3" x2="31" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#10b981"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+          </svg>
+        </div>
+        <div>
+          <h1>mcpsheriff <span class="tag tag-pass">Browser Scanner</span></h1>
+          <p class="subtitle">Zero-install offline check for <code>.mcp.json</code>, <code>SKILL.md</code>, and <code>.claude/settings.json</code></p>
+        </div>
+      </div>
+      <nav class="nav">
+        <a class="btn" href="../">Live Hub</a>
+        <a class="btn" href="../rules/">40 Rules</a>
+        <button class="btn" id="theme-btn" type="button">Light theme</button>
+        <a class="btn btn-primary" href="https://github.com/Normahub/mcpsheriff" target="_blank" rel="noopener">Star on GitHub</a>
+      </nav>
+    </header>
+
+    <div class="scope-banner">
+      <strong>Local-Only Scope:</strong> Runs <strong>14</strong> single-file static config/skill/hook rules (plus multi-config duplicate detection <code>MCP-CFG-005</code>) <strong>100% locally in your browser (0 bytes uploaded; CSP <code>connect-src 'none'</code>)</strong>. Run <code>uvx mcpsheriff scan</code> for all <strong>40</strong> rules (live stdio/HTTP, OAuth 2.1, OSV CVE, lockfile v3).
+    </div>
+
+    <div class="grid-layout">
+      <section class="card">
+        <div class="section-head">
+          <strong>1. Paste or Drop Config / Skill / Hooks</strong>
+        </div>
+        <div class="tabs" id="mode-tabs" role="tablist">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-mode="auto">Auto</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="config">MCP Config JSON</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="skill">Skill / Rules MD</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-mode="hooks">Claude Hooks JSON</button>
+        </div>
+
+        <div class="preset-bar" id="preset-bar"></div>
+        <p class="preset-desc" id="preset-desc"></p>
+
+        <div class="file-row">
+          <input type="text" id="filename-input" class="file-input-text" aria-label="Virtual filename" value=".mcp.json" placeholder="e.g. .mcp.json, SKILL.md, .claude/settings.json">
+          <label class="btn file-label">
+            <span>Open File(s)</span>
+            <input type="file" id="file-picker" multiple accept=".json,.jsonc,.md,.mdc,.txt,.sh,.py,.js,.ts">
+          </label>
+          <button type="button" class="btn hidden" id="clear-multi-btn">Exit multi-file</button>
+        </div>
+
+        <textarea id="input-editor" aria-label="Configuration, skill markdown, or hook settings input" spellcheck="false"></textarea>
+        <div class="dropzone" id="dropzone">Drag &amp; drop one or multiple local config/skill/hook files here (multi-file staging checks <code>MCP-CFG-005</code> duplicate servers).</div>
+        <div class="multi-bar" id="multi-file-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="score-card">
+          <div>
+            <div class="score-num" id="score-val">—</div>
+            <p class="muted-small" id="mode-detected">Initializing…</p>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="tag tag-muted" id="grade-pill">Grade N/A</span>
+            <span class="tag tag-muted" id="verdict-pill">VERDICT: NO TARGETS</span>
+          </div>
+        </div>
+        <p class="muted-small" id="summary-stats" style="margin-bottom:12px;">0 findings</p>
+
+        <div class="findings-list" id="findings-list"></div>
+
+        <div class="fix-box hidden" id="fix-section">
+          <div class="section-head">
+            <strong>--fix --dry-run Preview (Redacted)</strong>
+            <button type="button" class="btn" id="copy-fix-btn">Copy Fixed JSON</button>
+          </div>
+          <ul class="fix-actions" id="fix-actions"></ul>
+          <div class="diff-pre" id="fix-diff"></div>
+          <pre class="env-pre hidden" id="fix-env"></pre>
+        </div>
+      </section>
+    </div>
+
+    <section class="card cli-strip">
+      <div>
+        <strong>Need all 40 rules (live stdio/HTTP, OAuth RFC 9728, OSV CVE, rug-pull lockfiles)?</strong>
+        <p class="muted-small">Zero LLM calls, deterministic CI gate, SARIF 2.1.0 &amp; OWASP MCP Top 10 output.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="cmd-copy" id="copy-cli-btn" type="button">
+          <span>uvx mcpsheriff scan --compliance owasp-mcp</span>
+          <span class="pill tag-muted" id="copy-cli-state">Copy</span>
+        </button>
+        <a class="btn btn-primary" href="https://github.com/Normahub/mcpsheriff" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </section>
+
+    <footer>
+      <span>Maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a> · MIT License</span>
+      <span><a href="../">Ecosystem Hub</a> · <a href="../state-of-mcp-security-2026/">2026 Report</a> · <a href="../rules/">40 Rules</a> · <a href="../llms.txt">llms.txt</a></span>
+    </footer>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

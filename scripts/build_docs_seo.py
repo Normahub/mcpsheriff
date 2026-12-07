@@ -21,7 +21,11 @@ from mcpsheriff.compliance import compliance_dict  # noqa: E402
 DOCS_DIR = REPO_ROOT / "docs"
 DATA_PATH = DOCS_DIR / "data.json"
 INDEX_PATH = DOCS_DIR / "index.html"
-BASE_URL = "https://normahubcc.github.io/mcpsheriff"
+RESULTS_PATH = REPO_ROOT / "benchmarks" / "ecosystem-audit-2026" / "results.json"
+METHODOLOGY_PATH = REPO_ROOT / "benchmarks" / "ecosystem-audit-2026" / "methodology.json"
+BASE_URL = "https://normahub.github.io/mcpsheriff"
+REPO_URL = "https://github.com/Normahub/mcpsheriff"
+ORG_URL = "https://github.com/Normahub"
 
 SHIELD_SVG = (
     '<svg viewBox="0 0 36 36" width="24" height="24" fill="none" '
@@ -57,19 +61,69 @@ OWASP_CONTROLS: list[tuple[str, str]] = [
     ("MCP10", "Context Injection & Resource Over-Sharing"),
 ]
 
-# Applicable server counts from Cohort 1 full conformance evaluation (results.json)
-APPLICABLE_DENOMINATORS: dict[str, tuple[int, str]] = {
-    "MCP-HTTP-001": (29, "Keyless HTTP endpoints"),
-    "MCP-PROTO-003": (80, "All Cohort 1 handshake-OK servers"),
-    "MCP-PROTO-007": (80, "All Cohort 1 handshake-OK servers"),
-    "MCP-HTTP-002": (29, "Keyless HTTP endpoints"),
-    "MCP-PROTO-004": (37, "Servers declaring resources capability"),
-    "MCP-PROTO-006": (51, "Stdio servers (npm + PyPI)"),
-    "MCP-PROTO-009": (64, "Cohort 1 servers with >1 deterministic candidate tool"),
-    "MCP-SCHEMA-003": (80, "All Cohort 1 handshake-OK servers"),
-    "MCP-HTTP-004": (29, "Keyless HTTP endpoints"),
-    "MCP-SCHEMA-002": (80, "All Cohort 1 handshake-OK servers"),
-}
+def _load_results_and_methodology() -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    results_payload = (
+        json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+        if RESULTS_PATH.is_file()
+        else None
+    )
+    methodology = (
+        json.loads(METHODOLOGY_PATH.read_text(encoding="utf-8"))
+        if METHODOLOGY_PATH.is_file()
+        else None
+    )
+    return results_payload, methodology
+
+
+def _compute_applicable_denominators(
+    data: dict[str, Any],
+    results_payload: dict[str, Any] | None,
+) -> dict[str, tuple[int, str]]:
+    s = data["stats"]
+    handshake_ok = int(s["audited_handshake_ok"])
+    http_count = int(s["http_count"])
+    stdio_count = int(s["stdio_count"])
+
+    scope_labels: dict[str, str] = {
+        "MCP-HTTP-001": "Keyless HTTP endpoints",
+        "MCP-HTTP-002": "Keyless HTTP endpoints",
+        "MCP-HTTP-003": "Keyless HTTP endpoints",
+        "MCP-HTTP-004": "Keyless HTTP endpoints",
+        "MCP-HTTP-005": "Keyless HTTP endpoints",
+        "MCP-HTTP-006": "Keyless HTTP endpoints",
+        "MCP-PROTO-005": "Keyless HTTP endpoints",
+        "MCP-PROTO-006": "Stdio servers (npm + PyPI)",
+        "MCP-PROTO-004": "Servers declaring resources capability",
+        "MCP-PROTO-009": "Cohort 1 servers with >1 deterministic candidate tool",
+    }
+
+    denoms: dict[str, tuple[int, str]] = {}
+    if isinstance(results_payload, dict) and isinstance(results_payload.get("servers"), list):
+        counts: dict[str, int] = {}
+        for srv in results_payload["servers"]:
+            if srv.get("cohort") != "conformance":
+                continue
+            for res in srv.get("results", []):
+                if res.get("status") in ("pass", "fail", "error"):
+                    rid = str(res["rule_id"])
+                    counts[rid] = counts.get(rid, 0) + 1
+        for rid, cnt in counts.items():
+            denoms[rid] = (cnt, scope_labels.get(rid, "All Cohort 1 handshake-OK servers"))
+        if denoms:
+            return denoms
+
+    return {
+        "MCP-HTTP-001": (http_count, "Keyless HTTP endpoints"),
+        "MCP-HTTP-002": (http_count, "Keyless HTTP endpoints"),
+        "MCP-HTTP-003": (http_count, "Keyless HTTP endpoints"),
+        "MCP-HTTP-004": (http_count, "Keyless HTTP endpoints"),
+        "MCP-HTTP-005": (http_count, "Keyless HTTP endpoints"),
+        "MCP-PROTO-006": (stdio_count, "Stdio servers (npm + PyPI)"),
+        "MCP-PROTO-003": (handshake_ok, "All Cohort 1 handshake-OK servers"),
+        "MCP-PROTO-007": (handshake_ok, "All Cohort 1 handshake-OK servers"),
+        "MCP-SCHEMA-002": (handshake_ok, "All Cohort 1 handshake-OK servers"),
+        "MCP-SCHEMA-003": (handshake_ok, "All Cohort 1 handshake-OK servers"),
+    }
 
 
 def _esc(val: object) -> str:
@@ -151,6 +205,7 @@ def _write_robots() -> None:
 def _write_sitemap(lastmod: str) -> None:
     urls = [
         (f"{BASE_URL}/", "1.0", "weekly"),
+        (f"{BASE_URL}/check/", "0.9", "weekly"),
         (f"{BASE_URL}/state-of-mcp-security-2026/", "0.9", "weekly"),
         (f"{BASE_URL}/rules/", "0.9", "weekly"),
         (f"{BASE_URL}/reports/state-of-mcp-security-2026.pdf", "0.8", "monthly"),
@@ -214,7 +269,7 @@ def _write_llms_txt(data: dict[str, Any], extra: dict[str, Any]) -> None:
             f"- Streamable HTTP strict / CI pass: `{s['http_pass_count']}/{s['http_count']} ({s['http_pass_rate_pct']}%)` strict / "
             f"`{s['http_ci_pass_count']}/{s['http_count']} ({s['http_ci_pass_rate_pct']}%)` CI pass",
             f"- `MCP-HTTP-001` split across `{s['http_count']}` HTTP servers: `{s['http_origin_pass_count']}` strict pass, "
-            f"`{s['http_origin_high_critical_count']}` critical/high, `{s['http_origin_medium_count']}` medium Fetch-blocked CORS, "
+            f"`{s['http_origin_high_critical_count']}` published critical/high, `{s['http_origin_medium_count']}` medium Fetch-blocked CORS, "
             f"`{s['http_origin_low_advisory_count']}` low public CORS advisories, `{s['http_origin_error_count']}` POST error",
             f"- Split median `tools/list` latency: `{extra['stdio_p50_ms']} ms` (stdio) vs `{extra['http_p50_ms']} ms` (HTTP, p95 `{s['latency_p95_ms']} ms`)",
             f"- Enterprise OAuth 2.1 RFC 9728 ready: `{s['oauth_ready_count']}/{s['oauth_401_count']} ({s['oauth_ready_pct']}%)` endpoints / "
@@ -225,11 +280,12 @@ def _write_llms_txt(data: dict[str, Any], extra: dict[str, Any]) -> None:
             "## Canonical Pages",
             "",
             f"- Interactive Hub: {BASE_URL}/",
+            f"- Zero-Install Browser Scanner (100% client-side, 0 bytes uploaded): {BASE_URL}/check/",
             f"- 2026 Empirical Research Report: {BASE_URL}/state-of-mcp-security-2026/",
             f"- 40 Rules & OWASP MCP Top 10 Catalog: {BASE_URL}/rules/",
             f"- 2026 PDF Whitepaper: {BASE_URL}/reports/state-of-mcp-security-2026.pdf",
             f"- Raw Dataset JSON: {BASE_URL}/data.json",
-            "- GitHub Repository: https://github.com/normahubcc/mcpsheriff",
+            f"- GitHub Repository: {REPO_URL}",
             "",
         ]
     )
@@ -297,16 +353,116 @@ def _shared_page_css() -> str:
     )
 
 
-def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> None:
+def _build_dynamic_report_facts(
+    data: dict[str, Any],
+    extra: dict[str, Any],
+    app_denoms: dict[str, tuple[int, str]],
+    methodology: dict[str, Any] | None,
+) -> dict[str, Any]:
+    s = data["stats"]
+    conf = data["conformance"]
+    oauth = data["oauth_401"]
+    excluded_cnt = max(0, int(s["candidates_total"]) - int(s["total_audited"]))
+
+    proto3 = next((r for r in s["rule_failures"] if r["rule_id"] == "MCP-PROTO-003"), None)
+    proto3_cnt = proto3["fail_count"] if proto3 else 0
+    proto3_denom = app_denoms.get("MCP-PROTO-003", (s["audited_handshake_ok"], ""))[0]
+    proto3_pct = round(100.0 * proto3_cnt / max(proto3_denom, 1), 1)
+    proto3_stdio = sum(
+        1
+        for srv in conf
+        if srv.get("ecosystem") in ("npm", "pypi")
+        and any(f["rule_id"] == "MCP-PROTO-003" for f in srv.get("failing_rules", []))
+    )
+    proto3_http = proto3_cnt - proto3_stdio
+
+    proto4 = next((r for r in s["rule_failures"] if r["rule_id"] == "MCP-PROTO-004"), None)
+    proto4_cnt = proto4["fail_count"] if proto4 else 0
+    proto4_denom = app_denoms.get("MCP-PROTO-004", (s["audited_handshake_ok"], ""))[0]
+    proto4_pct = round(100.0 * proto4_cnt / max(proto4_denom, 1), 1)
+
+    proto7 = next((r for r in s["rule_failures"] if r["rule_id"] == "MCP-PROTO-007"), None)
+    proto7_cnt = proto7["fail_count"] if proto7 else 0
+    proto7_denom = app_denoms.get("MCP-PROTO-007", (s["audited_handshake_ok"], ""))[0]
+
+    author_row = next(
+        (srv for srv in conf if srv.get("target") == "@normahub/mcp-server"),
+        None,
+    )
+    author_ci_note = ""
+    if author_row:
+        without_n = max(len(conf) - 1, 1)
+        without_ci = int(s["ci_pass_count"]) - (1 if author_row.get("ci_pass") else 0)
+        without_pct = round(100.0 * without_ci / without_n, 1)
+        author_ci_note = (
+            f" Excluding it shifts Cohort 1 CI pass from "
+            f"<code>{s['ci_pass_count']}/{s['audited_handshake_ok']} ({s['ci_pass_rate_pct']}%)</code> to "
+            f"<code>{without_ci}/{without_n} ({without_pct}%)</code>."
+        )
+
+    sampling_note_html = (
+        "<li><strong>Alphabetical Registry slice skew (<code>.a*</code> TLDs):</strong> "
+        "Beyond curated flagship servers, public Streamable HTTP endpoints were sampled "
+        "chronologically from the front of an alphabetical Registry index. Treat HTTP failure "
+        "proportions as empirical properties of this sample rather than an exhaustive internet census.</li>"
+    )
+    if isinstance(methodology, dict) and methodology.get("sampling_mode") == "stratified_az":
+        a_share = methodology.get("a_prefix_share_pct", "0.0")
+        seed = methodology.get("seed", "20261207")
+        withheld = int(methodology.get("withheld_responsible_disclosure", 0))
+        withheld_note = (
+            f" {withheld} endpoint(s) were withheld from public listing pending responsible disclosure."
+            if withheld > 0
+            else ""
+        )
+        sampling_note_html = (
+            "<li><strong>Stratified A–Z Registry &amp; Top-Vendor Sampling:</strong> "
+            f"Candidates were selected deterministically (seed <code>{seed}</code>) across the full "
+            f"Official MCP Registry A–Z index merged with curated flagship ecosystem vendors "
+            f"(<code>a*</code>-prefix share: <code>{a_share}%</code>, eliminating chronological "
+            f"alphabetical bias).{withheld_note}</li>"
+        )
+
+    incomplete_oauth = [srv["target"] for srv in oauth if not srv.get("oauth_ready")]
+    incomplete_str = ", ".join(f"<code>{_esc(t)}</code>" for t in incomplete_oauth[:5]) or "None"
+
+    return {
+        "excluded_cnt": excluded_cnt,
+        "proto3_cnt": proto3_cnt,
+        "proto3_denom": proto3_denom,
+        "proto3_pct": proto3_pct,
+        "proto3_stdio": proto3_stdio,
+        "proto3_http": proto3_http,
+        "proto4_cnt": proto4_cnt,
+        "proto4_denom": proto4_denom,
+        "proto4_pct": proto4_pct,
+        "proto7_cnt": proto7_cnt,
+        "proto7_denom": proto7_denom,
+        "author_ci_note": author_ci_note,
+        "has_author_row": author_row is not None,
+        "sampling_note_html": sampling_note_html,
+        "incomplete_str": incomplete_str,
+    }
+
+
+def _write_state_report_page(
+    data: dict[str, Any],
+    extra: dict[str, Any],
+    app_denoms: dict[str, tuple[int, str]],
+    methodology: dict[str, Any] | None,
+) -> None:
     s = data["stats"]
     ev = data["evals"]
     ver = data["mcpsheriff_version"]
     gen_at = data["generated_at"]
     canonical = f"{BASE_URL}/state-of-mcp-security-2026/"
+    facts = _build_dynamic_report_facts(data, extra, app_denoms, methodology)
     desc = (
         f"Empirical passive MCP conformance & security study of {s['total_audited']} live servers "
-        f"(80 full-handshake + 37 OAuth 2.1 endpoints): 68.8% CI pass rate, per-applicable rule "
-        f"rates, stdio vs HTTP latency splits (0.5 ms vs 379.1 ms), and {s['oauth_ready_pct']}% RFC 9728 readiness."
+        f"({s['audited_handshake_ok']} full-handshake + {s['oauth_401_count']} OAuth 2.1 endpoints): "
+        f"{s['ci_pass_rate_pct']}% CI pass rate, per-applicable rule rates, "
+        f"stdio vs HTTP latency splits ({extra['stdio_p50_ms']} ms vs {extra['http_p50_ms']} ms), "
+        f"and {s['oauth_ready_pct']}% RFC 9728 readiness."
     )
     json_ld = json.dumps(
         {
@@ -318,7 +474,7 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
                     "description": desc,
                     "datePublished": "2026-12-06",
                     "dateModified": gen_at,
-                    "author": {"@type": "Organization", "name": "Norma", "url": "https://github.com/normahubcc"},
+                    "author": {"@type": "Organization", "name": "Norma", "url": ORG_URL},
                     "url": canonical,
                     "license": "https://opensource.org/licenses/MIT",
                 },
@@ -328,7 +484,7 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
                     "description": desc,
                     "url": canonical,
                     "sameAs": f"{BASE_URL}/data.json",
-                    "creator": {"@type": "Organization", "name": "Norma", "url": "https://github.com/normahubcc"},
+                    "creator": {"@type": "Organization", "name": "Norma", "url": ORG_URL},
                     "distribution": [
                         {
                             "@type": "DataDownload",
@@ -348,7 +504,7 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
     rule_rows_list: list[str] = []
     for r in s["rule_failures"]:
         rid = r["rule_id"]
-        denom, scope_label = APPLICABLE_DENOMINATORS.get(rid, (s["audited_handshake_ok"], "Cohort 1"))
+        denom, scope_label = app_denoms.get(rid, (s["audited_handshake_ok"], "Cohort 1"))
         pct_app = round(100.0 * r["fail_count"] / max(denom, 1), 1)
         rule_rows_list.append(
             f"<tr><td class='mono nowrap'><a href='../rules/#{_esc(rid.lower())}'><strong>{_esc(rid)}</strong></a></td>"
@@ -371,7 +527,8 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
         rules_cell = ", ".join(_esc(f["rule_id"]) for f in srv["failing_rules"]) or "PASS"
         note_tag = f" <span class='tag tag-muted'>{_esc(srv['note'])}</span>" if srv.get("note") else ""
         conf_rows_list.append(
-            f"<tr><td class='mono'>{_esc(srv['target'])}{note_tag}</td>"
+            f"<tr id='server-{_esc(srv['slug'])}'><td class='mono'>"
+            f"<a href='../#server-{_esc(srv['slug'])}'>{_esc(srv['target'])}</a>{note_tag}</td>"
             f"<td><span class='tag tag-muted'>{_esc(srv['ecosystem'])}</span></td>"
             f"<td class='mono nowrap'>{srv['score']}/100 ({_esc(srv['grade'])})</td>"
             f"<td class='mono'>{srv.get('tools_count', '—')}</td>"
@@ -390,13 +547,22 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
         rfc_s = _esc(str(chk.get("rfc9728", "skip")).upper())
         badge_h = ready_badge if srv.get("oauth_ready") else inc_badge
         oauth_rows_list.append(
-            f"<tr><td class='mono'>{_esc(srv['target'])}</td>"
+            f"<tr id='server-{_esc(srv['slug'])}'><td class='mono'>{_esc(srv['target'])}</td>"
             f"<td class='mono'>{tls_s}</td>"
             f"<td class='mono'>{ori_s}</td>"
             f"<td class='mono'>{rfc_s}</td>"
             f"<td>{badge_h}</td></tr>"
         )
     oauth_rows = "".join(oauth_rows_list)
+
+    author_disclosure_li = ""
+    if facts["has_author_row"]:
+        author_disclosure_li = (
+            "<li><strong>Author Reference Control (<code>@normahub/mcp-server</code>):</strong> "
+            "Included as a calibrated reference control (<code>100/100 A+</code>), maintained by the "
+            "<code>mcpsheriff</code> authors and audited locally under <code>NORMAHUB_OFFLINE=1</code> "
+            f"offline fixture mode.{facts['author_ci_note']}</li>"
+        )
 
     page = f"""<!DOCTYPE html>
 <html lang="en">
@@ -429,14 +595,15 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
       </div>
       <nav class="nav">
         <a class="btn" href="../">Interactive Hub</a>
+        <a class="btn" href="../check/">Try in Browser</a>
         <a class="btn" href="../rules/">40 Rules</a>
         <a class="btn" href="../reports/state-of-mcp-security-2026.pdf">PDF Whitepaper</a>
-        <a class="btn btn-primary" href="https://github.com/normahubcc/mcpsheriff">GitHub</a>
+        <a class="btn btn-primary" href="{_esc(REPO_URL)}">GitHub</a>
       </nav>
     </header>
 
     <h1>State of MCP Server Conformance &amp; Security (2026)</h1>
-    <p class="sub">Dataset captured <code>{_esc(gen_at)}</code> · Passive audit of <strong>{s['total_audited']}</strong> live MCP servers from {s['candidates_total']} candidates (`14` excluded) · Evals: {ev['precision_pct']}% precision / {ev['fpr_pct']}% FPR.</p>
+    <p class="sub">Dataset captured <code>{_esc(gen_at)}</code> · Passive audit of <strong>{s['total_audited']}</strong> live MCP servers from {s['candidates_total']} candidates ({facts['excluded_cnt']} unreachable/install-skipped) · Evals: {ev['precision_pct']}% precision / {ev['fpr_pct']}% FPR ({ev['total_cases']} cases).</p>
 
     <section class="kpis">
       <div class="card"><div class="kl">Live Servers Audited</div>
@@ -444,10 +611,10 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
         <div class="ks">{s['audited_handshake_ok']} full handshake ({s['stdio_count']} stdio + {s['http_count']} HTTP) + {s['oauth_401_count']} OAuth 401</div></div>
       <div class="card"><div class="kl">CI Pass (--fail-on high)</div>
         <div class="kv">{s['ci_pass_rate_pct']}%</div>
-        <div class="ks">{s['ci_pass_count']}/{s['audited_handshake_ok']} passing · {s['pass_rate_pct']}% strict ({s['pass_count']}/80)</div></div>
+        <div class="ks">{s['ci_pass_count']}/{s['audited_handshake_ok']} passing · {s['pass_rate_pct']}% strict ({s['pass_count']}/{s['audited_handshake_ok']})</div></div>
       <div class="card"><div class="kl">Keyless HTTP Strict vs CI</div>
         <div class="kv">{s['http_pass_rate_pct']}% / {s['http_ci_pass_rate_pct']}%</div>
-        <div class="ks">{s['http_pass_count']}/{s['http_count']} strict · {s['http_ci_pass_count']}/{s['http_count']} CI pass (0 crit/high Origin)</div></div>
+        <div class="ks">{s['http_pass_count']}/{s['http_count']} strict · {s['http_ci_pass_count']}/{s['http_count']} CI pass ({s.get('http_origin_high_critical_count', 0)} published crit/high Origin)</div></div>
       <div class="card"><div class="kl">Enterprise OAuth RFC 9728</div>
         <div class="kv">{s['oauth_ready_pct']}%</div>
         <div class="ks">{s['oauth_ready_count']}/{s['oauth_401_count']} endpoints · {extra['oauth_unique_ready']}/{extra['oauth_unique_total']} unique domains ({extra['oauth_unique_pct']}%)</div></div>
@@ -458,29 +625,29 @@ def _write_state_report_page(data: dict[str, Any], extra: dict[str, Any]) -> Non
 
     <h2>1. Methodology &amp; Reproducibility</h2>
     <p>Every server was evaluated strictly passively using deterministic JSON-RPC 2.0 and Streamable HTTP checks (<code>--timeout 15s</code>, never enabling destructive <code>--active-security</code> probes). Stdio servers were pre-installed in isolated temporary virtual environments so measured latencies isolate MCP server response time from package-manager download overhead.</p>
-    <pre>git clone https://github.com/normahubcc/mcpsheriff &amp;&amp; cd mcpsheriff
+    <pre>git clone {_esc(REPO_URL)} &amp;&amp; cd mcpsheriff
 python3 benchmarks/ecosystem-audit-2026/run_audit.py</pre>
-    <p class="sub">Machine-readable telemetry: <a href="../data.json">docs/data.json</a> · Full snapshot results: <a href="https://github.com/normahubcc/mcpsheriff/blob/main/benchmarks/ecosystem-audit-2026/results.json">results.json</a> · Printable whitepaper: <a href="../reports/state-of-mcp-security-2026.pdf">PDF</a>.</p>
+    <p class="sub">Machine-readable telemetry: <a href="../data.json">docs/data.json</a> · Full snapshot results: <a href="{_esc(REPO_URL)}/blob/main/benchmarks/ecosystem-audit-2026/results.json">results.json</a> · Printable whitepaper: <a href="../reports/state-of-mcp-security-2026.pdf">PDF</a>.</p>
 
     <h2>2. Sampling Scope, Deduplication &amp; Conflict-of-Interest Disclosures</h2>
     <div class="callout">
       <ul>
-        <li><strong>Alphabetical Registry slice skew (<code>.a*</code> TLDs):</strong> Beyond curated flagship servers, public Streamable HTTP endpoints were sampled chronologically from the front of an alphabetical Registry index, producing concentrated <code>.ac</code>, <code>.ad</code>, <code>.ae</code>, <code>.aero</code>, <code>.africa</code>, and <code>.ag</code> hostnames. Treat HTTP failure proportions as empirical properties of this 117-server sample rather than an exhaustive internet census.</li>
-        <li><strong>Cohort 1 vs Cohort 2 domain deduplication:</strong> Cohort 1 deduplicates repeated subdomains down to <code>29</code> unique keyless HTTP domains. Cohort 2 contains <code>37</code> OAuth <code>HTTP 401</code> endpoints across <code>34</code> unique registered vendor domains because Cloudflare operates 4 distinct managed MCP services (<code>mcp</code>, <code>bindings</code>, <code>observability</code>, <code>radar</code> under <code>*.mcp.cloudflare.com</code>). We report both endpoint-level (<code>36/37 = 97.3%</code>) and vendor-deduplicated (<code>33/34 = 97.1%</code>) readiness.</li>
-        <li><strong>Author Reference Control (<code>@normahub/mcp-server</code>):</strong> Row #10 in Cohort 1 (<code>@normahub/mcp-server</code>, <code>100/100 A+</code>) is maintained by the <code>mcpsheriff</code> authors and was audited locally under <code>NORMAHUB_OFFLINE=1</code> offline fixture mode without outbound API calls. Excluding it shifts Cohort 1 CI pass from <code>55/80 (68.8%)</code> to <code>54/79 (68.4%)</code>.</li>
+        {facts['sampling_note_html']}
+        <li><strong>Cohort 1 vs Cohort 2 domain deduplication:</strong> Cohort 1 covers <code>{s['http_count']}</code> deduplicated keyless HTTP endpoints. Cohort 2 contains <code>{s['oauth_401_count']}</code> OAuth <code>HTTP 401</code> endpoints across <code>{extra['oauth_unique_total']}</code> unique registered vendor domains. We report both endpoint-level (<code>{s['oauth_ready_count']}/{s['oauth_401_count']} = {s['oauth_ready_pct']}%</code>) and vendor-deduplicated (<code>{extra['oauth_unique_ready']}/{extra['oauth_unique_total']} = {extra['oauth_unique_pct']}%</code>) readiness.</li>
+        {author_disclosure_li}
       </ul>
     </div>
 
     <h2>3. Failure Mechanics, Timeout Separation &amp; HTTP/OAuth Findings</h2>
     <ul>
-      <li><strong>Unknown tool handling (<code>MCP-PROTO-003</code>, <code>17/80 = 21.2%</code> — <code>9/51</code> stdio, <code>8/29</code> HTTP):</strong> Only <code>6</code> of <code>17</code> failures returned an unhandled JSON-RPC <code>-32603</code> internal error (stdio servers). Another <code>5</code> returned <code>-32601</code> (MethodNotFound instead of <code>-32602</code> or <code>CallToolResult(isError=true)</code>), and <code>6</code> remote HTTP endpoints returned transport errors on <code>tools/call</code> despite completing <code>initialize</code> and <code>tools/list</code> with HTTP <code>200</code> (<code>4</code> returned HTTP <code>401</code>, <code>1</code> HTTP <code>400</code>, <code>1</code> HTTP <code>404</code>).</li>
-      <li><strong>Transport timeouts &amp; POST errors separated from Origin vulnerabilities:</strong> Across <code>29</code> keyless HTTP servers on <code>MCP-HTTP-001</code>, <code>12</code> passed strictly, <strong><code>0</code> exhibited critical or high DNS-rebinding/credentialed-CORS flaws</strong>, <code>1</code> failed medium (<code>mcp.pantheon.ad</code> sending Fetch-blocked <code>ACAO: *</code> with <code>ACAC: true</code>), <code>15</code> emitted low stateless public-CORS advisories (<code>12</code> <code>ACAO: *</code>, <code>3</code> <code>ACAO: none</code>), and <code>1</code> (<code>mcp.firecrawl.dev</code>) failed on an unreachable POST transport error. Meanwhile, <code>mcp.context7.com</code> accounts for the single HTTP timeout (<code>15.0s</code> on <code>resources/templates/list</code> and unknown-method recovery), not a protocol parser crash.</li>
-      <li><strong>Resources vs declared capability (<code>MCP-PROTO-004</code>, <code>5/37 = 13.5%</code> applicable):</strong> Only <code>37</code> of <code>80</code> servers declared the <code>resources</code> capability. Five failed: <code>3</code> stdio servers (<code>ifconfig-mcp</code>, <code>mcp-shell</code>, <code>mcp-starter</code>) advertised <code>resources</code> yet returned <code>-32601</code>; <code>1</code> timed out (<code>mcp.context7.com</code>); and <code>1</code> gated <code>resources/list</code> behind HTTP <code>401</code> (<code>mcp.pantheon.ad</code>).</li>
-      <li><strong>Enterprise OAuth 2.1 maturity (Cohort 2):</strong> <code>37/37</code> passed TLS and rejected spoofed browser <code>Origin</code> headers; <code>36/37</code> endpoints (<code>33/34</code> unique domains) served valid RFC 9728 metadata, leaving <code>https://mcp.atlassian.com/v1/mcp</code> (<code>HTTP 404</code> on <code>/.well-known/oauth-protected-resource</code>) as the sole incomplete endpoint.</li>
+      <li><strong>Unknown tool handling (<code>MCP-PROTO-003</code>, <code>{facts['proto3_cnt']}/{facts['proto3_denom']} = {facts['proto3_pct']}%</code> — <code>{facts['proto3_stdio']}/{s['stdio_count']}</code> stdio, <code>{facts['proto3_http']}/{s['http_count']}</code> HTTP):</strong> Failures come from unhandled JSON-RPC <code>-32603</code> internal errors, <code>-32601</code> MethodNotFound responses, or HTTP <code>4xx</code> transport errors on <code>tools/call</code> instead of spec-compliant <code>-32602</code> or <code>CallToolResult(isError=true)</code>.</li>
+      <li><strong>Transport errors &amp; CORS separated from Origin vulnerabilities:</strong> Across <code>{s['http_count']}</code> published keyless HTTP servers on <code>MCP-HTTP-001</code>, <code>{s['http_origin_pass_count']}</code> passed strictly, <strong><code>{s['http_origin_high_critical_count']}</code> published endpoints exhibited critical or high DNS-rebinding/credentialed-CORS flaws</strong>, <code>{s['http_origin_medium_count']}</code> failed medium (Fetch-blocked <code>ACAO: *</code> with <code>ACAC: true</code>), <code>{s['http_origin_low_advisory_count']}</code> emitted low stateless public-CORS advisories, and <code>{s['http_origin_error_count']}</code> encountered POST transport errors.</li>
+      <li><strong>Resources vs declared capability (<code>MCP-PROTO-004</code>, <code>{facts['proto4_cnt']}/{facts['proto4_denom']} = {facts['proto4_pct']}%</code> applicable) &amp; error recovery (<code>MCP-PROTO-007</code>, <code>{facts['proto7_cnt']}/{facts['proto7_denom']}</code>):</strong> Only <code>{facts['proto4_denom']}</code> of <code>{s['audited_handshake_ok']}</code> Cohort 1 servers declared the <code>resources</code> capability; the remaining HTTP failures stem from endpoints declaring capability or error recovery that return <code>-32601</code>/timeouts/<code>401</code> on follow-up requests.</li>
+      <li><strong>Enterprise OAuth 2.1 maturity (Cohort 2):</strong> <code>{s['oauth_origin_pass']}/{s['oauth_401_count']}</code> rejected spoofed browser <code>Origin</code> headers and <code>{s['oauth_rfc9728_pass']}/{s['oauth_401_count']}</code> served valid RFC 9728 metadata (incomplete targets: {facts['incomplete_str']}).</li>
     </ul>
 
     <h2>4. Per-Applicable Denominator Breakdown (Cohort 1)</h2>
-    <p>HTTP rules apply only to HTTP servers (<code>n=29</code>), <code>stdout</code> hygiene applies only to stdio servers (<code>n=51</code>), and <code>resources.list</code> applies only when the <code>resources</code> capability is advertised (<code>n=37</code>).</p>
+    <p>HTTP rules apply only to HTTP servers (<code>n={s['http_count']}</code>), <code>stdout</code> hygiene applies only to stdio servers (<code>n={s['stdio_count']}</code>), and <code>resources.list</code> applies only when the <code>resources</code> capability is advertised (<code>n={facts['proto4_denom']}</code>).</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Rule ID</th><th>Check</th><th>Max Severity</th>
         <th>Fail / Applicable</th><th>Applicable Cohort</th><th>Crit/High/Med/Low/Err</th></tr></thead>
@@ -502,8 +669,8 @@ python3 benchmarks/ecosystem-audit-2026/run_audit.py</pre>
     </table></div>
 
     <footer>
-      <span>Maintained by <a href="https://github.com/normahubcc">Norma</a> · MIT License</span>
-      <span><a href="../data.json">Raw data.json</a> · <a href="../llms.txt">llms.txt</a> · <a href="../rules/">Rule Catalog</a></span>
+      <span>Maintained by <a href="{_esc(ORG_URL)}">Norma</a> · MIT License</span>
+      <span><a href="../check/">Try in Browser</a> · <a href="../data.json">Raw data.json</a> · <a href="../llms.txt">llms.txt</a> · <a href="../rules/">Rule Catalog</a></span>
     </footer>
   </div>
 </body>
@@ -529,7 +696,7 @@ def _write_rules_page(data: dict[str, Any]) -> None:
             "headline": "mcpsheriff 40-Rule & OWASP MCP Top 10 Catalog",
             "description": desc,
             "dateModified": gen_at,
-            "author": {"@type": "Organization", "name": "Norma", "url": "https://github.com/normahubcc"},
+            "author": {"@type": "Organization", "name": "Norma", "url": ORG_URL},
             "url": canonical,
             "license": "https://opensource.org/licenses/MIT",
         },
@@ -543,7 +710,7 @@ def _write_rules_page(data: dict[str, Any]) -> None:
         "category": "security",
         "severity": "low",
         "title": "Malformed or unparseable MCP client configuration file",
-        "help_uri": "https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md#mcp-cfg-000",
+        "help_uri": f"{REPO_URL}/blob/main/docs/rules.md#mcp-cfg-000",
         "owasp_mcp": cfg_comp["owasp_mcp"],
         "mitre_atlas": cfg_comp["mitre_atlas"],
         "cwe": cfg_comp["cwe"],
@@ -551,7 +718,7 @@ def _write_rules_page(data: dict[str, Any]) -> None:
     all_rules = [*data["rules"], cfg_zero]
     rule_rows = "".join(
         f"<tr id='{_esc(str(r['rule_id']).lower())}'><td class='nowrap'>"
-        f"<a class='mono' href='{_esc(r['help_uri'])}' target='_blank' "
+        f"<a class='mono' href='{_esc(str(r['help_uri']).replace('https://github.com/normahubcc/mcpsheriff', REPO_URL))}' target='_blank' "
         f"rel='noopener'><strong>{_esc(r['rule_id'])}</strong></a></td>"
         f"<td class='mono nowrap'>{_esc(r['name'])}</td>"
         f"<td class='nowrap'><span class='tag tag-muted'>{_esc(r['category'])}</span></td>"
@@ -602,9 +769,10 @@ def _write_rules_page(data: dict[str, Any]) -> None:
       </div>
       <nav class="nav">
         <a class="btn" href="../">Interactive Hub</a>
+        <a class="btn" href="../check/">Try in Browser</a>
         <a class="btn" href="../state-of-mcp-security-2026/">2026 Report</a>
         <a class="btn" href="../reports/state-of-mcp-security-2026.pdf">PDF</a>
-        <a class="btn btn-primary" href="https://github.com/normahubcc/mcpsheriff">GitHub</a>
+        <a class="btn btn-primary" href="{_esc(REPO_URL)}">GitHub</a>
       </nav>
     </header>
 
@@ -627,9 +795,9 @@ def _write_rules_page(data: dict[str, Any]) -> None:
     </table></div>
 
     <footer>
-      <span>Maintained by <a href="https://github.com/normahubcc">Norma</a> · MIT License</span>
-      <span><a href="../llms.txt">llms.txt</a> ·
-        <a href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md">docs/rules.md</a></span>
+      <span>Maintained by <a href="{_esc(ORG_URL)}">Norma</a> · MIT License</span>
+      <span><a href="../check/">Try in Browser</a> · <a href="../llms.txt">llms.txt</a> ·
+        <a href="{_esc(REPO_URL)}/blob/main/docs/rules.md">docs/rules.md</a></span>
     </footer>
   </div>
 </body>
@@ -662,7 +830,8 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
             f'<div class="kpi-val">{s["http_pass_rate_pct"]}% / '
             f'{s["http_ci_pass_rate_pct"]}%</div>'
             f'<div class="kpi-sub">{s["http_pass_count"]}/{s["http_count"]} strict · '
-            f'{s["http_ci_pass_count"]}/{s["http_count"]} CI (0 crit/high Origin)</div></div>',
+            f'{s["http_ci_pass_count"]}/{s["http_count"]} CI '
+            f'({s.get("http_origin_high_critical_count", 0)} published crit/high Origin)</div></div>',
             '      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div>'
             f'<div class="kpi-val">{s["oauth_ready_pct"]}%</div>'
             f'<div class="kpi-sub">{s["oauth_ready_count"]}/{s["oauth_401_count"]} endpoints · '
@@ -682,7 +851,7 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
             "operatingSystem": "Linux, macOS, Windows",
             "softwareVersion": ver,
             "url": f"{BASE_URL}/",
-            "codeRepository": "https://github.com/normahubcc/mcpsheriff",
+            "codeRepository": REPO_URL,
             "programmingLanguage": "Python",
             "license": "https://opensource.org/licenses/MIT",
             "offers": {
@@ -695,10 +864,16 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
                 f"configs, AI skills & hooks, OAuth 2.1 RFC 9728, and rug-pull lockfiles "
                 f"({ev['precision_pct']}% eval precision, {ev['fpr_pct']}% FPR)."
             ),
-            "author": {"@type": "Organization", "name": "Norma", "url": "https://github.com/normahubcc"},
+            "author": {"@type": "Organization", "name": "Norma", "url": ORG_URL},
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
+
+    og_desc = (
+        f"40 deterministic rules mapped to OWASP MCP Top 10, MITRE ATLAS &amp; CWE; "
+        f"{s['total_audited']} live MCP servers audited ({s['audited_handshake_ok']} "
+        f"full-handshake + {s['oauth_401_count']} OAuth 401); {ev['fpr_pct']}% CI false-positive rate."
+    )
 
     text = _replace_marker(text, "KPI", kpi_html)
     text = _replace_marker(
@@ -710,6 +885,11 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
         text,
     )
     text = re.sub(
+        r'<meta property="og:description" content="[^"]*">',
+        f'<meta property="og:description" content="{og_desc}">',
+        text,
+    )
+    text = re.sub(
         r'(<span class="pill" id="version-pill">)v[^<]+(</span>)',
         rf"\g<1>v{ver}\2",
         text,
@@ -718,6 +898,7 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
     text = re.sub(r'id="cnt-conf">\d+<', f'id="cnt-conf">{s["audited_handshake_ok"]}<', text)
     text = re.sub(r'id="cnt-oauth">\d+<', f'id="cnt-oauth">{s["oauth_401_count"]}<', text)
     text = re.sub(r'id="cnt-rules">\d+<', f'id="cnt-rules">{len(data["rules"])}<', text)
+    text = re.sub(r'id="cnt-evals">\d+<', f'id="cnt-evals">{ev["total_cases"]}<', text)
     text = re.sub(
         r'(<span class="sub-audited">)[^<]+(</span>)',
         rf"\g<1>{s['total_audited']} Live Servers Audited\2",
@@ -728,12 +909,14 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
 
 def main() -> None:
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    results_payload, methodology = _load_results_and_methodology()
+    app_denoms = _compute_applicable_denominators(data, results_payload)
     extra = _compute_split_metrics(data)
     lastmod = str(data.get("generated_at", "2026-12-06"))[:10]
     _write_robots()
     _write_sitemap(lastmod)
     _write_llms_txt(data, extra)
-    _write_state_report_page(data, extra)
+    _write_state_report_page(data, extra, app_denoms, methodology)
     _write_rules_page(data)
     _sync_index_html(data, extra)
     print(

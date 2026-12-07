@@ -16,4 +16,4 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
-Sitemap: https://normahubcc.github.io/mcpsheriff/sitemap.xml
+Sitemap: https://normahub.github.io/mcpsheriff/sitemap.xml

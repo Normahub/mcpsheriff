@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import json
 import os
@@ -13,17 +14,23 @@ import statistics
 import subprocess  # noqa: S404
 import sys
 import tempfile
-import time
+import threading
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 OUT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = OUT_DIR.parent.parent
 RESULTS_PATH = OUT_DIR / "results.json"
 REPORT_PATH = OUT_DIR / "REPORT.md"
+METHODOLOGY_PATH = OUT_DIR / "methodology.json"
 PAGES_DATA_PATH = REPO_ROOT / "docs" / "data.json"
+DEFAULT_USER_AGENT = "mcpsheriff-audit/2.0.5 (+https://normahub.github.io/mcpsheriff/)"
+AUTHOR_PACKAGE_TARGET = "@normahub/mcp-server"
+AUTHOR_PACKAGE_SLUG = "normahub-mcp-server"
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,10 @@ class AuditTarget:
     args: tuple[str, ...] = ()
     note: str = ""
     extra_env: tuple[tuple[str, str], ...] = ()
+    source: str = ""
+    registry_name: str = ""
+    repo_url: str = ""
+    website_url: str = ""
 
 
 TARGETS: tuple[AuditTarget, ...] = (
@@ -335,6 +346,224 @@ def _classify_record(rec: dict[str, Any]) -> None:
         return
 
     rec["cohort"] = "excluded"
+
+
+def _letter_key(ecosystem: str, target: str) -> str:
+    if ecosystem == "http":
+        host = (urlsplit(target).hostname or "").lower()
+        for prefix in ("mcp.", "api.", "www.", "docs.", "app.", "server."):
+            if host.startswith(prefix):
+                host = host[len(prefix) :]
+        for ch in host:
+            if "a" <= ch <= "z":
+                return ch
+        return "z"
+    stem = target.lower()
+    if "/" in stem:
+        stem = stem.split("/")[-1]
+    for prefix in ("mcp-server-", "mcp_server_", "server-", "mcp-"):
+        if stem.startswith(prefix):
+            stem = stem[len(prefix) :]
+    for ch in stem:
+        if "a" <= ch <= "z":
+            return ch
+    return "z"
+
+
+def _raw_first_alpha(ecosystem: str, target: str) -> str:
+    s = (urlsplit(target).hostname or "") if ecosystem == "http" else target
+    for ch in s.lower().lstrip("@"):
+        if "a" <= ch <= "z":
+            return ch
+    return "z"
+
+
+def _is_withheld_responsible_disclosure(rec: dict[str, Any]) -> tuple[bool, list[str]]:
+    if rec.get("target") == AUTHOR_PACKAGE_TARGET:
+        return False, []
+    if rec.get("cohort") not in ("conformance", "oauth_401"):
+        return False, []
+    reasons: list[str] = []
+    for check in rec.get("results", []):
+        if check.get("status") != "fail":
+            continue
+        rid = str(check.get("rule_id", ""))
+        sev = str(check.get("severity", "")).lower()
+        is_http_crit = rid in ("MCP-HTTP-001", "MCP-HTTP-005", "MCP-HTTP-006") and sev in (
+            "critical",
+            "high",
+        )
+        is_sec = rid in ("MCP-SEC-001", "MCP-SEC-002", "MCP-SEC-003", "MCP-SEC-004")
+        if is_http_crit or is_sec:
+            msg = str(check.get("message", "")).replace("\n", " ")[:180]
+            reasons.append(f"{rid} ({sev}): {msg}")
+    return bool(reasons), reasons
+
+
+def _write_triage_report(
+    triage_path: Path,
+    withheld_entries: list[dict[str, Any]],
+    generated_at: str,
+) -> None:
+    lines: list[str] = [
+        "# Private Security Triage — Responsible Disclosure Hold Queue",
+        "",
+        f"- **Generated:** `{generated_at}`",
+        "- **Policy:** Third-party endpoints failing `MCP-HTTP-001/005/006` at",
+        "  `critical`/`high` or failing `MCP-SEC-001..004` are withheld from public",
+        "  datasets (`results.json`, `docs/data.json`, `REPORT.md`) and Fix-PRs.",
+        f"- **Withheld Endpoints Count:** `{len(withheld_entries)}`",
+        "",
+    ]
+    if not withheld_entries:
+        lines.extend(
+            [
+                "No third-party endpoints triggered the Responsible Disclosure hold",
+                "gate in this run.",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "## Withheld Targets",
+                "",
+                "| Slug | Ecosystem | Target | Triggers | Repo / Contact |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for entry in withheld_entries:
+            rec = entry["record"]
+            triggers = "; ".join(entry["reasons"]).replace("|", "/")
+            triggers = re.sub(
+                r"https?://[^\s')\"<>`]+",
+                lambda m: f"`{m.group(0)}`",
+                triggers,
+            )
+            raw_contact = str(rec.get("repo_url") or rec.get("website_url") or "")
+            if raw_contact.startswith(("http://", "https://")):
+                contact = f"[vendor contact]({raw_contact})"
+            elif raw_contact:
+                contact = f"`{raw_contact}`"
+            else:
+                contact = "Check Registry metadata"
+            lines.append(
+                f"| `{rec['slug']}` | {rec['ecosystem']} | `{rec['target']}` | "
+                f"{triggers} | {contact} |"
+            )
+        lines.extend(
+            [
+                "",
+                "## Disclosure Workflow",
+                "",
+                "1. Verify vendor security contact (`SECURITY.md`, `security@domain`,",
+                "   or private advisory).",
+                "2. Send factual reproduction notes privately under a 90-day",
+                "   disclosure window.",
+                "3. Re-test passively only after vendor confirmation or release.",
+                "",
+            ]
+        )
+    triage_path.parent.mkdir(parents=True, exist_ok=True)
+    triage_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _load_targets_manifest(targets_file: Path) -> tuple[tuple[AuditTarget, ...], dict[str, Any]]:
+    raw = json.loads(targets_file.read_text(encoding="utf-8"))
+    specs: list[AuditTarget] = []
+    for item in raw.get("targets", []):
+        extra_env = tuple(
+            (str(pair[0]), str(pair[1]))
+            for pair in (item.get("extra_env") or [])
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        )
+        specs.append(
+            AuditTarget(
+                slug=str(item["slug"]),
+                ecosystem=str(item["ecosystem"]),
+                target=str(item["target"]),
+                args=tuple(str(a) for a in (item.get("args") or [])),
+                note=str(item.get("note") or ""),
+                extra_env=extra_env,
+                source=str(item.get("source") or ""),
+                registry_name=str(item.get("registry_name") or ""),
+                repo_url=str(item.get("repo_url") or ""),
+                website_url=str(item.get("website_url") or ""),
+            )
+        )
+    meta = {
+        "sampling_mode": "stratified_az",
+        "seed": raw.get("seed", 20261207),
+        "extra_slice": raw.get("extra_slice", 0),
+        "registry_pages_fetched": raw.get("registry_pages_fetched", 0),
+        "registry_raw_entries": raw.get("registry_raw_entries", 0),
+        "manifest_generated_at": raw.get("generated_at", ""),
+    }
+    return tuple(specs), meta
+
+
+def _build_methodology(
+    public_records: list[dict[str, Any]],
+    withheld_entries: list[dict[str, Any]],
+    payload: dict[str, Any],
+    manifest_meta: dict[str, Any],
+    sheriff_version: str,
+) -> dict[str, Any]:
+    audited = [r for r in public_records if r.get("cohort") in ("conformance", "oauth_401")]
+    stem_dist = Counter(_letter_key(r["ecosystem"], r["target"]) for r in audited)
+    raw_dist = Counter(_raw_first_alpha(r["ecosystem"], r["target"]) for r in audited)
+    denom = max(len(audited), 1)
+    a_stem_pct = round(100.0 * stem_dist.get("a", 0) / denom, 1)
+    a_raw_pct = round(100.0 * raw_dist.get("a", 0) / denom, 1)
+
+    non_author = [r for r in public_records if r.get("target") != AUTHOR_PACKAGE_TARGET]
+    ex_stats = _build_payload(
+        [dict(r) for r in non_author],
+        sheriff_version,
+        payload["generated_at"],
+    )["stats"]
+
+    stats = payload["stats"]
+    return {
+        "generated_at": payload["generated_at"],
+        "mcpsheriff_version": sheriff_version,
+        "sampling_mode": manifest_meta.get("sampling_mode", "curated"),
+        "seed": manifest_meta.get("seed"),
+        "extra_slice": manifest_meta.get("extra_slice", 0),
+        "registry_pages_fetched": manifest_meta.get("registry_pages_fetched", 0),
+        "registry_raw_entries": manifest_meta.get("registry_raw_entries", 0),
+        "candidates_total": stats["candidates_total"],
+        "cohort_counts": {
+            "total_audited": stats["total_audited"],
+            "conformance": stats["audited_handshake_ok"],
+            "stdio": stats["stdio_count"],
+            "http": stats["http_count"],
+            "oauth_401": stats["oauth_401_count"],
+            "excluded": stats["candidates_total"] - stats["total_audited"],
+        },
+        "first_letter_stem_distribution": dict(sorted(stem_dist.items())),
+        "first_letter_raw_distribution": dict(sorted(raw_dist.items())),
+        "a_prefix_share_pct": a_stem_pct,
+        "a_raw_share_pct": a_raw_pct,
+        "withheld_responsible_disclosure": len(withheld_entries),
+        "author_package_slug": AUTHOR_PACKAGE_SLUG,
+        "stats_excluding_author_package": {
+            "total_audited": ex_stats["total_audited"],
+            "audited_handshake_ok": ex_stats["audited_handshake_ok"],
+            "oauth_401_count": ex_stats["oauth_401_count"],
+            "pass_count": ex_stats["pass_count"],
+            "ci_pass_count": ex_stats["ci_pass_count"],
+            "pass_rate_pct": ex_stats["pass_rate_pct"],
+            "ci_pass_rate_pct": ex_stats["ci_pass_rate_pct"],
+            "stdio_count": ex_stats["stdio_count"],
+            "stdio_pass_count": ex_stats["stdio_pass_count"],
+            "stdio_pass_rate_pct": ex_stats["stdio_pass_rate_pct"],
+            "http_count": ex_stats["http_count"],
+            "http_pass_count": ex_stats["http_pass_count"],
+            "http_pass_rate_pct": ex_stats["http_pass_rate_pct"],
+            "http_ci_pass_rate_pct": ex_stats["http_ci_pass_rate_pct"],
+        },
+    }
 
 
 def _build_payload(
@@ -736,7 +965,19 @@ def _prepare_and_run_target(
     subst: dict[str, str],
     npm_cache: Path,
     uv_cache: Path,
+    user_agent: str = DEFAULT_USER_AGENT,
 ) -> dict[str, Any]:
+    def _with_meta(rec: dict[str, Any]) -> dict[str, Any]:
+        if spec.source:
+            rec["source"] = spec.source
+        if spec.registry_name:
+            rec["registry_name"] = spec.registry_name
+        if spec.repo_url:
+            rec["repo_url"] = spec.repo_url
+        if spec.website_url:
+            rec["website_url"] = spec.website_url
+        return rec
+
     report_file = tmp_root / f"{spec.slug}.json"
     sheriff_py = sys.executable
     base_cmd = [
@@ -746,6 +987,7 @@ def _prepare_and_run_target(
         "run",
         "--timeout",
         "15",
+        "--no-active-security",
         "--no-color",
         "--quiet",
         "--json",
@@ -891,7 +1133,7 @@ def _prepare_and_run_target(
         cmd = [*base_cmd, "--", *cmd_prefix, *resolved_args]
         run_env = dict(os.environ)
     else:
-        cmd = [*base_cmd, "--http", spec.target]
+        cmd = [*base_cmd, "--header", f"User-Agent: {user_agent}", "--http", spec.target]
         run_env = dict(os.environ)
 
     raw_report, err_rec = _run_sheriff_cmd(
@@ -904,39 +1146,18 @@ def _prepare_and_run_target(
         spec.target,
         installed_version,
     )
-    if spec.ecosystem == "http" and raw_report is not None:
-        hs_msg = next(
-            (
-                r.get("message", "")
-                for r in raw_report.get("results", [])
-                if r["rule_id"] == "MCP-PROTO-001"
-            ),
-            "",
-        )
-        if "timed out" in str(hs_msg).lower():
-            time.sleep(0.8)
-            retry_report, retry_err = _run_sheriff_cmd(
-                cmd,
-                report_file,
-                run_env,
-                tmp_root,
-                spec.slug,
-                spec.ecosystem,
-                spec.target,
-                installed_version,
-            )
-            if retry_report is not None:
-                raw_report = retry_report
-                err_rec = None
 
     if err_rec is not None or raw_report is None:
-        return err_rec or {
-            "slug": spec.slug,
-            "ecosystem": spec.ecosystem,
-            "target": spec.target,
-            "status": "no_report",
-            "error": "Missing report",
-        }
+        return _with_meta(
+            err_rec
+            or {
+                "slug": spec.slug,
+                "ecosystem": spec.ecosystem,
+                "target": spec.target,
+                "status": "no_report",
+                "error": "Missing report",
+            }
+        )
 
     raw_results = raw_report.get("results", [])
     results = []
@@ -961,29 +1182,34 @@ def _prepare_and_run_target(
     verdict = (
         "PASS" if (summary.get("failed", 0) == 0 and summary.get("errors", 0) == 0) else "FAIL"
     )
-    return {
-        "slug": spec.slug,
-        "ecosystem": spec.ecosystem,
-        "target": spec.target,
-        "package_version": installed_version,
-        "transport": raw_report.get("transport"),
-        "protocol_version": raw_report.get("protocol_version"),
-        "server_info": raw_report.get("server_info"),
-        "note": spec.note,
-        "status": "evaluated",
-        "handshake_status": handshake_status,
-        "verdict": verdict,
-        "score": raw_report.get("score"),
-        "grade": raw_report.get("grade"),
-        "latency_ms": latency_ms,
-        "tools_count": tools_count,
-        "duration_ms": round(float(raw_report.get("duration_ms", 0.0)), 1),
-        "summary": summary,
-        "results": results,
-    }
+    return _with_meta(
+        {
+            "slug": spec.slug,
+            "ecosystem": spec.ecosystem,
+            "target": spec.target,
+            "package_version": installed_version,
+            "transport": raw_report.get("transport"),
+            "protocol_version": raw_report.get("protocol_version"),
+            "server_info": raw_report.get("server_info"),
+            "note": spec.note,
+            "status": "evaluated",
+            "handshake_status": handshake_status,
+            "verdict": verdict,
+            "score": raw_report.get("score"),
+            "grade": raw_report.get("grade"),
+            "latency_ms": latency_ms,
+            "tools_count": tools_count,
+            "duration_ms": round(float(raw_report.get("duration_ms", 0.0)), 1),
+            "summary": summary,
+            "results": results,
+        }
+    )
 
 
-def _generate_markdown_report(payload: dict[str, Any]) -> str:
+def _generate_markdown_report(
+    payload: dict[str, Any],
+    methodology: dict[str, Any] | None = None,
+) -> str:
     stats = payload["stats"]
     conformance = [r for r in payload["servers"] if r.get("cohort") == "conformance"]
     oauth_401 = [r for r in payload["servers"] if r.get("cohort") == "oauth_401"]
@@ -991,12 +1217,29 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
         r for r in payload["servers"] if r.get("cohort") not in ("conformance", "oauth_401")
     ]
 
+    sampling_line = (
+        "- **Sampling:** Curated tier + alphabetical Registry slice"
+    )
+    if methodology and methodology.get("sampling_mode") == "stratified_az":
+        ex_auth = methodology.get("stats_excluding_author_package") or {}
+        sampling_line = (
+            "- **Sampling:** Stratified A–Z Official MCP Registry + curated top-vendor merge "
+            f"(seed `{methodology.get('seed')}`, `a*`-stem "
+            f"`{methodology.get('a_prefix_share_pct')}%`, "
+            f"`a*`-raw `{methodology.get('a_raw_share_pct')}%`, "
+            f"withheld disclosure: `{methodology.get('withheld_responsible_disclosure', 0)}`, "
+            f"strict pass excl. author `{ex_auth.get('pass_count', 0)}/"
+            f"{ex_auth.get('audited_handshake_ok', 0)}` "
+            f"`{ex_auth.get('pass_rate_pct', 0)}%`)"
+        )
+
     lines: list[str] = [
         "# State of MCP Server Conformance, HTTP Security & OAuth 2.1 (2026 Ecosystem Audit)",
         "",
         f"- **Generated:** `{payload['generated_at']}`",
         f"- **Scanner:** `mcpsheriff v{payload['mcpsheriff_version']}` "
         "(passive protocol, schema, HTTP security, RFC 9728 OAuth, OWASP checks; `--timeout 15s`)",
+        sampling_line,
         f"- **Candidates Probed:** `{stats['candidates_total']}` "
         "(`npm`, `PyPI`, keyless & OAuth-gated Streamable HTTP endpoints)",
         f"- **Total Evaluated Live Servers:** **`{stats['total_audited']}`** "
@@ -1154,15 +1397,124 @@ def _generate_markdown_report(payload: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _attach_spec_meta(rec: dict[str, Any], spec: AuditTarget) -> dict[str, Any]:
+    if spec.source:
+        rec["source"] = spec.source
+    if spec.registry_name:
+        rec["registry_name"] = spec.registry_name
+    if spec.repo_url:
+        rec["repo_url"] = spec.repo_url
+    if spec.website_url:
+        rec["website_url"] = spec.website_url
+    return rec
+
+
+def _cleanup_target_workdir(tmp_root: Path, slug: str) -> None:
+    shutil.rmtree(tmp_root / "npm" / slug, ignore_errors=True)
+    shutil.rmtree(tmp_root / "uv" / slug, ignore_errors=True)
+    (tmp_root / f"{slug}.json").unlink(missing_ok=True)
+
+
+def _run_target_safe(
+    spec: AuditTarget,
+    tmp_root: Path,
+    subst: dict[str, str],
+    npm_cache: Path,
+    uv_cache: Path,
+    user_agent: str,
+) -> dict[str, Any]:
+    try:
+        rec = _prepare_and_run_target(
+            spec,
+            tmp_root,
+            subst,
+            npm_cache,
+            uv_cache,
+            user_agent=user_agent,
+        )
+    except Exception as exc:  # noqa: BLE001
+        rec = {
+            "slug": spec.slug,
+            "ecosystem": spec.ecosystem,
+            "target": spec.target,
+            "status": "runner_error",
+            "error": _scrub_text(str(exc)[:220], str(tmp_root)),
+        }
+    finally:
+        _cleanup_target_workdir(tmp_root, spec.slug)
+    return _attach_spec_meta(rec, spec)
+
+
+def _load_checkpoint(resume_path: Path | None) -> dict[tuple[str, str], dict[str, Any]]:
+    if not resume_path or not resume_path.is_file():
+        return {}
+    cached: dict[tuple[str, str], dict[str, Any]] = {}
+    for line in resume_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        eco = str(rec.get("ecosystem") or "")
+        tgt = str(rec.get("target") or "")
+        if eco and tgt:
+            cached[(eco, tgt)] = rec
+    return cached
+
+
 def main() -> None:
-    if "--recompute" in sys.argv[1:]:
+    parser = argparse.ArgumentParser(description="Run mcpsheriff 2026 ecosystem audit.")
+    parser.add_argument("--recompute", action="store_true")
+    parser.add_argument("--refresh-http", action="store_true")
+    parser.add_argument("--targets-file", type=Path, default=None)
+    parser.add_argument("--max-workers", type=int, default=4)
+    parser.add_argument("--resume", type=Path, default=None)
+    parser.add_argument("--triage-out", type=Path, default=None)
+    parser.add_argument("--methodology-out", type=Path, default=METHODOLOGY_PATH)
+    parser.add_argument("--user-agent", type=str, default=DEFAULT_USER_AGENT)
+    args = parser.parse_args()
+
+    if args.recompute:
         _recompute_existing()
         return
-    if "--refresh-http" in sys.argv[1:]:
+    if args.refresh_http:
         _refresh_http_targets()
         return
 
     from mcpsheriff import __version__ as sheriff_version
+
+    if args.targets_file is not None:
+        active_targets, manifest_meta = _load_targets_manifest(args.targets_file)
+    else:
+        active_targets = TARGETS
+        manifest_meta = {"sampling_mode": "curated", "seed": None, "extra_slice": 0}
+
+    max_workers = min(max(args.max_workers, 1), 4)
+    cached_by_key = _load_checkpoint(args.resume)
+    checkpoint_lock = threading.Lock()
+    if args.resume is not None:
+        args.resume.parent.mkdir(parents=True, exist_ok=True)
+
+    records: list[dict[str, Any]] = []
+    pending_specs: list[AuditTarget] = []
+    for spec in active_targets:
+        key = (spec.ecosystem, spec.target)
+        if key in cached_by_key:
+            rec = dict(cached_by_key[key])
+            rec["slug"] = spec.slug
+            rec["note"] = spec.note
+            _attach_spec_meta(rec, spec)
+            records.append(rec)
+        else:
+            pending_specs.append(spec)
+
+    if cached_by_key:
+        print(
+            f"[resume] Loaded {len(records)} cached records; {len(pending_specs)} pending targets",
+            flush=True,
+        )
 
     with tempfile.TemporaryDirectory(prefix="mcp-audit-") as td:
         tmp_root = Path(td)
@@ -1202,47 +1554,86 @@ def main() -> None:
             "git_repo": str(git_repo),
         }
 
-        records: list[dict[str, Any]] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            futs = {
-                pool.submit(
-                    _prepare_and_run_target, spec, tmp_root, subst, npm_cache, uv_cache
-                ): spec
-                for spec in TARGETS
-            }
-            for fut in concurrent.futures.as_completed(futs):
-                spec = futs[fut]
-                rec = fut.result()
-                records.append(rec)
-                if rec["status"] == "evaluated":
-                    print(
-                        f"[OK] {spec.slug:<28} {rec['ecosystem']:<4} "
-                        f"hs={rec['handshake_status']} score={rec.get('score')} "
-                        f"({rec.get('grade')})",
-                        flush=True,
-                    )
-                else:
-                    err_preview = str(rec.get("error", ""))[:70]
-                    print(
-                        f"[SKIP] {spec.slug:<26} {spec.ecosystem:<4} "
-                        f"{rec['status']}: {err_preview}",
-                        flush=True,
-                    )
+        if pending_specs:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futs = {
+                    pool.submit(
+                        _run_target_safe,
+                        spec,
+                        tmp_root,
+                        subst,
+                        npm_cache,
+                        uv_cache,
+                        args.user_agent,
+                    ): spec
+                    for spec in pending_specs
+                }
+                for fut in concurrent.futures.as_completed(futs):
+                    spec = futs[fut]
+                    rec = fut.result()
+                    records.append(rec)
+                    if args.resume is not None:
+                        with checkpoint_lock:
+                            with args.resume.open("a", encoding="utf-8") as fh:
+                                fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
+                                fh.flush()
+                    if rec.get("status") == "evaluated":
+                        hs_preview = rec.get("handshake_status")
+                        print(
+                            f"[OK] {spec.slug:<28} {rec['ecosystem']:<4} "
+                            f"hs={hs_preview} score={rec.get('score')} "
+                            f"({rec.get('grade')})",
+                            flush=True,
+                        )
+                    else:
+                        err_preview = str(rec.get("error", ""))[:70]
+                        print(
+                            f"[SKIP] {spec.slug:<26} {spec.ecosystem:<4} "
+                            f"{rec.get('status')}: {err_preview}",
+                            flush=True,
+                        )
 
-    order = {spec.slug: idx for idx, spec in enumerate(TARGETS)}
-    records.sort(key=lambda r: order.get(r["slug"], 999))
-    payload = _build_payload(records, sheriff_version)
+    order = {spec.slug: idx for idx, spec in enumerate(active_targets)}
+    records.sort(key=lambda r: order.get(r["slug"], 9999))
+
+    for rec in records:
+        _classify_record(rec)
+
+    public_records: list[dict[str, Any]] = []
+    withheld_entries: list[dict[str, Any]] = []
+    for rec in records:
+        hold, reasons = _is_withheld_responsible_disclosure(rec)
+        if hold:
+            withheld_entries.append({"record": rec, "reasons": reasons})
+        else:
+            public_records.append(rec)
+
+    payload = _build_payload(public_records, sheriff_version)
+    methodology = _build_methodology(
+        public_records,
+        withheld_entries,
+        payload,
+        manifest_meta,
+        sheriff_version,
+    )
     s = payload["stats"]
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    REPORT_PATH.write_text(_generate_markdown_report(payload), encoding="utf-8")
+    args.methodology_out.parent.mkdir(parents=True, exist_ok=True)
+    args.methodology_out.write_text(
+        json.dumps(methodology, indent=2) + "\n", encoding="utf-8"
+    )
+    if args.triage_out is not None:
+        _write_triage_report(args.triage_out, withheld_entries, payload["generated_at"])
+    REPORT_PATH.write_text(_generate_markdown_report(payload, methodology), encoding="utf-8")
     _export_pages_data(payload)
     print(
         f"\nAUDIT COMPLETE: {s['total_audited']} audited "
         f"({s['audited_handshake_ok']} handshake-OK [{s['pass_count']} strict PASS, "
         f"{s['ci_pass_count']} CI PASS] + {s['oauth_401_count']} OAuth-401 "
-        f"[{s['oauth_ready_count']} RFC-9728 ready])"
+        f"[{s['oauth_ready_count']} RFC-9728 ready]); withheld={len(withheld_entries)}; "
+        f"a*_stem={methodology['a_prefix_share_pct']}% a*_raw={methodology['a_raw_share_pct']}%"
     )
 
 

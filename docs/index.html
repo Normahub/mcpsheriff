@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mcpsheriff v2.0.3 — Offline MCP, Skills, Hooks &amp; OAuth 2.1 Security Hub</title>
-  <link rel="canonical" href="https://normahubcc.github.io/mcpsheriff/">
+  <title>mcpsheriff v2.0.5 — Offline MCP, Skills, Hooks &amp; OAuth 2.1 Security Hub</title>
+  <link rel="canonical" href="https://normahub.github.io/mcpsheriff/">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%230f172a'/%3E%3Cpath d='M18 5L7 9.6v7.7c0 6.8 4.6 12 11 13.7 6.4-1.7 11-6.9 11-13.7V9.6L18 5Z' fill='%2310b981'/%3E%3Cpath d='M13.5 18l3 3 6-6.5' stroke='%23ffffff' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <meta name="description" content="Deterministic zero-LLM security &amp; conformance auditor for MCP servers, IDE configs, AI agent skills &amp; hooks, OAuth 2.1 RFC 9728 endpoints, and SHA-256 rug-pull lockfiles.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="mcpsheriff">
-  <meta property="og:url" content="https://normahubcc.github.io/mcpsheriff/">
+  <meta property="og:url" content="https://normahub.github.io/mcpsheriff/">
   <meta property="og:title" content="mcpsheriff — Zero-LLM MCP, Skills, Hooks &amp; OAuth 2.1 Security Hub">
-  <meta property="og:description" content="40 deterministic rules mapped to OWASP MCP Top 10, MITRE ATLAS &amp; CWE; 117 live MCP servers audited (80 full-handshake + 37 OAuth 401); 0.0% CI false-positive rate.">
-  <meta property="og:image" content="https://normahubcc.github.io/mcpsheriff/assets/og-preview.png">
+  <meta property="og:description" content="40 deterministic rules mapped to OWASP MCP Top 10, MITRE ATLAS &amp; CWE; 351 live MCP servers audited (233 full-handshake + 118 OAuth 401); 0.0% CI false-positive rate.">
+  <meta property="og:image" content="https://normahub.github.io/mcpsheriff/assets/og-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mcpsheriff — Zero-LLM MCP Security Hub">
   <meta name="twitter:description" content="Offline CI gate for MCP servers, IDE configs, AI agent skills, hooks, OAuth 2.1 RFC 9728, and rug-pull lockfiles.">
-  <meta name="twitter:image" content="https://normahubcc.github.io/mcpsheriff/assets/og-preview.png">
+  <meta name="twitter:image" content="https://normahub.github.io/mcpsheriff/assets/og-preview.png">
 <!-- JSONLD_START -->
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["SoftwareApplication", "SoftwareSourceCode"], "name": "mcpsheriff", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "softwareVersion": "2.0.3", "url": "https://normahubcc.github.io/mcpsheriff/", "codeRepository": "https://github.com/normahubcc/mcpsheriff", "programmingLanguage": "Python", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Offline zero-LLM security & conformance auditor for MCP servers, IDE configs, AI skills & hooks, OAuth 2.1 RFC 9728, and rug-pull lockfiles (100.0% eval precision, 0.0% FPR).", "author": {"@type": "Organization", "name": "Norma", "url": "https://github.com/normahubcc"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["SoftwareApplication", "SoftwareSourceCode"], "name": "mcpsheriff", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "softwareVersion": "2.0.5", "url": "https://normahub.github.io/mcpsheriff/", "codeRepository": "https://github.com/Normahub/mcpsheriff", "programmingLanguage": "Python", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Offline zero-LLM security & conformance auditor for MCP servers, IDE configs, AI skills & hooks, OAuth 2.1 RFC 9728, and rug-pull lockfiles (100.0% eval precision, 0.0% FPR).", "author": {"@type": "Organization", "name": "Norma", "url": "https://github.com/Normahub"}}</script>
 <!-- JSONLD_END -->
   <style>
     :root {
@@ -164,6 +164,7 @@
     th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
     tr.data-row { cursor: pointer; }
     tr.data-row:hover td { background: var(--surface-2); }
+    tr.data-row.anchor-hit td { background: var(--accent-soft); outline: 1px solid var(--accent); }
     .mono { font-family: var(--mono); }
     .tag {
       display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 600;
@@ -207,11 +208,12 @@
           </svg>
         </div>
         <div>
-          <h1>mcpsheriff <span class="pill" id="version-pill">v2.0.3</span></h1>
-          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · <span class="sub-audited">117 Live Servers Audited</span> · Maintained by <a href="https://github.com/normahubcc" target="_blank" rel="noopener">Norma</a></p>
+          <h1>mcpsheriff <span class="pill" id="version-pill">v2.0.5</span></h1>
+          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · <span class="sub-audited">351 Live Servers Audited</span> · Maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a></p>
         </div>
       </div>
       <div class="header-actions">
+        <a class="btn btn-primary" href="./check/" id="try-browser-btn">Try in Browser</a>
         <button class="cmd-copy" id="copy-cmd-btn" type="button" title="Copy quick scan command">
           <span>uvx mcpsheriff scan</span>
           <span class="pill" id="copy-state">Copy</span>
@@ -221,17 +223,17 @@
         <a class="btn" href="./reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">PDF</a>
         <a class="btn" href="./rules/">40 Rules</a>
         <a class="btn" href="./llms.txt">llms.txt</a>
-        <a class="btn btn-primary" href="https://github.com/normahubcc/mcpsheriff" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn" href="https://github.com/Normahub/mcpsheriff" target="_blank" rel="noopener">GitHub</a>
       </div>
     </header>
 
     <section class="kpi-grid" id="kpi-grid">
 <!-- KPI_START -->
-      <div class="card"><div class="kpi-label">Total Live Servers Audited</div><div class="kpi-val">117</div><div class="kpi-sub">80 full handshake + 37 OAuth 401 (34 domains)</div></div>
-      <div class="card"><div class="kpi-label">CI Pass Rate (0 Critical/High)</div><div class="kpi-val">68.8%</div><div class="kpi-sub">55/80 passing (--fail-on high) · 48.8% strict</div></div>
-      <div class="card"><div class="kpi-label">Keyless HTTP Strict vs CI</div><div class="kpi-val">17.2% / 69.0%</div><div class="kpi-sub">5/29 strict · 20/29 CI (0 crit/high Origin)</div></div>
-      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div><div class="kpi-val">97.3%</div><div class="kpi-sub">36/37 endpoints · 33/34 domains (97.1%)</div></div>
-      <div class="card"><div class="kpi-label">Split tools/list p50 Latency</div><div class="kpi-val">0.5 / 379.1 ms</div><div class="kpi-sub">stdio / HTTP (p95: 1318.5 ms · Avg 89.3/100)</div></div>
+      <div class="card"><div class="kpi-label">Total Live Servers Audited</div><div class="kpi-val">351</div><div class="kpi-sub">233 full handshake + 118 OAuth 401 (116 domains)</div></div>
+      <div class="card"><div class="kpi-label">CI Pass Rate (0 Critical/High)</div><div class="kpi-val">78.1%</div><div class="kpi-sub">182/233 passing (--fail-on high) · 50.2% strict</div></div>
+      <div class="card"><div class="kpi-label">Keyless HTTP Strict vs CI</div><div class="kpi-val">10.1% / 76.4%</div><div class="kpi-sub">9/89 strict · 68/89 CI (0 published crit/high Origin)</div></div>
+      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div><div class="kpi-val">94.1%</div><div class="kpi-sub">111/118 endpoints · 109/116 domains (94.0%)</div></div>
+      <div class="card"><div class="kpi-label">Split tools/list p50 Latency</div><div class="kpi-val">1.0 / 269.9 ms</div><div class="kpi-sub">stdio / HTTP (p95: 736.8 ms · Avg 91.1/100)</div></div>
 <!-- KPI_END -->
     </section>
 
@@ -247,8 +249,8 @@
     </section>
 
     <nav class="tabs" role="tablist">
-      <button class="tab-btn active" id="tabbtn-conformance" role="tab" aria-selected="true" aria-controls="tab-conformance" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">80</span>)</button>
-      <button class="tab-btn" id="tabbtn-oauth" role="tab" aria-selected="false" aria-controls="tab-oauth" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">37</span>)</button>
+      <button class="tab-btn active" id="tabbtn-conformance" role="tab" aria-selected="true" aria-controls="tab-conformance" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">233</span>)</button>
+      <button class="tab-btn" id="tabbtn-oauth" role="tab" aria-selected="false" aria-controls="tab-oauth" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">118</span>)</button>
       <button class="tab-btn" id="tabbtn-rules" role="tab" aria-selected="false" aria-controls="tab-rules" data-tab="rules" type="button">40 Rules &amp; OWASP Explorer (<span id="cnt-rules">40</span>)</button>
       <button class="tab-btn" id="tabbtn-guides" role="tab" aria-selected="false" aria-controls="tab-guides" data-tab="guides" type="button">Guides &amp; Quickstart</button>
       <button class="tab-btn" id="tabbtn-builder" role="tab" aria-selected="false" aria-controls="tab-builder" data-tab="builder" type="button">CI, Action v2 &amp; Badge Builder</button>
@@ -375,8 +377,8 @@
 uvx mcpsheriff scan --compliance owasp-mcp
 
 # SHA-256 verified binary installer (download, inspect, execute; Linux x64/arm64, macOS arm64)
-curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh
-less install.sh && sh install.sh --version 2.0.3
+curl -fsSLO https://normahub.github.io/mcpsheriff/install.sh
+less install.sh && sh install.sh --version 2.0.5
 
 # Homebrew / pipx
 brew install normahubcc/tap/mcpsheriff
@@ -409,18 +411,18 @@ uvx mcpsheriff scan --baseline .mcpsheriff-baseline.json</pre>
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.3", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.5", "mcp-serve"]
     }
   }
 }</pre>
         </div>
         <div class="card guide-card">
           <h3>5. 2026 Research Whitepaper &amp; Precision Audit</h3>
-          <p>Read the pre-rendered report or download the empirical PDF whitepaper alongside our 20-case 0.0% false-positive evaluation corpus.</p>
+          <p>Read the pre-rendered report or download the empirical PDF whitepaper alongside our <span id="cnt-evals">21</span>-case 0.0% false-positive evaluation corpus.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
             <a class="btn btn-primary" href="./state-of-mcp-security-2026/">Read 2026 Report</a>
             <a class="btn" href="./reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">Download PDF</a>
-            <a class="btn" href="https://github.com/normahubcc/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md" target="_blank" rel="noopener">False-Positive Audit (0% FPR)</a>
+            <a class="btn" href="https://github.com/Normahub/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md" target="_blank" rel="noopener">False-Positive Audit (0% FPR)</a>
           </div>
         </div>
         <div class="card guide-card">
@@ -435,11 +437,13 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
       </div>
       <div class="card" style="margin-top: 14px;">
         <h3 style="margin: 0 0 8px; font-size: 15px;">Open-Source Tooling by Norma</h3>
-        <p style="margin: 0 0 10px; font-size: 13px; color: var(--muted);"><code>mcpsheriff</code> stays 100% offline with zero LLM calls. Explore related open-source packages maintained by <a href="https://github.com/normahubcc" target="_blank" rel="noopener">Norma</a>:</p>
+        <p style="margin: 0 0 10px; font-size: 13px; color: var(--muted);"><code>mcpsheriff</code> stays 100% offline with zero LLM calls. Explore related open-source packages maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a>:</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a class="btn" href="https://github.com/normahubcc" target="_blank" rel="noopener">normahubcc on GitHub</a>
-          <a class="btn" href="https://github.com/normahubcc/mcp-server-normahub" target="_blank" rel="noopener">@normahub/mcp-server</a>
-          <a class="btn" href="https://github.com/normahubcc/normahub-vscode-extension" target="_blank" rel="noopener">normahub-vscode-extension</a>
+          <a class="btn" href="https://github.com/Normahub" target="_blank" rel="noopener">Norma on GitHub</a>
+          <a class="btn" href="https://github.com/Normahub/mcp-server-normahub" target="_blank" rel="noopener">@normahub/mcp-server</a>
+          <a class="btn" href="https://github.com/Normahub/1c-bsl-ai-copilot" target="_blank" rel="noopener">1c-bsl-ai-copilot</a>
+          <a class="btn" href="https://github.com/Normahub/code-review-action" target="_blank" rel="noopener">code-review-action</a>
+          <a class="btn" href="https://github.com/Normahub/normahub-vscode-extension" target="_blank" rel="noopener">normahub-vscode-extension</a>
         </div>
       </div>
     </section>
@@ -469,14 +473,15 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
     </section>
 
     <footer>
-      <span>Maintained by <a href="https://github.com/normahubcc" target="_blank" rel="noopener">Norma</a> · MIT License</span>
-      <span><a href="./state-of-mcp-security-2026/">2026 Report</a> · <a href="./rules/">Rules</a> · <a href="./reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">PDF</a> · <a href="./llms.txt">llms.txt</a> · <a href="./install.sh" target="_blank" rel="noopener">install.sh</a> · <a href="https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">Raw Benchmark Dataset</a></span>
+      <span>Maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a> · MIT License</span>
+      <span><a href="./check/">Try in Browser</a> · <a href="./state-of-mcp-security-2026/">2026 Report</a> · <a href="./rules/">Rules</a> · <a href="./reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">PDF</a> · <a href="./llms.txt">llms.txt</a> · <a href="./install.sh" target="_blank" rel="noopener">install.sh</a> · <a href="https://github.com/Normahub/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026" target="_blank" rel="noopener">Raw Benchmark Dataset</a></span>
     </footer>
   </div>
 
   <script>
     (function () {
-      const RULES_DOC = "https://github.com/normahubcc/mcpsheriff/blob/main/docs/rules.md#";
+      const HUB_URL = "https://normahub.github.io/mcpsheriff/";
+      const RULES_DOC = "https://github.com/Normahub/mcpsheriff/blob/main/docs/rules.md#";
       const SEV_COLORS = {
         critical: "#ef4444",
         high: "#f97316",
@@ -487,6 +492,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
       let DATA = null;
       let activeRuleFilter = "all";
       let expandedSlug = null;
+      let highlightedSlug = null;
 
       function esc(s) {
         return String(s ?? "")
@@ -537,11 +543,16 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
 
       function renderKPIs(stats, genAt, ver) {
         document.getElementById("version-pill").textContent = "v" + ver;
+        document.querySelectorAll(".sub-audited").forEach((el) => {
+          el.textContent = stats.total_audited + " Live Servers Audited";
+        });
         document.getElementById("audit-meta").textContent =
           "Generated " + genAt + " · Candidates probed: " + stats.candidates_total + " (deduplicated domains)";
         document.getElementById("cnt-conf").textContent = stats.audited_handshake_ok;
         document.getElementById("cnt-oauth").textContent = stats.oauth_401_count;
         document.getElementById("cnt-rules").textContent = DATA.rules.length;
+        const evalEl = document.getElementById("cnt-evals");
+        if (evalEl && DATA.evals) evalEl.textContent = DATA.evals.total_cases;
         const split = computeSplitMetrics(DATA);
 
         const cards = [
@@ -558,7 +569,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
           {
             label: "Keyless HTTP Strict vs CI",
             val: stats.http_pass_rate_pct + "% / " + stats.http_ci_pass_rate_pct + "%",
-            sub: stats.http_pass_count + "/" + stats.http_count + " strict · " + stats.http_ci_pass_count + "/" + stats.http_count + " CI (0 crit/high Origin)"
+            sub: stats.http_pass_count + "/" + stats.http_count + " strict · " + stats.http_ci_pass_count + "/" + stats.http_count + " CI (" + (stats.http_origin_high_critical_count || 0) + " published crit/high Origin)"
           },
           {
             label: "Enterprise OAuth RFC 9728",
@@ -579,7 +590,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
         document.getElementById("http-origin-note").innerHTML =
           `<strong>MCP-HTTP-001 breakdown (${esc(stats.http_count)} keyless HTTP):</strong> ` +
           `${esc(stats.http_origin_pass_count)} strict pass · ` +
-          `${esc(stats.http_origin_high_critical_count)} critical/high DNS rebinding · ` +
+          `${esc(stats.http_origin_high_critical_count)} published critical/high DNS rebinding · ` +
           `${esc(stats.http_origin_medium_count)} medium Fetch-blocked CORS · ` +
           `${esc(stats.http_origin_low_advisory_count)} low public stateless CORS advisories · ` +
           `${esc(stats.http_origin_error_count)} error.`;
@@ -644,9 +655,13 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
             ? `    command: uvx ${srv.target}`
             : `    command: npx -y ${srv.target}`;
         return (
-          `- uses: normahubcc/mcpsheriff@v2\n  with:\n${flagLine}\n    fail-on: high\n` +
+          `- uses: Normahub/mcpsheriff@v2\n  with:\n${flagLine}\n    fail-on: high\n` +
           `    badge-svg: mcpsheriff-badge.svg\n    badge-style: score`
         );
+      }
+
+      function scorecardUrl(slug) {
+        return `${HUB_URL}#server-${encodeURIComponent(slug)}`;
       }
 
       function renderConformanceTable() {
@@ -701,8 +716,9 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
           const verHtml = srv.version ? ` <span style="color:var(--muted);font-size:12px;">(${esc(srv.version)})</span>` : "";
           const latText = srv.latency_ms !== null && srv.latency_ms !== undefined ? srv.latency_ms.toFixed(1) + " ms" : "—";
           const toolText = srv.tools_count !== null && srv.tools_count !== undefined ? String(srv.tools_count) : "—";
+          const hitCls = highlightedSlug === srv.slug ? " anchor-hit" : "";
           let html =
-            `<tr class="data-row" data-slug="${esc(srv.slug)}">` +
+            `<tr class="data-row${hitCls}" id="server-${esc(srv.slug)}" data-slug="${esc(srv.slug)}">` +
             `<td><span class="mono">${esc(srv.target)}</span>${verHtml}${noteHtml}</td>` +
             `<td><span class="tag tag-muted">${esc(srv.ecosystem)}</span></td>` +
             `<td><span class="tag ${gradeTagClass(srv.grade)}">${esc(srv.grade)} · ${esc(srv.score)}/100</span></td>` +
@@ -723,9 +739,11 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
               `<strong>Protocol:</strong> <span class="mono">${esc(srv.protocol_version || "n/a")}</span> · ` +
               `<strong>Summary:</strong> ${esc(s.passed)} passed, ${esc(s.failed)} failed, ${esc(s.skipped)} skipped, ${esc(s.errors || 0)} errors` +
               `${details}` +
-              `<div class="snippet-box"><div style="display:flex;justify-content:space-between;align-items:center;">` +
-              `<span class="kpi-label">Copy Badge &amp; CI Snippet</span>` +
-              `<button type="button" class="btn copy-ci-btn" data-slug="${esc(srv.slug)}">Copy GitHub Action</button></div>` +
+              `<div class="snippet-box"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">` +
+              `<span class="kpi-label">Copy Badge, Scorecard Link &amp; CI Snippet</span>` +
+              `<div style="display:flex;gap:8px;flex-wrap:wrap;">` +
+              `<button type="button" class="btn copy-link-btn" data-slug="${esc(srv.slug)}">Copy scorecard link</button>` +
+              `<button type="button" class="btn copy-ci-btn" data-slug="${esc(srv.slug)}">Copy GitHub Action</button></div></div>` +
               `<pre>${esc(ciSnippet)}</pre></div>` +
               `</td></tr>`;
           }
@@ -738,6 +756,20 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
             const slug = tr.getAttribute("data-slug");
             expandedSlug = expandedSlug === slug ? null : slug;
             renderConformanceTable();
+          });
+        });
+
+        tbody.querySelectorAll(".copy-link-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const slug = btn.getAttribute("data-slug");
+            if (!slug) return;
+            const url = scorecardUrl(slug);
+            navigator.clipboard?.writeText(url);
+            if (history && history.replaceState) {
+              history.replaceState(null, "", "#server-" + encodeURIComponent(slug));
+            }
+            btn.textContent = "Link copied";
+            setTimeout(() => (btn.textContent = "Copy scorecard link"), 1500);
           });
         });
 
@@ -761,17 +793,33 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
           if (st === "fail") return '<span class="tag tag-fail">FAIL</span>';
           return '<span class="tag tag-muted">SKIP</span>';
         };
-        document.getElementById("tbody-oauth").innerHTML = rows.map((srv) => {
+        const tbody = document.getElementById("tbody-oauth");
+        tbody.innerHTML = rows.map((srv) => {
           const chk = srv.oauth_checks || {};
           const readyTag = srv.oauth_ready
             ? '<span class="tag tag-pass">READY</span>'
             : '<span class="tag tag-warn">INCOMPLETE</span>';
+          const hitCls = highlightedSlug === srv.slug ? " anchor-hit" : "";
           return (
-            `<tr><td class="mono">${esc(srv.target)}</td>` +
+            `<tr class="data-row${hitCls}" id="server-${esc(srv.slug)}"><td class="mono">${esc(srv.target)}</td>` +
             `<td>${badge(chk.tls)}</td><td>${badge(chk.origin)}</td>` +
-            `<td>${badge(chk.rfc9728)}</td><td>${readyTag}</td></tr>`
+            `<td>${badge(chk.rfc9728)}</td><td>${readyTag} ` +
+            `<button type="button" class="btn copy-link-btn" style="padding:3px 8px;font-size:11px;margin-left:6px;" data-slug="${esc(srv.slug)}">Copy link</button></td></tr>`
           );
         }).join("");
+        tbody.querySelectorAll(".copy-link-btn").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const slug = btn.getAttribute("data-slug");
+            if (!slug) return;
+            navigator.clipboard?.writeText(scorecardUrl(slug));
+            if (history && history.replaceState) {
+              history.replaceState(null, "", "#server-" + encodeURIComponent(slug));
+            }
+            btn.textContent = "Copied";
+            setTimeout(() => (btn.textContent = "Copy link"), 1500);
+          });
+        });
       }
 
       function renderRulesTable() {
@@ -820,13 +868,13 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
         const failOn = document.getElementById("b-failon").value;
         if (mode === "scan") {
           document.getElementById("b-yaml").textContent =
-            `name: MCP Workspace Security Audit\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v2\n        with:\n          mode: scan\n          args: '--no-global'\n          compliance: owasp-mcp\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'false'  # set 'true' if GHAS is active\n          fail-on: ${failOn}`;
+            `name: MCP Workspace Security Audit\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: Normahub/mcpsheriff@v2\n        with:\n          mode: scan\n          args: '--no-global'\n          compliance: owasp-mcp\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'false'  # set 'true' if GHAS is active\n          fail-on: ${failOn}`;
           document.getElementById("b-cli").textContent =
             `uvx mcpsheriff scan --compliance owasp-mcp --html audit.html --fail-on ${failOn}\nuvx mcpsheriff scan --fix --dry-run`;
         } else {
           const inputLine = mode === "stdio" ? `          command: ${target}` : `          http-url: ${target}`;
           document.getElementById("b-yaml").textContent =
-            `name: MCP Server Security & Conformance\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: normahubcc/mcpsheriff@v2\n        with:\n${inputLine}\n          fail-on: ${failOn}\n          compliance: owasp-mcp\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'false'  # set 'true' if GHAS is active\n          badge-svg: mcpsheriff-badge.svg\n          badge-style: score`;
+            `name: MCP Server Security & Conformance\non: [push, pull_request]\npermissions:\n  contents: read\n  security-events: write\n  pull-requests: write\njobs:\n  mcpsheriff:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: Normahub/mcpsheriff@v2\n        with:\n${inputLine}\n          fail-on: ${failOn}\n          compliance: owasp-mcp\n          html-file: mcpsheriff-report.html\n          comment-pr: 'true'\n          upload-sarif: 'false'  # set 'true' if GHAS is active\n          badge-svg: mcpsheriff-badge.svg\n          badge-style: score`;
           const flag = mode === "stdio" ? `-- ${target}` : `--http ${target}`;
           document.getElementById("b-cli").textContent =
             `uvx mcpsheriff run --fail-on ${failOn} --html report.html --json report.json ${flag}\nuvx mcpsheriff badge --report report.json --style score --out badge.svg`;
@@ -842,6 +890,41 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
         ["conformance", "oauth", "rules", "guides", "builder"].forEach((id) => {
           document.getElementById("tab-" + id).classList.toggle("hidden", id !== tabId);
         });
+      }
+
+      function openServerFromHash() {
+        if (!DATA) return;
+        const hash = window.location.hash || "";
+        if (!hash.startsWith("#server-")) return;
+        let slug = "";
+        try {
+          slug = decodeURIComponent(hash.slice("#server-".length));
+        } catch (_) {
+          slug = hash.slice("#server-".length);
+        }
+        if (!slug) return;
+        const inConf = (DATA.conformance || []).some((s) => s.slug === slug);
+        const inOAuth = !inConf && (DATA.oauth_401 || []).some((s) => s.slug === slug);
+        if (!inConf && !inOAuth) return;
+
+        highlightedSlug = slug;
+        if (inConf) {
+          document.getElementById("search-conf").value = "";
+          document.getElementById("eco-filter").value = "all";
+          document.getElementById("grade-filter").value = "all";
+          document.getElementById("rule-filter").value = "all";
+          expandedSlug = slug;
+          switchTab("conformance");
+          renderConformanceTable();
+        } else {
+          document.getElementById("search-oauth").value = "";
+          switchTab("oauth");
+          renderOAuthTable();
+        }
+        const row = document.getElementById("server-" + slug);
+        if (row && typeof row.scrollIntoView === "function") {
+          row.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
       }
 
       document.querySelectorAll(".tab-btn").forEach((btn) =>
@@ -869,6 +952,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
         root.setAttribute("data-theme", next);
         document.getElementById("theme-btn").textContent = next === "dark" ? "Light theme" : "Dark theme";
       });
+      window.addEventListener("hashchange", openServerFromHash);
 
       updateBuilder();
       fetch("data.json")
@@ -880,6 +964,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
           renderConformanceTable();
           renderOAuthTable();
           renderRulesTable();
+          openServerFromHash();
         })
         .catch((err) => {
           document.getElementById("kpi-grid").innerHTML =

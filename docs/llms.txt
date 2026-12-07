@@ -1,4 +1,4 @@
-# mcpsheriff v2.0.3
+# mcpsheriff v2.0.5
 
 > Deterministic, offline zero-LLM security & conformance auditor for Model Context
 > Protocol (MCP) servers, IDE configs, AI agent skills & hooks, OAuth 2.1 RFC 9728
@@ -12,7 +12,7 @@
 - Passive HTTP/OAuth audit: `uvx mcpsheriff run --http https://mcp.example.com/mcp`
 - Lock/verify anti-rug-pull: `uvx mcpsheriff lock` / `uvx mcpsheriff verify`
 - Homebrew: `brew install normahubcc/tap/mcpsheriff`
-- Container: `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace`
+- Container: `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.5 scan --no-global /workspace`
 
 ## Read-Only Built-In MCP Server (`mcpsheriff mcp-serve`)
 
@@ -36,9 +36,10 @@ Workspace-jailed by default (`--allow-exec` and `--allow-private-http` are opt-i
 
 ## Canonical Pages
 
-- Interactive Hub: https://normahubcc.github.io/mcpsheriff/
-- 2026 Empirical Research Report: https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/
-- 40 Rules & OWASP MCP Top 10 Catalog: https://normahubcc.github.io/mcpsheriff/rules/
-- 2026 PDF Whitepaper: https://normahubcc.github.io/mcpsheriff/reports/state-of-mcp-security-2026.pdf
-- Raw Dataset JSON: https://normahubcc.github.io/mcpsheriff/data.json
-- GitHub Repository: https://github.com/normahubcc/mcpsheriff
+- Interactive Hub: https://normahub.github.io/mcpsheriff/
+- Zero-Install Browser Scanner (100% client-side, 0 bytes uploaded): https://normahub.github.io/mcpsheriff/check/
+- 2026 Empirical Research Report: https://normahub.github.io/mcpsheriff/state-of-mcp-security-2026/
+- 40 Rules & OWASP MCP Top 10 Catalog: https://normahub.github.io/mcpsheriff/rules/
+- 2026 PDF Whitepaper: https://normahub.github.io/mcpsheriff/reports/state-of-mcp-security-2026.pdf
+- Raw Dataset JSON: https://normahub.github.io/mcpsheriff/data.json
+- GitHub Repository: https://github.com/Normahub/mcpsheriff

@@ -31,7 +31,7 @@ pip install -i https://pypi.tuna.tsinghua.edu.cn/simple mcpsheriff
 ```
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.3 实时演示" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.4 实时演示" width="96%">
 </div>
 
 ```bash
@@ -48,7 +48,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 ---
 
-## 核心能力 (`v2.0.3`)
+## 核心能力 (`v2.0.4`)
 
 - **40 条确定性规则**（另含 `MCP-CFG-000` 配置解析诊断）：覆盖 MCP 协议 (`2026-07-28` / `2025-11-25`)、Streamable HTTP（`MCP-HTTP-001..006`）、OAuth 2.1 RFC 9728（`MCP-AUTH-001`）、IDE 配置、AI Skills & Hooks、自定义 YAML 策略与可选 OSV.dev CVE 漏洞查询。
 - **零 LLM 调用 & 默认 100% 离线**：绝不将你的配置、Skills 或工具 Schema 发送给任何云端模型；CI 退出码严格可复现（`0` 通过、`1` 命中告警、`2` 运行错误）。
@@ -61,9 +61,9 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 | **uvx（零安装）** | `uvx mcpsheriff scan` |
 | **pipx / pip** | `pipx install mcpsheriff` 或 `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **安装脚本（`SHA256SUMS`）** | `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.3` |
-| **独立发布二进制（SLSA + SHA256SUMS）** | Linux (`x64`/`arm64`)、macOS (`arm64`)、Windows (`x64`) + `SHA256SUMS` 与 SLSA 见 [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.3) |
-| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace` |
+| **安装脚本（`SHA256SUMS`）** | `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.4` |
+| **独立发布二进制（SLSA + SHA256SUMS）** | Linux (`x64`/`arm64`)、macOS (`arm64`)、Windows (`x64`) + `SHA256SUMS` 与 SLSA 见 [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.4) |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.4 scan --no-global /workspace` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2`（隔离 venv + SARIF + PR 评论） |
 | **Claude Code 插件** | `/plugin marketplace add normahubcc/mcpsheriff` 后运行 `/plugin install mcpsheriff@normahub-mcpsheriff`（需安装 `uv`/`uvx`） |
 | **MCP Server 模式** | `mcpsheriff mcp-serve`（4 个工作区只读安全审计工具） |
@@ -72,7 +72,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 ## 工具对比
 
-| 能力维度 | **mcpsheriff v2.0.3** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
+| 能力维度 | **mcpsheriff v2.0.4** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **零 LLM / 默认完全离线** | **是（100% 离线）** | 静态 + 可选 LLM | 云端 API | 可选 LLM / VT | 可选 Opus 模式 |
 | **MCP 2026-07-28 实时协议合规** | **是（23 条规则）** | 否 | 否 | 部分 | 否 |
@@ -121,7 +121,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.3", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.4", "mcp-serve"]
     }
   }
 }

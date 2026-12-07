@@ -36,7 +36,7 @@ uvx mcpsheriff scan --compliance owasp-mcp
 ```
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="Демо mcpsheriff v2.0.3: офлайн-сканирование, OWASP MCP Top 10, автофикс и проверка lock-файла" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="Демо mcpsheriff v2.0.4: офлайн-сканирование, OWASP MCP Top 10, автофикс и проверка lock-файла" width="96%">
 </div>
 
 ```bash
@@ -89,7 +89,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 Для исправления конфигов команда `--fix --dry-run` заменяет открытые секреты (`MCP-CFG-001`) на `${ENV_VAR}` и переводит удалённый `http://` (`MCP-CFG-003`) на `https://` с атомарными бэкапами `.mcpsheriff.bak` (`0600`) и маскированием секретов в diff. Встроенный MCP-сервер (`mcpsheriff mcp-serve`) открывает 4 read-only инструмента аудита (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`) с изоляцией по workspace, отключая запуск подпроцессов, чтение глобальных конфигов и приватные IP без явного opt-in.
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="Офлайн HTML-отчёт mcpsheriff v2.0.3 в светлой и тёмной темах" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="Офлайн HTML-отчёт mcpsheriff v2.0.4 в светлой и тёмной темах" width="96%">
 </div>
 
 ### Способы установки
@@ -99,9 +99,9 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 | **uvx (без установки)** | `uvx mcpsheriff scan` |
 | **pipx / pip** | `pipx install mcpsheriff` или `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **Скрипт-установщик (`SHA256SUMS`)** | `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.3` |
-| **Бинарники + SLSA + SHA256SUMS** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) в [GitHub Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.3) |
-| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace` |
+| **Скрипт-установщик (`SHA256SUMS`)** | `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.4` |
+| **Бинарники + SLSA + SHA256SUMS** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) в [GitHub Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.4) |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.4 scan --no-global /workspace` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (изолированный venv + SARIF + PR-комментарии) |
 | **Плагин Claude Code** | `/plugin marketplace add normahubcc/mcpsheriff` затем `/plugin install mcpsheriff@normahub-mcpsheriff` (нужен `uv`/`uvx`) |
 | **Режим MCP-сервера** | `mcpsheriff mcp-serve` (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`) |
@@ -112,7 +112,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 
 `mcpsheriff` дополняет облачные и LLM-ориентированные сканеры как быстрый, воспроизводимый air-gapped CI gate и живой аудитор MCP wire-протокола:
 
-| Возможность | **mcpsheriff v2.0.3** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
+| Возможность | **mcpsheriff v2.0.4** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Zero-LLM / офлайн по умолчанию** | **Да (100% офлайн)** | Статика + LLM (опц.) | Облачный API | LLM / VT (опц.) | Opus (опц.) |
 | **Живой MCP-протокол (`2026-07-28`)** | **Да (23 правила)** | Нет | Нет | Частично | Нет |
@@ -167,7 +167,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.3", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.4", "mcp-serve"]
     }
   }
 }

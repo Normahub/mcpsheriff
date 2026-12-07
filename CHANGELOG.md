@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- **NIST AI RMF 1.0 compliance preset (`--compliance nist-ai-rmf`):** every rule
+  now maps to NIST AI RMF subcategories alongside OWASP MCP Top 10, MITRE ATLAS,
+  and CWE, with a terminal compliance matrix, JSON/SARIF taxonomy tags, and
+  regression tests ([#13](https://github.com/normahubcc/mcpsheriff/issues/13)).
+
 ## [2.0.5] — 2026-12-07
 
 ### Fixed

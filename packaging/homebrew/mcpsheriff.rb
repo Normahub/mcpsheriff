@@ -7,12 +7,12 @@ class Mcpsheriff < Formula
   on_macos do
     on_arm do
       url "https://github.com/normahubcc/mcpsheriff/releases/download/v2.0.5/mcpsheriff-macos-arm64"
-      sha256 "f28127a0ce1d887ffb9682322d0cfa4a58339ff120261d2e0ef279c07ae9e51d"
+      sha256 "1df9c2e85daa8b94c2c4154355a8292fa2157fb85e1e4783c00fc37fafb06c4f"
     end
 
     on_intel do
       url "https://github.com/normahubcc/mcpsheriff/releases/download/v2.0.5/mcpsheriff-2.0.5.tar.gz"
-      sha256 "8f83a0e1f5c5fc28105eb1303727ab1327cd7a99d3576b3cd3487e2e55a53fdc"
+      sha256 "d41968ba89eba9c4b93931b25b3d9d3156d7758fd12a54f02590a3e02f72e3c3"
       depends_on "python@3.12"
     end
   end
@@ -20,12 +20,12 @@ class Mcpsheriff < Formula
   on_linux do
     on_intel do
       url "https://github.com/normahubcc/mcpsheriff/releases/download/v2.0.5/mcpsheriff-linux-x64"
-      sha256 "92da700aa7bbf4c55e9016ffcda304c001f467f8fbc8428796e363509e2e4a1c"
+      sha256 "0a6b9341a3e52d41438b4a17feb91da26937006a6df083425e04f648f97fa821"
     end
 
     on_arm do
       url "https://github.com/normahubcc/mcpsheriff/releases/download/v2.0.5/mcpsheriff-linux-arm64"
-      sha256 "2284dd7ec2ecc97aaf75ff4b40039d9f39afe6ed4d8ab3e51962d0451ed444fc"
+      sha256 "10842655ae8bc7333efcf7af3c7d8d1a41abd99a0d6577856a5b9473b2010e31"
     end
   end
 

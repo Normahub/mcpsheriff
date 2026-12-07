@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [2.0.5] — 2026-12-07
+
+### Fixed
+
+- **GitHub Actions Marketplace compatibility (`action.yml`):** shortened
+  `action.yml` `description` from 131 to 115 characters to satisfy GitHub
+  Marketplace's `< 125` character limit, and added an automated regression
+  guard in `tests/test_release_consistency.py`.
+
 ## [2.0.4] — 2026-12-07
 
 ### Added
@@ -169,7 +178,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 Initial protocol conformance CLI and SVG badge generator.
 
-[Unreleased]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.4...HEAD
+[Unreleased]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.5...HEAD
+[2.0.5]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.4...v2.0.5
 [2.0.4]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/normahubcc/mcpsheriff/compare/v2.0.1...v2.0.2

@@ -1,5 +1,5 @@
 name: mcpsheriff MCP, Skills & Hooks Security Auditor
-description: Zero-LLM MCP protocol, IDE config, AI skills & hooks, OAuth 2.1 RFC 9728, OWASP compliance, SARIF, HTML report, and PR comment bot.
+description: 'Zero-LLM MCP security auditor for IDE configs, AI skills & hooks: OAuth 2.1, OWASP MCP, SARIF, HTML report, PR bot.'
 author: Norma Team
 
 branding:

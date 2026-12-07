@@ -38,7 +38,7 @@ uvx mcpsheriff scan --compliance owasp-mcp
 ```
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.4 demo: offline scan with OWASP Top 10, secret-redacted --fix diff, and v3 rug-pull verification" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/demo.gif" alt="mcpsheriff v2.0.5 demo: offline scan with OWASP Top 10, secret-redacted --fix diff, and v3 rug-pull verification" width="96%">
 </div>
 
 ```bash
@@ -98,7 +98,7 @@ For remediation, `mcpsheriff scan --fix --dry-run` rewrites plaintext secrets (`
 Export a standalone, offline, searchable dark/light HTML dashboard with `--html audit.html`:
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="mcpsheriff v2.0.4 offline interactive HTML security report" width="96%">
+  <img src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/html-dashboard-preview.png" alt="mcpsheriff v2.0.5 offline interactive HTML security report" width="96%">
 </div>
 
 ### Install Options
@@ -108,14 +108,14 @@ Export a standalone, offline, searchable dark/light HTML dashboard with `--html 
 | **uvx (zero-install)** | `uvx mcpsheriff scan` |
 | **pipx / pip** | `pipx install mcpsheriff` or `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **Standalone Binaries (SLSA + SHA256SUMS)** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) (unsigned OS binaries; verify via `SHA256SUMS` or `gh attestation verify` in [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.4)) |
-| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.4 scan --no-global /workspace` |
+| **Standalone Binaries (SLSA + SHA256SUMS)** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) (unsigned OS binaries; verify via `SHA256SUMS` or `gh attestation verify` in [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.5)) |
+| **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.5 scan --no-global /workspace` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (isolated venv, SARIF + PR comment bot) |
 | **Claude Code Plugin** | `/plugin marketplace add normahubcc/mcpsheriff` then `/plugin install mcpsheriff@normahub-mcpsheriff` (requires `uv`/`uvx`) |
 | **MCP Server Mode** | `mcpsheriff mcp-serve` (workspace-jailed, read-only by default) |
 
 > **Tip:** Prefer scripted binary installation verified against `SHA256SUMS`? Download, inspect, and run [docs/install.sh](https://github.com/normahubcc/mcpsheriff/blob/main/docs/install.sh):
-> `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.4`.
+> `curl -fsSLO https://normahubcc.github.io/mcpsheriff/install.sh && less install.sh && sh install.sh --version 2.0.5`.
 
 ---
 
@@ -123,7 +123,7 @@ Export a standalone, offline, searchable dark/light HTML dashboard with `--html 
 
 `mcpsheriff` is designed to complement cloud/LLM-assisted scanners as a fast, deterministic, air-gapped CI gate and live wire-protocol auditor:
 
-| Capability | **mcpsheriff v2.0.4** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
+| Capability | **mcpsheriff v2.0.5** | NVIDIA/SkillSpector | snyk/agent-scan | cisco/mcp-scanner | affaan-m/agentshield |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Zero-LLM / Air-gapped default** | **Yes (100% offline)** | Static + optional LLM | Cloud API | Optional LLM / VT | Optional Opus mode |
 | **Live MCP Wire Protocol (`2026-07-28`)** | **Yes (23 rules)** | No | No | Partial | No |
@@ -239,7 +239,7 @@ Exposes 4 workspace-jailed auditing tools (`audit_local_configs`, `audit_mcp_ser
   "mcpServers": {
     "mcpsheriff": {
       "command": "uvx",
-      "args": ["mcpsheriff@2.0.4", "mcp-serve"]
+      "args": ["mcpsheriff@2.0.5", "mcp-serve"]
     }
   }
 }
@@ -280,7 +280,7 @@ mcpsheriff scan --rules policy.yaml --baseline .mcpsheriff-baseline.json --fail-
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/normahubcc/mcpsheriff
-    rev: v2.0.4
+    rev: v2.0.5
     hooks:
       - id: mcpsheriff-scan
 ```

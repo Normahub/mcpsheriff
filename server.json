@@ -15,13 +15,13 @@
     "url": "https://github.com/normahubcc/mcpsheriff",
     "source": "github"
   },
-  "version": "2.0.4",
+  "version": "2.0.5",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "mcpsheriff",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -35,7 +35,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/normahubcc/mcpsheriff:2.0.4",
+      "identifier": "ghcr.io/normahubcc/mcpsheriff:2.0.5",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"

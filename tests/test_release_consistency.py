@@ -96,6 +96,17 @@ def test_release_versions_and_manifests_consistent() -> None:
     )
     assert f"rev: v{__version__}" in pre_commit
 
+    action_doc = yaml.safe_load((REPO_ROOT / "action.yml").read_text(encoding="utf-8"))
+    assert isinstance(action_doc, dict)
+    action_name = str(action_doc.get("name", ""))
+    action_desc = str(action_doc.get("description", ""))
+    assert 1 <= len(action_name) <= 100
+    assert 1 <= len(action_desc) < 125, (
+        f"action.yml description too long ({len(action_desc)} >= 125)"
+    )
+    branding = action_doc.get("branding") or {}
+    assert branding.get("icon") and branding.get("color")
+
 
 def test_docs_and_catalog_invariants() -> None:
     tool_names = [t["name"] for t in _tool_definitions(allow_exec=False)]

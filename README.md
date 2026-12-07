@@ -57,7 +57,7 @@ uvx mcpsheriff lock --file mcp.lock.json -- python server.py
 uvx mcpsheriff verify --file mcp.lock.json -- python server.py
 ```
 
-> **Note — Using an AI coding agent (Claude Code, Cursor, Codex, OpenCode, Windsurf)?**
+> **Using an AI coding agent (Claude Code, Cursor, Codex, OpenCode, Windsurf)?**
 > Run `uvx mcpsheriff scan --no-global --json -` to emit machine-readable JSON on stdout (`~1–2 ms` scan engine, `~130 ms` warm CLI) with zero code execution and zero API keys. You can also connect `mcpsheriff mcp-serve` (workspace-jailed, read-only by default) or load [skills/mcpsheriff/SKILL.md](https://github.com/normahubcc/mcpsheriff/blob/main/skills/mcpsheriff/SKILL.md) and [CLAUDE.md](https://github.com/normahubcc/mcpsheriff/blob/main/CLAUDE.md).
 
 ---
@@ -91,11 +91,9 @@ or permissive `Bash(*)` hook grants an attacker workstation-wide access.
   </tr>
 </table>
 
-- **40 deterministic rules** (+ `MCP-CFG-000` config parse diagnostics) spanning MCP wire protocol (`2026-07-28` / `2025-11-25`), Streamable HTTP, OAuth 2.1 RFC 9728, IDE configs, AI skills & hooks, custom YAML policies, and opt-in OSV.dev CVEs.
-- **Zero LLM calls & 100% offline by default** — deterministic CI exit codes (`0` pass, `1` findings above threshold, `2` operational error); configs and prompts never leave your machine.
-- **OWASP MCP Top 10 + MITRE ATLAS + CWE compliance** mapped directly in terminal tables, JSON, SARIF 2.1.0, Markdown, and single-file dark/light HTML reports (`--html`).
-- **Safe auto-fix (`--fix --dry-run`)** — rewrites plaintext secrets (`MCP-CFG-001`) to `${ENV_VAR}` placeholders and upgrades remote `http://` (`MCP-CFG-003`) to `https://` with atomic `0600` `.mcpsheriff.bak` backups and secret-redacted diffs.
-- **Workspace-jailed MCP Server (`mcpsheriff mcp-serve`)** — exposes 4 read-only auditing tools (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`); subprocess execution and private-IP HTTP remain disabled unless explicitly opted in.
+`mcpsheriff` enforces 40 deterministic rules (plus `MCP-CFG-000` config diagnostics) across the MCP wire protocol (`2026-07-28` / `2025-11-25`), Streamable HTTP, OAuth 2.1 RFC 9728, IDE configs, AI skills and hooks, custom YAML policies, and opt-in OSV.dev CVE lookups. It runs 100% offline with zero LLM calls and deterministic CI exit codes (`0` pass, `1` findings above threshold, `2` operational error), mapping findings to OWASP MCP Top 10, MITRE ATLAS, and CWE across terminal tables, JSON, SARIF 2.1.0, Markdown, and offline single-file HTML reports (`--html`).
+
+For remediation, `mcpsheriff scan --fix --dry-run` rewrites plaintext secrets (`MCP-CFG-001`) to `${ENV_VAR}` placeholders and upgrades remote `http://` endpoints (`MCP-CFG-003`) to `https://` using atomic `0600` `.mcpsheriff.bak` backups and secret-redacted diffs. Its workspace-jailed MCP server (`mcpsheriff mcp-serve`) exposes 4 read-only auditing tools (`audit_local_configs`, `audit_mcp_server`, `audit_skill_file`, `list_security_rules`), with subprocess execution and private-IP HTTP disabled unless explicitly opted in.
 
 Export a standalone, offline, searchable dark/light HTML dashboard with `--html audit.html`:
 
@@ -110,7 +108,7 @@ Export a standalone, offline, searchable dark/light HTML dashboard with `--html 
 | **uvx (zero-install)** | `uvx mcpsheriff scan` |
 | **pipx / pip** | `pipx install mcpsheriff` or `pip install mcpsheriff` |
 | **Homebrew** | `brew install normahubcc/tap/mcpsheriff` |
-| **Standalone Binaries (SLSA + SHA256SUMS)** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) — unsigned OS binaries; verify via `SHA256SUMS` or `gh attestation verify` in [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.3) |
+| **Standalone Binaries (SLSA + SHA256SUMS)** | Linux (`x64`, `arm64`), macOS (`arm64`), Windows (`x64`) (unsigned OS binaries; verify via `SHA256SUMS` or `gh attestation verify` in [Releases](https://github.com/normahubcc/mcpsheriff/releases/tag/v2.0.3)) |
 | **Docker / GHCR** | `docker run --rm -v "$PWD:/workspace:ro" ghcr.io/normahubcc/mcpsheriff:2.0.3 scan --no-global /workspace` |
 | **GitHub Action** | `uses: normahubcc/mcpsheriff@v2` (isolated venv, SARIF + PR comment bot) |
 | **Claude Code Plugin** | `/plugin marketplace add normahubcc/mcpsheriff` then `/plugin install mcpsheriff@normahub-mcpsheriff` (requires `uv`/`uvx`) |
@@ -150,7 +148,7 @@ We ran `mcpsheriff` passively (`--timeout 15s`, deduplicated worker subdomains, 
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-light.png">
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-dark.png">
-    <img alt="mcpsheriff 2026 Live Ecosystem Audit — 117 Servers" src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-dark.png" width="96%">
+    <img alt="mcpsheriff 2026 Live Ecosystem Audit: 117 Servers" src="https://raw.githubusercontent.com/normahubcc/mcpsheriff/main/docs/assets/benchmark-2026-dark.png" width="96%">
   </picture>
 </div>
 
@@ -159,13 +157,15 @@ We ran `mcpsheriff` passively (`--timeout 15s`, deduplicated worker subdomains, 
 | **Full Conformance (All)** | `80` | `39` (`48.8%`) | `55` (`68.8%`) | Mean score `89.3/100`; median `tools/list`: `0.5 ms` (stdio), `379.1 ms` (HTTP). |
 | **Stdio Servers (npm + PyPI)** | `51` | `34` (`66.7%`) | `35` (`68.6%`) | Stdio high-severity failures: `MCP-PROTO-003` (`9`), `MCP-PROTO-007` (`4`), `MCP-PROTO-006` (`4`), `MCP-PROTO-004` (`3`). |
 | **Keyless Streamable HTTP** | `29` | `5` (`17.2%`) | `20` (`69.0%`) | `MCP-HTTP-001`: `12` pass, **`0` crit/high** Origin bugs, `1` medium CORS block, `15` low public CORS, `1` error; `MCP-HTTP-002`: `8/29`; `MCP-PROTO-003`: `8/29`. |
-| **Enterprise OAuth 2.1 (`401`)** | `37` | `36` (`97.3%`) | `—` | `36/37` endpoints (`33/34` unique domains) pass HTTPS + `Origin` guard + RFC 9728 metadata. |
+| **Enterprise OAuth 2.1 (`401`)** | `37` | `36` (`97.3%`) | `-` | `36/37` endpoints (`33/34` unique domains) pass HTTPS + `Origin` guard + RFC 9728 metadata. |
 
-- **Interactive Hub &amp; Leaderboard:** [normahubcc.github.io/mcpsheriff](https://normahubcc.github.io/mcpsheriff/)
-- **Pre-Rendered 2026 Report (HTML):** [normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/](https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/)
-- **2026 Whitepaper (PDF):** [docs/reports/state-of-mcp-security-2026.pdf](https://github.com/normahubcc/mcpsheriff/blob/main/docs/reports/state-of-mcp-security-2026.pdf)
-- **Empirical Precision Audit (`evals/`):** [docs/FALSE_POSITIVE_AUDIT.md](https://github.com/normahubcc/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md) (`20/20`, `0.0%` FPR)
-- **Raw Dataset &amp; Methodology:** [benchmarks/ecosystem-audit-2026/](https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026)
+Artifacts and methodology:
+
+- [Interactive Hub &amp; Leaderboard](https://normahubcc.github.io/mcpsheriff/)
+- [Pre-Rendered 2026 Report (HTML)](https://normahubcc.github.io/mcpsheriff/state-of-mcp-security-2026/)
+- [2026 Whitepaper (PDF)](https://github.com/normahubcc/mcpsheriff/blob/main/docs/reports/state-of-mcp-security-2026.pdf)
+- [Empirical Precision Audit (`evals/`)](https://github.com/normahubcc/mcpsheriff/blob/main/docs/FALSE_POSITIVE_AUDIT.md) (`20/20`, `0.0%` FPR)
+- [Raw Dataset &amp; Methodology](https://github.com/normahubcc/mcpsheriff/tree/main/benchmarks/ecosystem-audit-2026)
 
 ---
 
@@ -293,19 +293,18 @@ See all 7 syntax-checked recipes in [examples/](https://github.com/normahubcc/mc
 
 ## Limitations & Non-Goals
 
-- **No semantic LLM or inter-procedural taint analysis:** `mcpsheriff` is intentionally zero-LLM and deterministic (`~1–2 ms` scan engine). It catches known secret, unpinned-runner, transport, OAuth, drift, skill-injection, and wildcard-hook classes—not novel obfuscated application logic that requires deep semantic code review.
-- **Not a runtime sandbox or eBPF containment layer:** `mcpsheriff` audits configs, markdown skills, hooks, and MCP wire contracts pre-flight or in CI. It does not isolate a running server's syscalls or egress traffic; pair it with containers, least-privilege tokens, and network egress controls.
-- **`--active-security` is strictly opt-in:** Path-traversal resource probes (`MCP-SEC-003`) are disabled by default across `run`, `mcp-serve`, and the 117-server ecosystem audit. Only enable `--active-security` against servers you own or have explicit authorization to test.
-- **Static &amp; live boundary guarantees:** `mcpsheriff scan` never executes third-party server binaries unless `--live` (`MCP-SEC-004` shadowing) is passed; `--check-cve` (OSV.dev) is also opt-in so default scans make zero external network requests. Empirical `0.0%` FPR (`20/20`) applies to the checked-in `evals/` benchmark; noisy org-specific skill packs can be scoped with `--baseline` or `--rules`.
+- No semantic LLM or inter-procedural taint analysis: `mcpsheriff` is intentionally zero-LLM and deterministic (`~1-2 ms` scan engine). It catches known secret, unpinned-runner, transport, OAuth, drift, skill-injection, and wildcard-hook classes, not novel obfuscated application logic that requires deep semantic code review.
+- Not a runtime sandbox or eBPF containment layer: `mcpsheriff` audits configs, markdown skills, hooks, and MCP wire contracts pre-flight or in CI. It does not isolate a running server's syscalls or egress traffic; pair it with containers, least-privilege tokens, and network egress controls.
+- `--active-security` is strictly opt-in: path-traversal resource probes (`MCP-SEC-003`) are disabled by default across `run`, `mcp-serve`, and the 117-server ecosystem audit. Only enable `--active-security` against servers you own or have explicit authorization to test.
+- Static and live boundary guarantees: `mcpsheriff scan` never executes third-party server binaries unless `--live` (`MCP-SEC-004` shadowing) is passed; `--check-cve` (OSV.dev) is also opt-in so default scans make zero external network requests. Empirical `0.0%` FPR (`20/20`) applies to the checked-in `evals/` benchmark; noisy org-specific skill packs can be scoped with `--baseline` or `--rules`.
 
 ---
 
 ## Contributing &amp; Trust Model
 
-- **Static-safe by default:** `mcpsheriff scan` enforces `512 KiB` / `250` file limits, blocks workspace symlink escapes, and never executes configured servers unless `--live` is passed.
-- **Automated secret redaction:** Terminal, JSON, SARIF, Markdown, HTML, `mcp-serve`, and `--fix` diffs pass through `SecretRedactor`.
-- **Verifiable supply chain:** OIDC Trusted Publishing to PyPI and the Official MCP Registry, multi-stage pinned-digest GHCR container, `SHA256SUMS`, SLSA build provenance, OpenSSF Scorecard, CodeQL, and SHA-pinned CI actions.
-- **Governance &amp; citation:** [CONTRIBUTING.md](https://github.com/normahubcc/mcpsheriff/blob/main/CONTRIBUTING.md) · [ROADMAP.md](https://github.com/normahubcc/mcpsheriff/blob/main/ROADMAP.md) · [SECURITY.md](https://github.com/normahubcc/mcpsheriff/blob/main/SECURITY.md) · [CHANGELOG.md](https://github.com/normahubcc/mcpsheriff/blob/main/CHANGELOG.md) · [CITATION.cff](https://github.com/normahubcc/mcpsheriff/blob/main/CITATION.cff)
+`mcpsheriff scan` stays static-safe by default (`512 KiB` / `250` file limits, workspace symlink escape blocking, no server execution without `--live`), passes terminal, JSON, SARIF, Markdown, HTML, `mcp-serve`, and `--fix` diffs through `SecretRedactor`, and ships through a verifiable supply chain (OIDC Trusted Publishing to PyPI and the Official MCP Registry, multi-stage pinned-digest GHCR container, `SHA256SUMS`, SLSA build provenance, OpenSSF Scorecard, CodeQL, and SHA-pinned CI actions).
+
+Governance &amp; citation: [CONTRIBUTING.md](https://github.com/normahubcc/mcpsheriff/blob/main/CONTRIBUTING.md) · [ROADMAP.md](https://github.com/normahubcc/mcpsheriff/blob/main/ROADMAP.md) · [SECURITY.md](https://github.com/normahubcc/mcpsheriff/blob/main/SECURITY.md) · [CHANGELOG.md](https://github.com/normahubcc/mcpsheriff/blob/main/CHANGELOG.md) · [CITATION.cff](https://github.com/normahubcc/mcpsheriff/blob/main/CITATION.cff)
 
 <div align="center">
   <br>

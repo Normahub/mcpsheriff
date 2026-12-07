@@ -1,6 +1,6 @@
 # Contributing to mcpsheriff
 
-Thank you for helping improve MCP server security and protocol conformance!
+Pull requests, bug reports, and new rule fixtures are welcome.
 
 ## Local Setup
 

@@ -11,7 +11,7 @@
   <meta property="og:site_name" content="mcpsheriff">
   <meta property="og:url" content="https://normahub.github.io/mcpsheriff/">
   <meta property="og:title" content="mcpsheriff — Zero-LLM MCP, Skills, Hooks &amp; OAuth 2.1 Security Hub">
-  <meta property="og:description" content="40 deterministic rules mapped to OWASP MCP Top 10, MITRE ATLAS &amp; CWE; 117 live MCP servers audited (80 full-handshake + 37 OAuth 401); 0.0% CI false-positive rate.">
+  <meta property="og:description" content="40 deterministic rules mapped to OWASP MCP Top 10, MITRE ATLAS &amp; CWE; 351 live MCP servers audited (233 full-handshake + 118 OAuth 401); 0.0% CI false-positive rate.">
   <meta property="og:image" content="https://normahub.github.io/mcpsheriff/assets/og-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="mcpsheriff — Zero-LLM MCP Security Hub">
@@ -209,7 +209,7 @@
         </div>
         <div>
           <h1>mcpsheriff <span class="pill" id="version-pill">v2.0.5</span></h1>
-          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · <span class="sub-audited">117 Live Servers Audited</span> · Maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a></p>
+          <p class="subtitle">Zero-LLM MCP, AI Skills, Hooks &amp; OAuth 2.1 Security Hub · 40 Rules · <span class="sub-audited">351 Live Servers Audited</span> · Maintained by <a href="https://github.com/Normahub" target="_blank" rel="noopener">Norma</a></p>
         </div>
       </div>
       <div class="header-actions">
@@ -229,11 +229,11 @@
 
     <section class="kpi-grid" id="kpi-grid">
 <!-- KPI_START -->
-      <div class="card"><div class="kpi-label">Total Live Servers Audited</div><div class="kpi-val">117</div><div class="kpi-sub">80 full handshake + 37 OAuth 401 (34 domains)</div></div>
-      <div class="card"><div class="kpi-label">CI Pass Rate (0 Critical/High)</div><div class="kpi-val">68.8%</div><div class="kpi-sub">55/80 passing (--fail-on high) · 48.8% strict</div></div>
-      <div class="card"><div class="kpi-label">Keyless HTTP Strict vs CI</div><div class="kpi-val">17.2% / 69.0%</div><div class="kpi-sub">5/29 strict · 20/29 CI (0 crit/high Origin)</div></div>
-      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div><div class="kpi-val">97.3%</div><div class="kpi-sub">36/37 endpoints · 33/34 domains (97.1%)</div></div>
-      <div class="card"><div class="kpi-label">Split tools/list p50 Latency</div><div class="kpi-val">0.5 / 379.1 ms</div><div class="kpi-sub">stdio / HTTP (p95: 1318.5 ms · Avg 89.3/100)</div></div>
+      <div class="card"><div class="kpi-label">Total Live Servers Audited</div><div class="kpi-val">351</div><div class="kpi-sub">233 full handshake + 118 OAuth 401 (116 domains)</div></div>
+      <div class="card"><div class="kpi-label">CI Pass Rate (0 Critical/High)</div><div class="kpi-val">78.1%</div><div class="kpi-sub">182/233 passing (--fail-on high) · 50.2% strict</div></div>
+      <div class="card"><div class="kpi-label">Keyless HTTP Strict vs CI</div><div class="kpi-val">10.1% / 76.4%</div><div class="kpi-sub">9/89 strict · 68/89 CI (0 published crit/high Origin)</div></div>
+      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div><div class="kpi-val">94.1%</div><div class="kpi-sub">111/118 endpoints · 109/116 domains (94.0%)</div></div>
+      <div class="card"><div class="kpi-label">Split tools/list p50 Latency</div><div class="kpi-val">1.0 / 269.9 ms</div><div class="kpi-sub">stdio / HTTP (p95: 736.8 ms · Avg 91.1/100)</div></div>
 <!-- KPI_END -->
     </section>
 
@@ -249,8 +249,8 @@
     </section>
 
     <nav class="tabs" role="tablist">
-      <button class="tab-btn active" id="tabbtn-conformance" role="tab" aria-selected="true" aria-controls="tab-conformance" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">80</span>)</button>
-      <button class="tab-btn" id="tabbtn-oauth" role="tab" aria-selected="false" aria-controls="tab-oauth" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">37</span>)</button>
+      <button class="tab-btn active" id="tabbtn-conformance" role="tab" aria-selected="true" aria-controls="tab-conformance" data-tab="conformance" type="button">Full Conformance Cohort (<span id="cnt-conf">233</span>)</button>
+      <button class="tab-btn" id="tabbtn-oauth" role="tab" aria-selected="false" aria-controls="tab-oauth" data-tab="oauth" type="button">Enterprise OAuth 2.1 RFC 9728 (<span id="cnt-oauth">118</span>)</button>
       <button class="tab-btn" id="tabbtn-rules" role="tab" aria-selected="false" aria-controls="tab-rules" data-tab="rules" type="button">40 Rules &amp; OWASP Explorer (<span id="cnt-rules">40</span>)</button>
       <button class="tab-btn" id="tabbtn-guides" role="tab" aria-selected="false" aria-controls="tab-guides" data-tab="guides" type="button">Guides &amp; Quickstart</button>
       <button class="tab-btn" id="tabbtn-builder" role="tab" aria-selected="false" aria-controls="tab-builder" data-tab="builder" type="button">CI, Action v2 &amp; Badge Builder</button>
@@ -418,7 +418,7 @@ uvx mcpsheriff scan --baseline .mcpsheriff-baseline.json</pre>
         </div>
         <div class="card guide-card">
           <h3>5. 2026 Research Whitepaper &amp; Precision Audit</h3>
-          <p>Read the pre-rendered report or download the empirical PDF whitepaper alongside our <span id="cnt-evals">20</span>-case 0.0% false-positive evaluation corpus.</p>
+          <p>Read the pre-rendered report or download the empirical PDF whitepaper alongside our <span id="cnt-evals">21</span>-case 0.0% false-positive evaluation corpus.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
             <a class="btn btn-primary" href="./state-of-mcp-security-2026/">Read 2026 Report</a>
             <a class="btn" href="./reports/state-of-mcp-security-2026.pdf" target="_blank" rel="noopener">Download PDF</a>
@@ -569,7 +569,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
           {
             label: "Keyless HTTP Strict vs CI",
             val: stats.http_pass_rate_pct + "% / " + stats.http_ci_pass_rate_pct + "%",
-            sub: stats.http_pass_count + "/" + stats.http_count + " strict · " + stats.http_ci_pass_count + "/" + stats.http_count + " CI (0 crit/high Origin)"
+            sub: stats.http_pass_count + "/" + stats.http_count + " strict · " + stats.http_ci_pass_count + "/" + stats.http_count + " CI (" + (stats.http_origin_high_critical_count || 0) + " published crit/high Origin)"
           },
           {
             label: "Enterprise OAuth RFC 9728",
@@ -590,7 +590,7 @@ uvx mcpsheriff verify --file mcp.lock.json -- python server.py</pre>
         document.getElementById("http-origin-note").innerHTML =
           `<strong>MCP-HTTP-001 breakdown (${esc(stats.http_count)} keyless HTTP):</strong> ` +
           `${esc(stats.http_origin_pass_count)} strict pass · ` +
-          `${esc(stats.http_origin_high_critical_count)} critical/high DNS rebinding · ` +
+          `${esc(stats.http_origin_high_critical_count)} published critical/high DNS rebinding · ` +
           `${esc(stats.http_origin_medium_count)} medium Fetch-blocked CORS · ` +
           `${esc(stats.http_origin_low_advisory_count)} low public stateless CORS advisories · ` +
           `${esc(stats.http_origin_error_count)} error.`;

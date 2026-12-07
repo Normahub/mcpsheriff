@@ -269,7 +269,7 @@ def _write_llms_txt(data: dict[str, Any], extra: dict[str, Any]) -> None:
             f"- Streamable HTTP strict / CI pass: `{s['http_pass_count']}/{s['http_count']} ({s['http_pass_rate_pct']}%)` strict / "
             f"`{s['http_ci_pass_count']}/{s['http_count']} ({s['http_ci_pass_rate_pct']}%)` CI pass",
             f"- `MCP-HTTP-001` split across `{s['http_count']}` HTTP servers: `{s['http_origin_pass_count']}` strict pass, "
-            f"`{s['http_origin_high_critical_count']}` critical/high, `{s['http_origin_medium_count']}` medium Fetch-blocked CORS, "
+            f"`{s['http_origin_high_critical_count']}` published critical/high, `{s['http_origin_medium_count']}` medium Fetch-blocked CORS, "
             f"`{s['http_origin_low_advisory_count']}` low public CORS advisories, `{s['http_origin_error_count']}` POST error",
             f"- Split median `tools/list` latency: `{extra['stdio_p50_ms']} ms` (stdio) vs `{extra['http_p50_ms']} ms` (HTTP, p95 `{s['latency_p95_ms']} ms`)",
             f"- Enterprise OAuth 2.1 RFC 9728 ready: `{s['oauth_ready_count']}/{s['oauth_401_count']} ({s['oauth_ready_pct']}%)` endpoints / "
@@ -614,7 +614,7 @@ def _write_state_report_page(
         <div class="ks">{s['ci_pass_count']}/{s['audited_handshake_ok']} passing · {s['pass_rate_pct']}% strict ({s['pass_count']}/{s['audited_handshake_ok']})</div></div>
       <div class="card"><div class="kl">Keyless HTTP Strict vs CI</div>
         <div class="kv">{s['http_pass_rate_pct']}% / {s['http_ci_pass_rate_pct']}%</div>
-        <div class="ks">{s['http_pass_count']}/{s['http_count']} strict · {s['http_ci_pass_count']}/{s['http_count']} CI pass (0 crit/high Origin)</div></div>
+        <div class="ks">{s['http_pass_count']}/{s['http_count']} strict · {s['http_ci_pass_count']}/{s['http_count']} CI pass ({s.get('http_origin_high_critical_count', 0)} published crit/high Origin)</div></div>
       <div class="card"><div class="kl">Enterprise OAuth RFC 9728</div>
         <div class="kv">{s['oauth_ready_pct']}%</div>
         <div class="ks">{s['oauth_ready_count']}/{s['oauth_401_count']} endpoints · {extra['oauth_unique_ready']}/{extra['oauth_unique_total']} unique domains ({extra['oauth_unique_pct']}%)</div></div>
@@ -641,7 +641,7 @@ python3 benchmarks/ecosystem-audit-2026/run_audit.py</pre>
     <h2>3. Failure Mechanics, Timeout Separation &amp; HTTP/OAuth Findings</h2>
     <ul>
       <li><strong>Unknown tool handling (<code>MCP-PROTO-003</code>, <code>{facts['proto3_cnt']}/{facts['proto3_denom']} = {facts['proto3_pct']}%</code> — <code>{facts['proto3_stdio']}/{s['stdio_count']}</code> stdio, <code>{facts['proto3_http']}/{s['http_count']}</code> HTTP):</strong> Failures come from unhandled JSON-RPC <code>-32603</code> internal errors, <code>-32601</code> MethodNotFound responses, or HTTP <code>4xx</code> transport errors on <code>tools/call</code> instead of spec-compliant <code>-32602</code> or <code>CallToolResult(isError=true)</code>.</li>
-      <li><strong>Transport errors &amp; CORS separated from Origin vulnerabilities:</strong> Across <code>{s['http_count']}</code> keyless HTTP servers on <code>MCP-HTTP-001</code>, <code>{s['http_origin_pass_count']}</code> passed strictly, <strong><code>{s['http_origin_high_critical_count']}</code> exhibited critical or high DNS-rebinding/credentialed-CORS flaws</strong>, <code>{s['http_origin_medium_count']}</code> failed medium (Fetch-blocked <code>ACAO: *</code> with <code>ACAC: true</code>), <code>{s['http_origin_low_advisory_count']}</code> emitted low stateless public-CORS advisories, and <code>{s['http_origin_error_count']}</code> encountered POST transport errors.</li>
+      <li><strong>Transport errors &amp; CORS separated from Origin vulnerabilities:</strong> Across <code>{s['http_count']}</code> published keyless HTTP servers on <code>MCP-HTTP-001</code>, <code>{s['http_origin_pass_count']}</code> passed strictly, <strong><code>{s['http_origin_high_critical_count']}</code> published endpoints exhibited critical or high DNS-rebinding/credentialed-CORS flaws</strong>, <code>{s['http_origin_medium_count']}</code> failed medium (Fetch-blocked <code>ACAO: *</code> with <code>ACAC: true</code>), <code>{s['http_origin_low_advisory_count']}</code> emitted low stateless public-CORS advisories, and <code>{s['http_origin_error_count']}</code> encountered POST transport errors.</li>
       <li><strong>Resources vs declared capability (<code>MCP-PROTO-004</code>, <code>{facts['proto4_cnt']}/{facts['proto4_denom']} = {facts['proto4_pct']}%</code> applicable) &amp; error recovery (<code>MCP-PROTO-007</code>, <code>{facts['proto7_cnt']}/{facts['proto7_denom']}</code>):</strong> Only <code>{facts['proto4_denom']}</code> of <code>{s['audited_handshake_ok']}</code> Cohort 1 servers declared the <code>resources</code> capability; the remaining HTTP failures stem from endpoints declaring capability or error recovery that return <code>-32601</code>/timeouts/<code>401</code> on follow-up requests.</li>
       <li><strong>Enterprise OAuth 2.1 maturity (Cohort 2):</strong> <code>{s['oauth_origin_pass']}/{s['oauth_401_count']}</code> rejected spoofed browser <code>Origin</code> headers and <code>{s['oauth_rfc9728_pass']}/{s['oauth_401_count']}</code> served valid RFC 9728 metadata (incomplete targets: {facts['incomplete_str']}).</li>
     </ul>
@@ -830,7 +830,8 @@ def _sync_index_html(data: dict[str, Any], extra: dict[str, Any]) -> None:
             f'<div class="kpi-val">{s["http_pass_rate_pct"]}% / '
             f'{s["http_ci_pass_rate_pct"]}%</div>'
             f'<div class="kpi-sub">{s["http_pass_count"]}/{s["http_count"]} strict · '
-            f'{s["http_ci_pass_count"]}/{s["http_count"]} CI (0 crit/high Origin)</div></div>',
+            f'{s["http_ci_pass_count"]}/{s["http_count"]} CI '
+            f'({s.get("http_origin_high_critical_count", 0)} published crit/high Origin)</div></div>',
             '      <div class="card"><div class="kpi-label">Enterprise OAuth RFC 9728</div>'
             f'<div class="kpi-val">{s["oauth_ready_pct"]}%</div>'
             f'<div class="kpi-sub">{s["oauth_ready_count"]}/{s["oauth_401_count"]} endpoints · '

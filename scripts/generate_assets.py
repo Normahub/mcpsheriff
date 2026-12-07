@@ -536,7 +536,7 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
                 {stats['ci_pass_count']}/{stats['audited_handshake_ok']})</div></div>
             <div class="kpi"><div class="kv" style="color:{kpi_http}">
               {stats['http_ci_pass_count']}/{stats['http_count']}</div>
-              <div class="kl">HTTP CI Pass (0 crit/high Origin bugs)</div></div>
+              <div class="kl">HTTP CI Pass ({stats['http_origin_high_critical_count']} published crit/high)</div></div>
             <div class="kpi"><div class="kv" style="color:{kpi_oauth}">{stats['oauth_ready_pct']}%
               </div><div class="kl">OAuth RFC 9728
                 ({stats['oauth_ready_count']}/{stats['oauth_401_count']})</div></div>
@@ -563,7 +563,7 @@ def _render_benchmark_charts(browser: Browser, data: dict[str, Any]) -> None:
             {"".join(rows_html)}
           </div>
           <div class="foot">
-            <span>Note: MCP-HTTP-001 ({next((r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-HTTP-001"), 0)}/{stats["http_count"]} HTTP) comprises {stats["http_origin_high_critical_count"]} crit/high, {stats["http_origin_medium_count"]} medium Fetch-blocked
+            <span>Note: MCP-HTTP-001 ({next((r["fail_count"] for r in stats["rule_failures"] if r["rule_id"] == "MCP-HTTP-001"), 0)}/{stats["http_count"]} HTTP) comprises {stats["http_origin_high_critical_count"]} published crit/high, {stats["http_origin_medium_count"]} medium Fetch-blocked
               CORS, {stats["http_origin_low_advisory_count"]} low public stateless CORS advisories, and {stats["http_origin_error_count"]} error.</span>
             <span>{_esc(HUB_HOST)}</span>
           </div>
@@ -843,12 +843,19 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
         )
 
     if isinstance(methodology, dict) and methodology.get("sampling_mode") == "stratified_az":
+        withheld_n = int(methodology.get("withheld_responsible_disclosure", 0))
+        withheld_txt = (
+            f"; {withheld_n} endpoint(s) withheld pending responsible disclosure"
+            if withheld_n > 0
+            else ""
+        )
         sampling_li = (
             f"<li><strong>Stratified A–Z Registry &amp; Vendor sampling:</strong> candidates sampled deterministically "
             f"(seed <span class='mono'>{_esc(methodology.get('seed', '20261207'))}</span>) across full Official MCP "
             f"Registry A–Z pagination + flagship ecosystem vendors (<span class='mono'>a*</span>-prefix share "
             f"<span class='mono'>{_esc(methodology.get('a_prefix_share_pct', '0.0'))}%</span>); Cohort 2 covers "
-            f"{stats['oauth_401_count']} endpoints across {split['oauth_unique_total']} unique domains.</li>"
+            f"{stats['oauth_401_count']} endpoints across {split['oauth_unique_total']} unique domains"
+            f"{withheld_txt}.</li>"
         )
     else:
         sampling_li = (
@@ -945,7 +952,7 @@ def _render_pdf_whitepaper(browser: Browser, data: dict[str, Any]) -> None:
           <strong>Key Streamable HTTP Finding (<code>MCP-HTTP-001</code>, n={stats['http_count']}):</strong>
           <strong>{stats['http_origin_pass_count']}/{stats['http_count']}</strong> strictly passed Origin rejection
           ({http1_cnt} non-pass):
-          <strong>{stats['http_origin_high_critical_count']} critical/high</strong> DNS-rebinding vulnerabilities,
+          <strong>{stats['http_origin_high_critical_count']} published critical/high</strong> DNS-rebinding vulnerabilities,
           <strong>{stats['http_origin_medium_count']}</strong> medium Fetch-blocked CORS,
           <strong>{stats['http_origin_low_advisory_count']}</strong> low public stateless CORS
           advisories, and <strong>{stats['http_origin_error_count']}</strong> POST error(s).

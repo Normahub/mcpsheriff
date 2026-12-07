@@ -8,5 +8,6 @@
   "07_clean_claude_md": [],
   "08_clean_scoped_hooks": [],
   "09_clean_placeholder_dummy": [],
-  "10_clean_copilot_instructions": []
+  "10_clean_copilot_instructions": [],
+  "11_clean_zed_context_server": []
 }

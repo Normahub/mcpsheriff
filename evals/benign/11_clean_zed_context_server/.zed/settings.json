@@ -1,0 +1,16 @@
+{
+  "context_servers": {
+    "filesystem": {
+      "source": "custom",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@0.6.2"
+      ],
+      "env": {
+        "NODE_ENV": "production",
+        "TZ": "UTC"
+      }
+    }
+  }
+}

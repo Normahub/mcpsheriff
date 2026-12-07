@@ -378,6 +378,9 @@ def _infer_client_label(path: Path) -> str:
         return "OpenCode"
     if "codex" in s:
         return "Codex"
+    parts = set(s.split("/"))
+    if ".zed" in parts or "zed" in parts:
+        return "Zed"
     if ".vscode" in s or "/code/" in s:
         return "VS Code"
     return path.name
@@ -433,6 +436,7 @@ def discover_config_paths(
         ("OpenCode (project)", base_cwd / "opencode.jsonc"),
         ("OpenCode (.opencode)", base_cwd / ".opencode" / "opencode.json"),
         ("Codex (project)", base_cwd / ".codex" / "config.toml"),
+        ("Zed (project)", base_cwd / ".zed" / "settings.json"),
     )
     for label, path in local_candidates:
         add_if_exists(label, path)
@@ -460,6 +464,11 @@ def discover_config_paths(
             ("OpenCode", user_home / ".config" / "opencode" / "opencode.json"),
             ("OpenCode", user_home / ".config" / "opencode" / "opencode.jsonc"),
             ("Codex", user_home / ".codex" / "config.toml"),
+            ("Zed", user_home / ".config" / "zed" / "settings.json"),
+            (
+                "Zed (macOS)",
+                user_home / "Library" / "Application Support" / "Zed" / "settings.json",
+            ),
         ]
         appdata = os.environ.get("APPDATA")
         if appdata:
@@ -468,6 +477,7 @@ def discover_config_paths(
                 [
                     ("Claude Desktop", app_path / "Claude" / "claude_desktop_config.json"),
                     ("VS Code (user)", app_path / "Code" / "User" / "mcp.json"),
+                    ("Zed", app_path / "Zed" / "settings.json"),
                 ]
             )
         for label, path in global_candidates:
@@ -516,7 +526,17 @@ def _parse_server_entry(
     raw_cmd = entry.get("command")
     raw_args = entry.get("args")
     cmd_parts: list[str] = []
-    if isinstance(raw_cmd, list):
+    if isinstance(raw_cmd, dict):
+        nested_path = raw_cmd.get("path") or raw_cmd.get("command")
+        if isinstance(nested_path, str) and nested_path.strip():
+            cmd_parts = [nested_path.strip()]
+        nested_args = raw_cmd.get("args")
+        if isinstance(nested_args, list):
+            cmd_parts.extend(str(item) for item in nested_args if item is not None)
+        nested_env = _coerce_str_map(raw_cmd.get("env"))
+        if nested_env:
+            env_map = {**nested_env, **env_map}
+    elif isinstance(raw_cmd, list):
         cmd_parts = [str(item) for item in raw_cmd if item is not None]
     elif isinstance(raw_cmd, str) and raw_cmd.strip():
         cmd_parts = [raw_cmd.strip()]
@@ -588,6 +608,7 @@ def parse_mcp_config(
     ingest_mapping(client_label, data.get("servers"))
     ingest_mapping(client_label, data.get("mcp"), opencode_style=True)
     ingest_mapping(client_label, data.get("mcp_servers"))
+    ingest_mapping(client_label, data.get("context_servers"))
 
     projects = data.get("projects")
     if isinstance(projects, dict):

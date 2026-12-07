@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,11 +20,11 @@ BANNED_ATLAS_IDS = {"AML.T0043", "AML.T0048", "AML.T0024", "AML.T0040", "AML.T00
 def _run_node_eval(script_body: str, payload: dict[str, object]) -> dict[str, object]:
     node_bin = shutil.which("node")
     assert node_bin, "Node.js is required to run browser engine parity tests."
-    env = {**os.environ, "MCPSHERIFF_PAYLOAD": json.dumps(payload)}
     proc = subprocess.run(  # noqa: S603
         [node_bin, "--input-type=module", "-e", script_body],
         cwd=CHECK_DIR,
-        env=env,
+        input=json.dumps(payload),
+        encoding="utf-8",
         capture_output=True,
         text=True,
         check=True,
@@ -69,7 +68,7 @@ def test_browser_engine_eval_parity() -> None:
                     "py_grade": py_report.grade,
                     "docs": [
                         {
-                            "filename": str(p.relative_to(case_dir)),
+                            "filename": p.relative_to(case_dir).as_posix(),
                             "content": p.read_text(encoding="utf-8"),
                         }
                         for p in target_files
@@ -79,8 +78,9 @@ def test_browser_engine_eval_parity() -> None:
 
     assert len(cases) == 21
     node_script = """
+import fs from 'node:fs';
 import { scanSingleDocument, scanWorkspaceDocuments } from './engine.js';
-const payload = JSON.parse(process.env.MCPSHERIFF_PAYLOAD);
+const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
 const results = payload.cases.map((c) => {
   const rep = c.docs.length === 1
     ? scanSingleDocument({ filename: c.docs[0].filename, content: c.docs[0].content, mode: 'auto' })
@@ -155,9 +155,10 @@ def test_browser_engine_duplicate_server_and_fixer_parity(tmp_path: Path) -> Non
     py_rules = sorted({f.rule_id for f in py_findings})
 
     node_script = """
+import fs from 'node:fs';
 import { scanWorkspaceDocuments, previewConfigFix } from './engine.js';
 import { SAMPLES } from './samples.js';
-const payload = JSON.parse(process.env.MCPSHERIFF_PAYLOAD);
+const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
 const multi = scanWorkspaceDocuments(payload.docs);
 const fix = previewConfigFix(payload.docs[0].content);
 const sampleResults = SAMPLES.map((s) => {

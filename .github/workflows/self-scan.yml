@@ -38,7 +38,7 @@ jobs:
           python -c "import json; d = json.load(open('mcp-serve-report.json')); assert d['score'] == 100 and d['grade'] == 'A+', d"
       - name: Upload self-scan SARIF
         if: always() && github.event_name == 'push'
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           sarif_file: self-scan.sarif
           category: mcpsheriff-self-scan
